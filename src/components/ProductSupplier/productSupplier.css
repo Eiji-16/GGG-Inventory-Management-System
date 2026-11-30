@@ -1578,6 +1578,33 @@ table.ps-table tr > td.ps-td-pic > span.ps-thumb.ps-thumb-empty:only-child {
         overflow: hidden;
         text-overflow: ellipsis;
     }
+
+    .ps-product-table-scroll .ps-table tbody tr:not(:has(.ps-empty-state)) {
+        height: 58px;
+    }
+    .ps-product-table-scroll .ps-table tbody tr:not(:has(.ps-empty-state)) > td {
+        height: 58px;
+        max-height: 58px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .ps-product-table-scroll .ps-table tbody td.ps-cell-name .ps-name-text {
+        min-width: 0;
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        overflow-wrap: normal;
+    }
+    .ps-product-table-scroll .ps-variant-row {
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
+    }
+    .ps-product-table-scroll .ps-supplier-cell {
+        max-width: 100%;
+    }
 }
 /* Short form of the variant list by default... */
 .ps-variant-more-short { display: none; }

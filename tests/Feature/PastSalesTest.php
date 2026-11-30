@@ -272,6 +272,26 @@ class PastSalesTest extends TestCase
         $this->assertSame(1, PastSale::where('period_type', 'month')->count());
     }
 
+    public function test_past_sales_grid_returns_stock_control_totals_for_completed_periods(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-30'));
+        $product = $this->product('PRD-STOCK-SALES', 'Stock Sales Item');
+        $this->movement($product, '2026-11-11', 'in', 50);
+        $this->movement($product, '2026-11-18', 'out', 13);
+        $this->movement($product, '2026-11-25', 'out', 7);
+
+        $weekly = $this->getJson('/api/past-sales?product=PRD-STOCK-SALES&periodType=week')
+            ->assertOk()
+            ->json('stockSales');
+        $this->assertSame(13, $weekly['2026-11-16']);
+        $this->assertSame(7, $weekly['2026-11-23']);
+
+        $monthly = $this->getJson('/api/past-sales?product=PRD-STOCK-SALES')
+            ->assertOk()
+            ->json('stockSales');
+        $this->assertSame(20, $monthly['2026-11']);
+    }
+
     public function test_weekly_forecast_uses_weekly_past_sales_and_monthly_view_ignores_them(): void
     {
         $product = $this->product('PRD-WF', 'Weekly Forecast Item');
