@@ -272,6 +272,51 @@ class PastSalesTest extends TestCase
         $this->assertSame(1, PastSale::where('period_type', 'month')->count());
     }
 
+    public function test_week_grid_month_total_matches_prorated_month_and_stock_control_totals(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-30'));
+        $product = $this->product('PRD-WEEK-MONTH-TOTAL', 'Weekly Month Total Item');
+        foreach ([
+            '2026-08-31' => 6,
+            '2026-09-07' => 48,
+            '2026-09-14' => 32,
+            '2026-09-21' => 19,
+            '2026-09-28' => 24,
+            '2026-10-05' => 13,
+            '2026-10-12' => 5,
+            '2026-10-19' => 0,
+            '2026-10-26' => 9,
+        ] as $week => $units) {
+            PastSale::create([
+                'product_id' => $product->id,
+                'period_type' => 'week',
+                'period_date' => $week,
+                'units_sold' => $units,
+            ]);
+        }
+        PastSale::create(['product_id' => $product->id, 'period_date' => '2026-09-01', 'units_sold' => 114]);
+        PastSale::create(['product_id' => $product->id, 'period_date' => '2026-10-01', 'units_sold' => 40]);
+        $this->movement($product, '2026-11-11', 'in', 50);
+        $this->movement($product, '2026-11-18', 'out', 13);
+        $this->movement($product, '2026-11-25', 'out', 7);
+
+        $weekly = $this->getJson('/api/past-sales?product=PRD-WEEK-MONTH-TOTAL&periodType=week')
+            ->assertOk()
+            ->json();
+        $weeklyMonths = collect($weekly['fromWeeks'])->keyBy('month');
+        $this->assertSame(114, $weeklyMonths['2026-09']['unitsSold']);
+        $this->assertSame(40, $weeklyMonths['2026-10']['unitsSold']);
+        $this->assertSame(20, $weekly['monthStockSales']['2026-11']);
+        $this->assertSame(40, $weekly['monthlyRows']['2026-10']);
+
+        $monthly = $this->getJson('/api/past-sales?product=PRD-WEEK-MONTH-TOTAL')
+            ->assertOk()
+            ->json();
+        $monthlyMonths = collect($monthly['fromWeeks'])->keyBy('month');
+        $this->assertSame($weeklyMonths['2026-09']['unitsSold'], $monthlyMonths['2026-09']['unitsSold']);
+        $this->assertSame($weeklyMonths['2026-10']['unitsSold'], $monthlyMonths['2026-10']['unitsSold']);
+    }
+
     public function test_weekly_forecast_uses_weekly_past_sales_and_monthly_view_ignores_them(): void
     {
         $product = $this->product('PRD-WF', 'Weekly Forecast Item');

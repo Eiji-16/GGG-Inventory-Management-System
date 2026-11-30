@@ -48,6 +48,7 @@ class PastSalesController extends Controller
 
         if (($data['periodType'] ?? 'month') === 'week') {
             $cutoff = $this->forecasts->weeklyPastSalesCutoff($product);
+            $monthCutoff = $this->forecasts->pastSalesCutoff($product);
             $rows = PastSale::where('product_id', $product->id)
                 ->where('period_type', 'week')
                 ->orderBy('period_date')
@@ -58,17 +59,31 @@ class PastSalesController extends Controller
                     'source'    => $sale->source,
                     'used'      => $sale->period_date->lt($cutoff),
                 ]);
+            $monthlyRows = PastSale::where('product_id', $product->id)
+                ->where('period_type', 'month')
+                ->whereDate('period_date', '<', $monthCutoff->toDateString())
+                ->get(['period_date', 'units_sold'])
+                ->mapWithKeys(fn (PastSale $sale) => [
+                    $sale->period_date->format('Y-m') => (float) $sale->units_sold,
+                ]);
+            $fromWeeks = collect($this->weeklyMonthTotals($product, $cutoff))
+                ->map(fn (array $info, string $month) => ['month' => $month] + $info)
+                ->values();
 
             return response()->json([
                 'periodType'     => 'week',
                 'productId'      => $product->code,
                 'productName'    => $product->name,
                 'cutoff'         => $cutoff->toDateString(),   // Monday of the first week NOT allowed
+                'monthCutoff'    => $monthCutoff->format('Y-m'),
                 'recordingStart' => $this->forecasts->firstMovementDate($product)?->toDateString(),
                 'rows'           => $rows,
+                'monthlyRows'    => $monthlyRows,
+                'fromWeeks'      => $fromWeeks,
                 // Read-only: units sold (Stock Out) in each locked week, so the
                 // grid can show them instead of only "From Stock Control".
                 'stockSales'     => $this->stockSales($product, $cutoff, 'week'),
+                'monthStockSales' => $this->stockSales($product, $monthCutoff, 'month'),
             ]);
         }
 
@@ -88,23 +103,17 @@ class PastSalesController extends Controller
         // Month totals worked out from the WEEKLY entries, so the month grid
         // can show them: used automatically when a month has no monthly entry
         // and all its weeks are entered; otherwise shown as a check/warning.
-        $weekCutoff = $this->forecasts->weeklyPastSalesCutoff($product)->toDateString();
-        $weeks = PastSale::where('product_id', $product->id)
-            ->where('period_type', 'week')
-            ->get(['period_date', 'units_sold'])
-            ->filter(fn (PastSale $sale) => $sale->period_date->toDateString() < $weekCutoff)
-            ->mapWithKeys(fn (PastSale $sale) => [$sale->period_date->toDateString() => (float) $sale->units_sold])
-            ->all();
+        $weekCutoff = $this->forecasts->weeklyPastSalesCutoff($product);
         $typedMonths = $rows->pluck('month')->all();
-        $fromWeeks = collect($this->forecasts->monthsFromWeeks($weeks))
+        $fromWeeks = collect($this->weeklyMonthTotals($product, $weekCutoff))
             ->map(fn (array $info, string $month) => [
-                'month'        => substr($month, 0, 7),
+                'month'        => $month,
                 'unitsSold'    => $info['unitsSold'],
                 'weeksEntered' => $info['weeksEntered'],
                 'weeksNeeded'  => $info['weeksNeeded'],
                 'complete'     => $info['complete'],
                 // Counts in the forecast only when no monthly entry exists for it.
-                'used'         => $info['complete'] && $month < $cutoff->toDateString() && ! in_array(substr($month, 0, 7), $typedMonths, true),
+                'used'         => $info['complete'] && $month < $cutoff->format('Y-m') && ! in_array($month, $typedMonths, true),
             ])
             ->values();
 
@@ -121,6 +130,29 @@ class PastSalesController extends Controller
             // Read-only: units sold (Stock Out) in each locked month.
             'stockSales'     => $this->stockSales($product, $cutoff, 'month'),
         ]);
+    }
+
+    /**
+     * Weekly past sales prorated into calendar months, keyed by YYYY-MM.
+     *
+     * @return array<string, array{unitsSold: int|float, weeksEntered: int, weeksNeeded: int, complete: bool}>
+     */
+    private function weeklyMonthTotals(Product $product, Carbon $cutoff): array
+    {
+        $weeks = PastSale::where('product_id', $product->id)
+            ->where('period_type', 'week')
+            ->get(['period_date', 'units_sold'])
+            ->filter(fn (PastSale $sale) => $sale->period_date->lt($cutoff))
+            ->mapWithKeys(fn (PastSale $sale) => [
+                $sale->period_date->toDateString() => (float) $sale->units_sold,
+            ])
+            ->all();
+
+        return collect($this->forecasts->monthsFromWeeks($weeks))
+            ->mapWithKeys(fn (array $info, string $month) => [
+                substr($month, 0, 7) => $info,
+            ])
+            ->all();
     }
 
     /**

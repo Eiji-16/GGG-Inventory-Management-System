@@ -1550,7 +1550,7 @@ table.ps-table tr > td.ps-td-pic > span.ps-thumb.ps-thumb-empty:only-child {
    was wider than its box and the Supplier / Actions columns were cut off.
    Desktop only (phones keep their cards):
    - slightly tighter cell spacing,
-   - long product names and supplier names wrap onto 2 lines,
+   - product names and variants truncate instead of expanding rows,
    - Variant shows one name + "+N" on one line (all names stay in the hover
      tip and in the product details). Wide screens keep up to 3 names. */
 @media (min-width: 901px) {
@@ -1560,10 +1560,13 @@ table.ps-table tr > td.ps-td-pic > span.ps-thumb.ps-thumb-empty:only-child {
     .ps-table:not(.ps-supplier-table) td[data-label="Product ID"] { font-size: 12px; }
     .ps-table:not(.ps-supplier-table) tbody td.ps-cell-name .ps-name-text {
         display: block;
-        min-width: 7.5rem;
+        min-width: 0;
+        width: 100%;
         max-width: 13rem;
-        white-space: normal;
-        overflow-wrap: anywhere;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        overflow-wrap: normal;
     }
     /* Column titles may use 2 lines (e.g. UNIT / MEASURE) instead of widening the table. */
     .ps-table:not(.ps-supplier-table) thead th { white-space: normal; line-height: 1.25; }
@@ -1571,12 +1574,32 @@ table.ps-table tr > td.ps-td-pic > span.ps-thumb.ps-thumb-empty:only-child {
     .ps-table:not(.ps-supplier-table) .ps-supplier-cell { max-width: 10rem; overflow-wrap: break-word; }
     .ps-table:not(.ps-supplier-table) td[data-label="Model"],
     .ps-table:not(.ps-supplier-table) td[data-label="Unit Measure"] { white-space: nowrap; }
-    .ps-variant-row { flex-wrap: nowrap; max-width: none; }
+    .ps-variant-row {
+        flex-wrap: nowrap;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
+    }
     /* A very long variant name is shortened with "…" (full list on hover). */
     .ps-variant-row > .ps-variant-chip:not(.ps-variant-more) {
         max-width: 5.5rem;
+        min-width: 0;
+        flex: 0 1 auto;
         overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow-wrap: normal;
+    }
+    .ps-product-table-scroll .ps-table tbody tr:not(:has(.ps-empty-state)) {
+        height: 58px;
+    }
+    .ps-product-table-scroll .ps-table tbody tr:not(:has(.ps-empty-state)) > td {
+        height: 58px;
+        max-height: 58px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
 }

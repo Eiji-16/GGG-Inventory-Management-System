@@ -390,16 +390,33 @@ function ManualCard({ products, productId, onProductChange, onSaved }) {
     setError('');
     setDrafts((current) => ({ ...current, [key]: value }));
   };
-  /* Monthly mode: the month totals worked out from the weekly entries. */
+  /* Monthly totals worked out from the weekly entries, including weeks that
+     cross the start or end of the selected month. */
   const weekTotals = useMemo(
-    () => (isWeekly ? {} : Object.fromEntries((data?.fromWeeks || []).map((row) => [row.month, row]))),
-    [data, isWeekly],
+    () => Object.fromEntries((data?.fromWeeks || []).map((row) => [row.month, row])),
+    [data],
   );
+  const stockSales = data?.stockSales || {};
+  const monthKey = year ? `${year}-${pad2(monthIndex + 1)}` : '';
+  const monthlyRows = data?.monthlyRows || {};
+  const monthStockSales = data?.monthStockSales || {};
+  const weeklyMonthTotal = (() => {
+    if (!isWeekly || !dataReady || !monthKey || monthKey > currentMonthKey()) return null;
+    if (monthKey >= data.monthCutoff) return Number(monthStockSales[monthKey] || 0);
+    if (monthlyRows[monthKey] !== undefined) return Number(monthlyRows[monthKey]);
+    const weeks = weekTotals[monthKey];
+    return weeks?.complete ? Number(weeks.unitsSold) : null;
+  })();
+  const needsMoreWeeklyEntries = isWeekly
+    && Boolean(monthKey)
+    && monthKey < (data?.monthCutoff || currentMonthKey())
+    && monthlyRows[monthKey] === undefined
+    && !weekTotals[monthKey]?.complete;
   const dirty = cells.some(({ key, locked }) => !locked && key in drafts && String(drafts[key]) !== String(saved[key] ?? ''));
-  /* Total of the boxes on screen (typed numbers, or the weekly total a blank
-     month uses), so typing can be checked at a glance. */
-  const shownTotal = cells.reduce((sum, { key, locked }) => {
-    if (locked) return sum;
+  /* Monthly totals include Stock Control sales; the weekly panel shows the
+     corresponding calendar-month total rather than summing whole weeks. */
+  const shownTotal = isWeekly ? weeklyMonthTotal : cells.reduce((sum, { key, locked, unfinished }) => {
+    if (locked) return unfinished ? sum : sum + Number(stockSales[key] || 0);
     const typed = String(valueFor(key)).trim();
     if (typed !== '' && Number.isFinite(Number(typed))) return sum + Number(typed);
     const weeks = weekTotals[key];
@@ -411,7 +428,6 @@ function ManualCard({ products, productId, onProductChange, onSaved }) {
      locked box is not a mystery. Display only — nothing here is saved.
      Example: first entry Oct 24 → the week Oct 19–25 shows "3 sold" and
      "(Oct 24–25)", the days Stock Control actually covers. */
-  const stockSales = data?.stockSales || {};
   const firstEntry = isWeekly ? data?.recordingStart : data?.firstEntryDate;
   const coveredDays = (key) => {
     if (!firstEntry) return '';
@@ -585,7 +601,9 @@ function ManualCard({ products, productId, onProductChange, onSaved }) {
         {dataReady && (
           <span className="ps-legend">
             {usesWeekTotals && <><i className="ps-dot" aria-hidden="true" /> = total from the weekly entries · </>}
-            {isWeekly ? 'Month' : 'Year'} total: <strong>{formatUnits(shownTotal)}</strong>
+            {isWeekly ? 'Month' : 'Year'} total:{' '}
+            <strong>{shownTotal === null ? '—' : formatUnits(shownTotal)}</strong>
+            {needsMoreWeeklyEntries && <span className="ps-muted"> (enter all weeks touching this month)</span>}
           </span>
         )}
         {dirty && <button type="button" className="f-btn f-btn-ghost" onClick={() => setDrafts({})} disabled={saving}>Undo changes</button>}
