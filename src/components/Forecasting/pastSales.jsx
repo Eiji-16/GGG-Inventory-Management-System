@@ -395,12 +395,11 @@ function ManualCard({ products, productId, onProductChange, onSaved }) {
     () => (isWeekly ? {} : Object.fromEntries((data?.fromWeeks || []).map((row) => [row.month, row]))),
     [data, isWeekly],
   );
-  const stockSales = data?.stockSales || {};
   const dirty = cells.some(({ key, locked }) => !locked && key in drafts && String(drafts[key]) !== String(saved[key] ?? ''));
-  /* Total completed sales shown on screen, whether entered here or recorded
-     in Stock Control. The current unfinished period is not included. */
-  const shownTotal = cells.reduce((sum, { key, locked, unfinished }) => {
-    if (locked) return unfinished ? sum : sum + Number(stockSales[key] || 0);
+  /* Total of the boxes on screen (typed numbers, or the weekly total a blank
+     month uses), so typing can be checked at a glance. */
+  const shownTotal = cells.reduce((sum, { key, locked }) => {
+    if (locked) return sum;
     const typed = String(valueFor(key)).trim();
     if (typed !== '' && Number.isFinite(Number(typed))) return sum + Number(typed);
     const weeks = weekTotals[key];
@@ -412,6 +411,7 @@ function ManualCard({ products, productId, onProductChange, onSaved }) {
      locked box is not a mystery. Display only — nothing here is saved.
      Example: first entry Oct 24 → the week Oct 19–25 shows "3 sold" and
      "(Oct 24–25)", the days Stock Control actually covers. */
+  const stockSales = data?.stockSales || {};
   const firstEntry = isWeekly ? data?.recordingStart : data?.firstEntryDate;
   const coveredDays = (key) => {
     if (!firstEntry) return '';
