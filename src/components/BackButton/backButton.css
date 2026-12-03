@@ -1,144 +1,71 @@
-/* ===== BACK TAB (2026-12-03, panel revision 1.1) =====
-   The only Back button. Laptops: a "<" tab in the empty space of the
-   sidebar that grows out of the big page panel. BackButton.jsx paints it
-   with the panel's own background and draws the panel's border around it,
-   so the tab and the panel are one piece. Phones: the same tab on the left
-   edge of the screen. No coloured stripes. */
-.sidebar-back-zone {
-    flex: 1 0 64px;          /* always keeps room for the tab; the page list scrolls if needed */
-    min-height: 64px;
-    align-self: stretch;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    pointer-events: none;    /* the empty space itself is not clickable */
-}
-
-.back-tab {
+/* ===== BACK BUTTON (2026-12-03, panel revision 1.1) =====
+   Small square button before the page title, same look as the Reports
+   "Export full report" button. No coloured stripes. */
+.back-button {
     position: relative;
-    flex-shrink: 0;
     display: grid;
     place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    margin-right: 0.75rem;
     padding: 0;
-    color: var(--text-primary);
-    background: transparent;
-    border: 0;
+    color: var(--text-muted);
+    background: linear-gradient(160deg, color-mix(in srgb, #ffffff 6%, var(--bg-card)) 0%, var(--bg-card) 70%);
+    border: 1px solid color-mix(in srgb, #ffffff 10%, var(--border-color));
+    border-radius: 9px;
+    box-shadow: var(--shadow-card, none), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     cursor: pointer;
-    pointer-events: auto;
     -webkit-tap-highlight-color: transparent;
+    animation: back-button-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    transition:
+        color 0.25s ease,
+        border-color 0.25s ease,
+        box-shadow 0.35s ease,
+        transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* The tab itself: the panel's background, cut to the tab outline. It grows
-   out of the panel when it appears, and reshapes smoothly when its size
-   changes (window size, sidebar with names). */
-.back-tab-fill {
-    position: absolute;
-    inset: 0;
-    clip-path: var(--tab-open);
-    background: var(--bg-card);
-    animation: back-tab-grow 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-    transition: clip-path 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+.back-button svg {
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* Soft glow of the theme colour on hover / keyboard focus. */
-.back-tab-fill::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(75% 60% at 38% 50%, color-mix(in srgb, var(--accent, #E8C547) 24%, transparent), transparent 76%);
-    opacity: 0;
-    transition: opacity 0.35s ease;
+.back-button:hover {
+    color: var(--accent, #E8C547);
+    border-color: color-mix(in srgb, var(--accent, #E8C547) 55%, transparent);
+    box-shadow:
+        0 0 0 3px color-mix(in srgb, var(--accent, #E8C547) 14%, transparent),
+        0 6px 16px -6px color-mix(in srgb, var(--accent, #E8C547) 45%, transparent);
 }
 
-/* The panel's border, running around the tab (not on the joining side). */
-.back-tab-outline {
-    position: absolute;
-    top: 0;
-    left: 0;
-    overflow: visible;
-    pointer-events: none;
-    animation: back-tab-fade 0.35s ease 0.3s backwards;
+.back-button:hover svg {
+    transform: translateX(-2px);
 }
 
-.back-tab-outline path {
-    fill: none;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    transition: stroke 0.35s ease;
-}
-
-.back-tab-icon {
-    position: relative;
-    z-index: 1;
-    opacity: 0.62;
-    animation: back-tab-icon-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
-    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease, color 0.25s ease;
-}
-
-.back-tab:hover .back-tab-fill::after,
-.back-tab:focus-visible .back-tab-fill::after {
-    opacity: 1;
-}
-
-.back-tab:hover .back-tab-icon,
-.back-tab:focus-visible .back-tab-icon {
-    opacity: 1;
-    transform: translateX(-3px);
-}
-
-.back-tab:hover .back-tab-outline path {
-    stroke: color-mix(in srgb, var(--accent, #E8C547) 45%, transparent) !important;
-}
-
-.back-tab:active .back-tab-icon {
-    transform: translateX(-4px) scale(0.86);
+.back-button:active {
+    transform: scale(0.9);
     transition-duration: 0.12s;
 }
 
-.back-tab:focus-visible {
-    outline: none;   /* the glow and the arrow show the focus */
+.back-button:focus-visible {
+    outline: 2px solid var(--accent, #E8C547);
+    outline-offset: 2px;
 }
 
-.back-tab:focus-visible .back-tab-icon {
-    color: var(--accent, #E8C547);
+@keyframes back-button-in {
+    from { opacity: 0; transform: translateX(6px) scale(0.92); }
+    to { opacity: 1; transform: none; }
 }
 
-@keyframes back-tab-grow {
-    from { clip-path: var(--tab-closed); }
-    to { clip-path: var(--tab-open); }
-}
-
-@keyframes back-tab-fade {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-@keyframes back-tab-icon-in {
-    from { opacity: 0; transform: translateX(7px); }
-    to { opacity: 0.62; transform: none; }
-}
-
-/* Phones: stuck to the left edge of the screen, in the middle. */
-.back-tab-phone {
-    position: fixed;
-    left: 0;
-    top: 50%;
-    z-index: 90;            /* under the slide-in menu and pop-ups */
-    color: var(--text-primary);
-    transform: translateY(-50%);
-    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.28));
-}
-
-.back-tab-phone .back-tab-fill {
-    background: var(--bg-sidebar);
-}
-
+/* Phones: a little smaller, next to the menu button. */
 @media (max-width: 820px) {
-    .sidebar-back-zone { display: none; }
+    .back-button {
+        width: 2.2rem;
+        height: 2.2rem;
+        margin-right: 0.6rem;
+        border-radius: 0.6rem;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .back-tab-fill,
-    .back-tab-outline,
-    .back-tab-icon { animation: none; transition: none; }
+    .back-button, .back-button svg { animation: none; transition: none; }
 }

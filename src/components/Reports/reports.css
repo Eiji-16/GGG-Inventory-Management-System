@@ -844,8 +844,8 @@
 }
 .r-corner-outline path {
     fill: none;
-    stroke: color-mix(in srgb, #ffffff 10%, var(--border-color));
-    stroke-width: 0.5px;
+    stroke: color-mix(in srgb, #ffffff 10%, var(--border-color));   /* = the card's border colour */
+    stroke-linecap: butt;
     transition: stroke 0.15s ease;
 }
 .r-bento-movement:has(.r-has-corner-notch:hover) .r-corner-outline path { stroke: var(--accent, #E8C547); }

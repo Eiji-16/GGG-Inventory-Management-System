@@ -40,7 +40,7 @@ import Settings from '../Settings/Settings'; /* ===== SETTINGS ===== */
 import Profile from '../Profile/profile'; /* ===== PROFILE ===== */
 import Staffs from '../Staffs/staffs'; /* ===== STAFFS ===== */
 import TrashBin from '../TrashBin/trashBin'; /* ===== TRASH BIN & ARCHIVE ===== */
-import { BackTab } from '../BackButton/BackButton'; /* ===== BACK TAB (2026-12-03) ===== */
+import BackButton from '../BackButton/BackButton'; /* ===== BACK BUTTON (2026-12-03) ===== */
 import { removePlainBackground } from '../../utils/removePlainBackground'; /* ===== LOGO BACKGROUND ===== */
 import { setSystemName, useSystemName } from '../../systemName'; /* ===== SYSTEM NAME ===== */
 
@@ -145,6 +145,23 @@ function hashForView(view) {
 function addressForView(view) {
   return window.location.pathname + window.location.search + hashForView(view);
 }
+
+/* ===== BACK BUTTON TRAIL (2026-12-03) =====
+   Each tab the user opens is one browser history step; the step number is
+   kept in history.state.gggIndex and the tab of each step in this list
+   (saved for this browser tab, so it survives a page refresh). The Back
+   button goes to the step before = the tab the user came from. */
+const TRAIL_KEY = 'ggg-tab-trail';
+function loadTrail() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(TRAIL_KEY) || '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch { return []; }
+}
+function saveTrail(trail) {
+  try { sessionStorage.setItem(TRAIL_KEY, JSON.stringify(trail)); } catch { /* storage off: Back still works */ }
+}
+const historyStep = () => (typeof window !== 'undefined' && Number.isInteger(window.history.state?.gggIndex) ? window.history.state.gggIndex : 0);
 
 function eoqHandoffStorageKey(userId) {
   return `ggg-inventory-forecast-eoq:${userId}`;
@@ -942,11 +959,37 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
     setActiveView(view);
     setIsSidebarOpen(false);
     // 2026-12-03: a new browser history step for each tab the user opens, so
-    // the phone's back gesture returns to the previous tab. Moves that came
-    // from Back/Forward themselves do not add a step.
+    // the phone's back gesture and the Back button return to the previous
+    // tab. Moves that came from Back/Forward themselves do not add a step.
     if (!fromHistory && window.location.hash !== hashForView(view)) {
-      window.history.pushState({ gggView: view }, '', addressForView(view));
+      const step = historyStep() + 1;
+      window.history.pushState({ gggView: view, gggIndex: step }, '', addressForView(view));
+      tabTrail.current = [...tabTrail.current.slice(0, step), view];
+      saveTrail(tabTrail.current);
     }
+  };
+
+  /* Back button: the tab of the previous history step, or the Dashboard. */
+  const tabTrail = useRef(loadTrail());
+  const currentStep = historyStep();
+  const backView = currentStep > 0 && tabTrail.current[currentStep - 1] && canAccess(tabTrail.current[currentStep - 1])
+    ? tabTrail.current[currentStep - 1]
+    : null;
+  const VIEW_NAMES = {
+    Dashboard: 'Dashboard',
+    'Product-Supplier': 'Products & Suppliers',
+    Stock: 'Stock Control',
+    'Reorder-Alerts': 'Reorder List',
+    Forecasting: 'Forecasting',
+    Reports: 'Reports & Analytics',
+    Staffs: 'Staffs',
+    'Trash-Archive': isSuperAdminRole ? 'Trash & Archive' : 'Trash Bin',
+    Setting: 'Settings',
+    Profile: 'Profile',
+  };
+  const goBack = () => {
+    if (backView) window.history.back();   // the browser history move opens that tab (see popstate below)
+    else handleNavigate('Dashboard');
   };
 
   /* Browser Back / Forward and the phone's back gesture (2026-12-03). */
@@ -962,12 +1005,18 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
      (first load, or the Super Admin switching off this page). On sign-out the
      tab part is removed, so the next sign-in starts on the Dashboard. */
   useEffect(() => {
-    if (window.location.hash !== hashForView(activeView)) {
-      window.history.replaceState(window.history.state, '', addressForView(activeView));
+    const step = historyStep();
+    if (window.location.hash !== hashForView(activeView) || window.history.state?.gggIndex !== step) {
+      window.history.replaceState({ ...(window.history.state || {}), gggView: activeView, gggIndex: step }, '', addressForView(activeView));
+    }
+    if (tabTrail.current[step] !== activeView) {
+      tabTrail.current = [...tabTrail.current.slice(0, step), activeView];
+      saveTrail(tabTrail.current);
     }
   }, [activeView]);
   useEffect(() => () => {
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    try { sessionStorage.removeItem(TRAIL_KEY); } catch { /* nothing to clear */ }
   }, []);
 
   /* ===== OPEN THE PAGE FROM AN EMAIL BUTTON (2026-11-18) =====
@@ -1111,15 +1160,6 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
           )}
         </ul>
 
-        {/* ===== BACK TAB (2026-12-03) =====
-            The only Back button: a "<" tab in the empty space of the sidebar
-            that joins the page card beside it (phones: left screen edge).
-            Hidden on the Dashboard; the space stays so nothing jumps. */}
-        <BackTab
-          visible={activeView !== 'Dashboard'}
-          viewKey={activeView}
-          onBack={() => handleNavigate('Dashboard')}
-        />
 
  {/* ===== FOOTER ===== */}
         <div className="sidebar-footer-item">
@@ -1200,6 +1240,12 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
               >
                 <Menu size={18} />
               </button>
+
+              {/* ===== BACK BUTTON (2026-12-03, panel) — every tab except the Dashboard =====
+                  Goes back to the tab the user came from, or to the Dashboard. */}
+              {activeView !== 'Dashboard' && (
+                <BackButton onBack={goBack} targetName={VIEW_NAMES[backView] || 'Dashboard'} />
+              )}
 
               <div className="page-title-row">
                 <p>

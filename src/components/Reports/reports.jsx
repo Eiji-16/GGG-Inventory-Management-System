@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useMemo } from 'react';
+import { Fragment, useState, useEffect, useLayoutEffect, useMemo } from 'react';
 import { PageToast } from '../../utils/toast';
 import { createPortal } from 'react-dom';
 import {
@@ -161,6 +161,35 @@ const clickableProps = (onOpen, label) => (onOpen ? {
 const OpenHint = () => (
   <span className="r-open-hint" aria-hidden="true">View report <ChevronRight size={12} /></span>
 );
+
+/* ===== BORDER ALONG THE CUT-OUT CORNER (2026-12-03) =====
+   The card's 0.5px border is drawn by the browser as exactly one screen
+   pixel. This line is made the same: one screen pixel wide, sitting on the
+   same pixel row as the card's border, so it joins the card's border with
+   no faint or doubled line (works with any screen scaling and font size). */
+function CornerOutline() {
+  const [hair, setHair] = useState(1);
+  useLayoutEffect(() => {
+    const update = () => {
+      const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      setHair(1 / ((window.devicePixelRatio || 1) * zoom));
+    };
+    update();
+    window.addEventListener('resize', update);
+    const watch = new MutationObserver(update);
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    return () => { window.removeEventListener('resize', update); watch.disconnect(); };
+  }, []);
+  return (
+    <svg className="r-corner-outline" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" focusable="false" shapeRendering="geometricPrecision">
+      <path
+        d="M0 0A8 8 0 0 0 8 8H22A14 14 0 0 1 36 22V36A8 8 0 0 0 44 44"
+        transform={`translate(${hair / 2} ${-hair / 2})`}
+        style={{ strokeWidth: hair }}
+      />
+    </svg>
+  );
+}
 
 function MovementChartCard({ rows, loading, onOpen, notched = false }) {
   const [chartType, setChartType] = useState('bar');
@@ -1020,9 +1049,7 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
                 {fullExport && (
                   <>
                     {/* The card's border drawn along the cut-out corner too. */}
-                    <svg className="r-corner-outline" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-                      <path d="M0 0A8 8 0 0 0 8 8H22A14 14 0 0 1 36 22V36A8 8 0 0 0 44 44" transform="translate(0.25 -0.25)" />
-                    </svg>
+                    <CornerOutline />
                     <div className="r-corner-action">{fullExport}</div>
                   </>
                 )}
