@@ -6,13 +6,13 @@ import './backButton.css';
    Dashboard. It goes back to the tab the user came from (Stock Control →
    Forecasting → Back = Stock Control, just as they left it), or to the
    Dashboard when there is no earlier tab. landingPage.jsx decides where it
-   goes; this file is only the button. Same soft look as the Reports export
-   button: small square, theme-colour glow on hover, springy press. */
+   goes; this file is only the button: just the arrow (no box), lined up
+   with the cards below, sliding in and moving with a spring on hover. */
 function BackButton({ onBack, targetName = 'Dashboard' }) {
   const label = `Back to ${targetName}`;
   return (
     <button type="button" className="back-button" onClick={onBack} title={label} aria-label={label}>
-      <ChevronLeft size={17} strokeWidth={2.3} aria-hidden="true" />
+      <ChevronLeft size={20} strokeWidth={2.4} aria-hidden="true" />
     </button>
   );
 }
