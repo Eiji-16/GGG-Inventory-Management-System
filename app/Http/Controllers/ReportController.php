@@ -8,8 +8,11 @@ use App\Models\StockMovement;
 use App\Services\ReorderPointService;
 use App\Services\RoleAccessService;
 use App\Services\SalesForecastService;
+use App\Models\PastSale;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 
 /**
  * ReportController — /api/reports
@@ -17,6 +20,18 @@ use Illuminate\Http\Request;
  * Computes every Reports & Analytics tab from real data in one call:
  * stock summary, movement trend, top movers (last 12 months), demand forecast, AutoCalculator
  * log, inventory aging, and reorder-point. Read-only / derived — no new tables.
+ *
+ * Time period for exports (2026-12-03, panel revision 1.3/1.4):
+ * /api/reports?from=YYYY-MM-DD&to=YYYY-MM-DD[&sections=a,b] builds the
+ * reports for that period only (no from = all records up to "to"):
+ *   - reports made of dated records keep only the records inside the period
+ *     (Stock Movement, Top Moving, Fast & Slow, Calculator history);
+ *   - Stock Summary shows stock at the start, Stock In, Stock Out,
+ *     corrections and stock at the end of the period, for each product;
+ *   - Reorder Point and Inventory Aging use the stock on the last day;
+ *   - Demand Forecast stays this month's forecast and adds the units sold
+ *     in the period.
+ * Without from/to the screen's normal reports are returned, unchanged.
  */
 class ReportController extends Controller
 {
@@ -46,25 +61,171 @@ class ReportController extends Controller
         // a brand-new product with no entries is not listed as needing a restock.
         $tracked = array_flip(StockMovement::query()->distinct()->pluck('product_id')->filter()->all());
 
-        $builders = [
-            'stockSummary'   => fn () => $this->stockSummary($products, $tracked),
-            'stockMovement'  => fn () => $this->stockMovement(),
-            'topMoving'      => fn () => $this->topMoving($products),
-            'fastSlowMoving' => fn () => $this->fastSlowMoving($products),
-            'demandForecast' => fn () => $this->demandForecast($products),
-            'autoCalculator' => fn () => $this->autoCalculatorLog(),
-            'inventoryAging' => fn () => $this->inventoryAging($products),
-            'reorderPoint'   => fn () => $this->reorderPoint($products, $tracked),
-        ];
+        $period = $this->periodFrom($request);
+        if ($period !== null) {
+            ['from' => $from, 'to' => $to] = $period;
+            // Stock of every product on each side of the period, read once and
+            // only when a report needs it.
+            $ledger = null;
+            $stockLedger = function () use (&$ledger, $products, $from, $to) {
+                return $ledger ??= $this->stockLedger($products, $from, $to);
+            };
+            $builders = [
+                'stockSummary'   => fn () => $this->stockSummaryForPeriod($products, $stockLedger(), $from, $to),
+                'stockMovement'  => fn () => $this->stockMovementForPeriod($from, $to),
+                'topMoving'      => fn () => $this->topMoving($products, $from, $to),
+                'fastSlowMoving' => fn () => $this->fastSlowMoving($products, $from, $to, $stockLedger()),
+                'demandForecast' => fn () => $this->demandForecast($products, $from, $to),
+                'autoCalculator' => fn () => $this->autoCalculatorLog($from, $to),
+                'inventoryAging' => fn () => $this->inventoryAgingAsOf($products, $stockLedger(), $to),
+                'reorderPoint'   => fn () => $this->reorderPointAsOf($products, $stockLedger()),
+            ];
+        } else {
+            $builders = [
+                'stockSummary'   => fn () => $this->stockSummary($products, $tracked),
+                'stockMovement'  => fn () => $this->stockMovement(),
+                'topMoving'      => fn () => $this->topMoving($products),
+                'fastSlowMoving' => fn () => $this->fastSlowMoving($products),
+                'demandForecast' => fn () => $this->demandForecast($products),
+                'autoCalculator' => fn () => $this->autoCalculatorLog(),
+                'inventoryAging' => fn () => $this->inventoryAging($products),
+                'reorderPoint'   => fn () => $this->reorderPoint($products, $tracked),
+            ];
+        }
+
+        // ?sections=a,b — an export of one report builds only what it needs.
+        $wanted = $request->filled('sections')
+            ? array_flip(array_map('trim', explode(',', (string) $request->query('sections'))))
+            : null;
 
         $payload = ['generatedAt' => now()->toIso8601String()];
+        if ($period !== null) {
+            $payload['period'] = [
+                'from' => $period['from']->toDateString(),
+                'to'   => $period['to']->toDateString(),
+                'allRecords' => $period['allRecords'],
+            ];
+        }
         foreach ($builders as $section => $build) {
-            if ($can($section)) {
+            if ($can($section) && ($wanted === null || isset($wanted[$section]))) {
                 $payload[$section] = $build();
             }
         }
 
         return response()->json($payload);
+    }
+
+    /**
+     * The export's time period from ?from=&to= (shop dates), or null for the
+     * normal on-screen reports. No "from" = all records up to "to".
+     *
+     * @return array{from: Carbon, to: Carbon, allRecords: bool}|null
+     */
+    private function periodFrom(Request $request): ?array
+    {
+        if (! $request->filled('from') && ! $request->filled('to')) {
+            return null;
+        }
+        $data = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to'   => ['required', 'date_format:Y-m-d'],
+        ], [
+            'to.required' => 'Choose the last day of the period.',
+            'from.date_format' => 'The first day is not a valid date.',
+            'to.date_format' => 'The last day is not a valid date.',
+        ]);
+        $to = Carbon::parse($data['to'])->startOfDay();
+        if ($to->gt($this->shopToday())) {
+            throw ValidationException::withMessages(['to' => 'The period cannot end after today.']);
+        }
+        $allRecords = empty($data['from']);
+        $from = $allRecords ? ($this->earliestRecordDate() ?? $to->copy()) : Carbon::parse($data['from'])->startOfDay();
+        if ($from->gt($to)) {
+            if (! $allRecords) {
+                throw ValidationException::withMessages(['from' => 'The first day must be on or before the last day.']);
+            }
+            $from = $to->copy();
+        }
+
+        return ['from' => $from, 'to' => $to, 'allRecords' => $allRecords];
+    }
+
+    /** The oldest date of any stock entry, past sale or calculation ("All records"). */
+    private function earliestRecordDate(): ?Carbon
+    {
+        $dates = array_filter([
+            StockMovement::query()->min('movement_date'),
+            PastSale::query()->min('period_date'),
+            ActivityLog::where('action', 'formula.compute')->min('created_at'),
+        ]);
+        if (! $dates) {
+            return null;
+        }
+
+        return Carbon::parse(substr((string) min(array_map(fn ($d) => substr((string) $d, 0, 10), $dates)), 0, 10))->startOfDay();
+    }
+
+    /**
+     * Stock of each product around the period, from the stock entries
+     * (2026-12-03). Stock at the end = stock now − every entry dated after
+     * the period. Stock at the start = stock at the end − Stock In + Stock
+     * Out − corrections inside the period, so start + in − out ± corrections
+     * always equals the end.
+     *
+     * @return array<int, array{start: int, in: int, out: int, corrections: int, end: int, tracked: bool}>
+     */
+    private function stockLedger($products, Carbon $from, Carbon $to): array
+    {
+        $dayAfterTo = $to->copy()->addDay()->toDateString();
+        $moves = StockMovement::query()
+            ->where('movement_date', '>=', $from->toDateString())
+            ->toBase()
+            ->get(['product_id', 'movement_type', 'is_adjustment', 'qty', 'movement_date']);
+
+        $after = [];
+        $in = [];
+        $out = [];
+        $corrections = [];
+        foreach ($moves as $m) {
+            $id = (int) $m->product_id;
+            $qty = (int) $m->qty;
+            $signed = $m->movement_type === 'in' ? $qty : -$qty;
+            if (substr((string) $m->movement_date, 0, 10) >= $dayAfterTo) {
+                $after[$id] = ($after[$id] ?? 0) + $signed;
+            } elseif ((bool) $m->is_adjustment) {
+                $corrections[$id] = ($corrections[$id] ?? 0) + $signed;
+            } elseif ($m->movement_type === 'in') {
+                $in[$id] = ($in[$id] ?? 0) + $qty;
+            } else {
+                $out[$id] = ($out[$id] ?? 0) + $qty;
+            }
+        }
+
+        // A product counts as "tracked" once it has an entry on or before the last day.
+        $firstEntry = StockMovement::query()
+            ->selectRaw('product_id, MIN(movement_date) as first_date')
+            ->groupBy('product_id')
+            ->pluck('first_date', 'product_id');
+
+        $ledger = [];
+        foreach ($products as $p) {
+            $id = $p->id;
+            $end = (int) $p->stock_on_hand - ($after[$id] ?? 0);
+            $periodIn = $in[$id] ?? 0;
+            $periodOut = $out[$id] ?? 0;
+            $fix = $corrections[$id] ?? 0;
+            $first = isset($firstEntry[$id]) ? substr((string) $firstEntry[$id], 0, 10) : null;
+            $ledger[$id] = [
+                'start' => $end - $periodIn + $periodOut - $fix,
+                'in' => $periodIn,
+                'out' => $periodOut,
+                'corrections' => $fix,
+                'end' => $end,
+                'tracked' => $first !== null && $first < $dayAfterTo,
+            ];
+        }
+
+        return $ledger;
     }
 
     /**
@@ -78,9 +239,9 @@ class ReportController extends Controller
     }
 
     /** Same four statuses as Stock Control, the Dashboard and Reorder Alerts. */
-    private function statusFor(Product $p): string
+    private function statusFor(Product $p, ?int $stock = null): string
     {
-        return match ($this->reorderPoints->statusFor($p)) {
+        return match ($this->reorderPoints->statusFor($p, $stock)) {
             'out' => 'Out of Stock',
             'critical' => 'Critical',
             'low' => 'Low Stock',
@@ -96,12 +257,14 @@ class ReportController extends Controller
      *
      * @return array<int, float>  product id => cost
      */
-    private function unitCosts($products): array
+    private function unitCosts($products, ?Carbon $asOf = null): array
     {
         $latestInPrice = StockMovement::query()
             ->where('movement_type', 'in')
             ->where('is_adjustment', false)
             ->where('unit_price', '>', 0)   // a price of 0 is "no price" (2026-11-17)
+            // Export period (2026-12-03): the latest price up to the period's last day.
+            ->when($asOf, fn ($query) => $query->where('movement_date', '<', $asOf->copy()->addDay()->toDateString()))
             ->orderBy('movement_date')
             ->orderBy('id')
             ->get(['product_id', 'unit_price'])
@@ -180,6 +343,135 @@ class ReportController extends Controller
     }
 
     /**
+     * Stock Summary for an export period (2026-12-03): for each product the
+     * stock at the start, Stock In, Stock Out, corrections and the stock at
+     * the end of the period. Value, status and the cards use the stock at the
+     * end (statuses use today's safety stock settings).
+     */
+    private function stockSummaryForPeriod($products, array $ledger, Carbon $from, Carbon $to): array
+    {
+        $costs = $this->unitCosts($products, $to);
+        $kpis = ['totalStock' => 0, 'productCount' => $products->count(), 'lowStock' => 0, 'criticalStock' => 0, 'outOfStock' => 0, 'inventoryValue' => 0.0, 'unpricedProducts' => 0];
+        $rows = [];
+        foreach ($products as $p) {
+            $l = $ledger[$p->id];
+            $stock = $l['end'];
+            $status = $l['tracked'] ? $this->statusFor($p, $stock) : 'No Stock Records';
+            $kpis['totalStock'] += $stock;
+            if ($l['tracked']) {
+                if ($status === 'Low Stock' || $status === 'Critical') $kpis['lowStock']++;
+                if ($status === 'Critical') $kpis['criticalStock']++;
+                if ($status === 'Out of Stock') $kpis['outOfStock']++;
+            }
+            $cost = $costs[$p->id] ?? null;
+            if ($cost !== null) {
+                $kpis['inventoryValue'] += $stock * $cost;
+            } elseif ($stock > 0) {
+                $kpis['unpricedProducts']++;
+            }
+            $rows[] = [
+                'productId'    => $p->code,
+                'product'      => $p->name,
+                'category'     => $p->category ?? '—',
+                'openingStock' => $l['start'],
+                'stockIn'      => $l['in'],
+                'stockOut'     => $l['out'],
+                'corrections'  => $l['corrections'],
+                'stock'        => $stock,   // stock at the end of the period
+                'unitCost'     => $cost,
+                'value'        => $cost !== null ? round($stock * $cost, 2) : null,
+                'status'       => $status,
+            ];
+        }
+        $kpis['inventoryValue'] = round($kpis['inventoryValue'], 2);
+
+        return ['kpis' => $kpis, 'rows' => $rows, 'entries' => $this->stockEntriesForPeriod($products, $ledger, $from, $to)];
+    }
+
+    /**
+     * Every stock entry inside the export period, one row per entry, so a
+     * product shows once for each date it moved (2026-12-03, team request):
+     * products A–Z, then date. "Stock after" starts from the product's stock
+     * at the start of the period, so it matches the totals table.
+     */
+    private function stockEntriesForPeriod($products, array $ledger, Carbon $from, Carbon $to): array
+    {
+        $byProduct = StockMovement::query()
+            ->where('movement_date', '>=', $from->toDateString())
+            ->where('movement_date', '<', $to->copy()->addDay()->toDateString())
+            ->orderBy('movement_date')
+            ->orderBy('id')
+            ->toBase()
+            ->get(['product_id', 'movement_type', 'is_adjustment', 'qty', 'movement_date'])
+            ->groupBy('product_id');
+
+        $entries = [];
+        foreach ($products as $p) {
+            $balance = (int) ($ledger[$p->id]['start'] ?? 0);
+            foreach ($byProduct->get($p->id, []) as $m) {
+                $change = $m->movement_type === 'in' ? (int) $m->qty : -(int) $m->qty;
+                $balance += $change;
+                $entries[] = [
+                    'productId'  => $p->code,
+                    'product'    => $p->name,
+                    'date'       => substr((string) $m->movement_date, 0, 10),
+                    'type'       => (bool) $m->is_adjustment ? 'Correction' : ($m->movement_type === 'in' ? 'Stock In' : 'Stock Out'),
+                    'change'     => $change,
+                    'stockAfter' => $balance,
+                ];
+            }
+        }
+
+        return $entries;
+    }
+
+
+
+    /**
+     * Stock in / out / net inside an export period (2026-12-03): one row per
+     * week (Monday start) for periods up to 92 days, otherwise one per month.
+     * The first and last rows only count the days inside the period.
+     * Corrections are left out, like the on-screen report.
+     */
+    private function stockMovementForPeriod(Carbon $from, Carbon $to): array
+    {
+        $grouping = $from->diffInDays($to, true) + 1 <= 92 ? 'week' : 'month';
+        $bucketStart = fn (Carbon $date) => $grouping === 'week'
+            ? $date->copy()->startOfWeek(Carbon::MONDAY)
+            : $date->copy()->startOfMonth();
+
+        $buckets = [];
+        for ($start = $bucketStart($from); $start->lte($to); $start = $grouping === 'week' ? $start->copy()->addWeek() : $start->copy()->addMonthNoOverflow()) {
+            $shown = $start->lt($from) ? $from : $start;
+            $buckets[$start->toDateString()] = [
+                'period'    => $grouping === 'week' ? $shown->format('M j, Y') : $start->format('M Y'),
+                'weekStart' => $start->toDateString(),
+                'in'        => 0,
+                'out'       => 0,
+            ];
+        }
+
+        $movements = StockMovement::where('is_adjustment', false)
+            ->where('movement_date', '>=', $from->toDateString())
+            ->where('movement_date', '<', $to->copy()->addDay()->toDateString())
+            ->toBase()
+            ->get(['movement_type', 'qty', 'movement_date']);
+        foreach ($movements as $m) {
+            $key = $bucketStart(Carbon::parse(substr((string) $m->movement_date, 0, 10)))->toDateString();
+            if (isset($buckets[$key])) {
+                $buckets[$key][$m->movement_type === 'in' ? 'in' : 'out'] += (int) $m->qty;
+            }
+        }
+
+        $rows = array_values(array_map(function ($b) {
+            $b['net'] = $b['in'] - $b['out'];
+            return $b;
+        }, $buckets));
+
+        return ['grouping' => $grouping, 'rows' => $rows];
+    }
+
+    /**
      * Stock in / out / net for each of the last 8 weeks (Monday start),
      * including weeks with no movement, labelled by the week's Monday.
      * Corrections (counted-stock adjustments) are not purchases or sales, so
@@ -227,18 +519,22 @@ class ReportController extends Controller
      * before the product's Stock Control records begin are given, so a sale
      * is never counted twice with Stock Out (2026-11-17).
      */
-    private function pastUnitsSince(Product $p, \Illuminate\Support\Carbon $start): float
+    private function pastUnitsSince(Product $p, \Illuminate\Support\Carbon $start, ?Carbon $end = null): float
     {
         $units = 0.0;
         foreach ($this->forecasts->pastMonthlyTotals($p) as $month => $row) {
             $monthStart = \Illuminate\Support\Carbon::parse($month)->startOfMonth();
             $monthEnd = $monthStart->copy()->endOfMonth()->startOfDay();
-            if ($monthEnd->lt($start)) {
+            if ($monthEnd->lt($start) || ($end !== null && $monthStart->gt($end))) {
                 continue;
             }
+            // Export period (2026-12-03): a month cut by the period's last day
+            // also counts only its days inside the period.
+            $first = $monthStart->lt($start) ? $start : $monthStart;
+            $last = ($end !== null && $monthEnd->gt($end)) ? $end : $monthEnd;
             $share = 1.0;
-            if ($monthStart->lt($start)) {
-                $daysInside = (int) round($start->diffInDays($monthEnd, true)) + 1;
+            if ($first->gt($monthStart) || $last->lt($monthEnd)) {
+                $daysInside = (int) round($first->diffInDays($last, true)) + 1;
                 $share = $daysInside / $monthStart->daysInMonth;
             }
             $units += (float) $row['unitsSold'] * $share;
@@ -259,10 +555,11 @@ class ReportController extends Controller
      * with a price — the row says which, so $0 is never shown for a product
      * that has a price.
      */
-    private function topMoving($products): array
+    private function topMoving($products, ?Carbon $periodFrom = null, ?Carbon $periodTo = null): array
     {
-        $today = $this->shopToday();
-        $since = $today->copy()->startOfMonth()->subMonthsNoOverflow(11);
+        // Export period (2026-12-03): units sold from $periodFrom to $periodTo.
+        $today = $periodTo ? $periodTo->copy() : $this->shopToday();
+        $since = $periodFrom ? $periodFrom->copy() : $today->copy()->startOfMonth()->subMonthsNoOverflow(11);
 
         $out = StockMovement::where('movement_type', 'out')
             ->where('is_adjustment', false)
@@ -292,7 +589,7 @@ class ReportController extends Controller
         $rows = [];
         foreach ($products as $p) {
             $o = $out[$p->id] ?? null;
-            $pastUnits = (int) round($this->pastUnitsSince($p, $since));
+            $pastUnits = (int) round($this->pastUnitsSince($p, $since, $periodTo));
             $units = (int) ($o->units ?? 0) + $pastUnits;
             if ($units <= 0) {
                 continue;
@@ -342,7 +639,7 @@ class ReportController extends Controller
         }
         unset($row);
 
-        return ['periodStart' => $since->toDateString(), 'rows' => $rows];
+        return ['periodStart' => $since->toDateString(), 'periodEnd' => $today->toDateString(), 'rows' => $rows];
     }
 
     /**
@@ -351,15 +648,18 @@ class ReportController extends Controller
      * Fast = most units sold in the last 90 days; slow = in-stock items with the
      * fewest units sold in the same window (including items with no sales).
      */
-    private function fastSlowMoving($products): array
+    private function fastSlowMoving($products, ?Carbon $periodFrom = null, ?Carbon $periodTo = null, ?array $ledger = null): array
     {
-        $windowDays = 90;
-        $since = $this->shopToday()->subDays($windowDays)->toDateString();
+        // Export period (2026-12-03): the window is the chosen period and
+        // "stock" is the stock on its last day.
+        $windowDays = $periodFrom ? (int) $periodFrom->diffInDays($periodTo, true) + 1 : 90;
+        $since = $periodFrom ? $periodFrom->toDateString() : $this->shopToday()->subDays($windowDays)->toDateString();
+        $until = $periodTo ? $periodTo->copy() : $this->shopToday();
 
         $sold = StockMovement::where('movement_type', 'out')
             ->where('is_adjustment', false)
             ->where('movement_date', '>=', $since)
-            ->where('movement_date', '<', $this->shopToday()->addDay()->toDateString())   // up to today (see topMoving)
+            ->where('movement_date', '<', $until->copy()->addDay()->toDateString())   // up to today (see topMoving)
             ->selectRaw('product_id, SUM(qty) as units')
             ->groupBy('product_id')
             ->pluck('units', 'product_id');
@@ -371,8 +671,8 @@ class ReportController extends Controller
             'productId' => $p->code,
             'product'   => $p->name,
             'category'  => $p->category ?? '—',
-            'unitsSold' => (int) ($sold[$p->id] ?? 0) + (int) round($this->pastUnitsSince($p, $sinceDate)),
-            'stock'     => (int) $p->stock_on_hand,
+            'unitsSold' => (int) ($sold[$p->id] ?? 0) + (int) round($this->pastUnitsSince($p, $sinceDate, $periodTo)),
+            'stock'     => $ledger !== null ? (int) $ledger[$p->id]['end'] : (int) $p->stock_on_hand,
         ]);
 
         // Rank every product that sold or still has stock, then split the
@@ -435,8 +735,20 @@ class ReportController extends Controller
      * Suggested Reorder uses the same rule as the Dashboard's Order Soon card:
      * enough to cover the lead time and next month while keeping safety stock.
      */
-    private function demandForecast($products): array
+    private function demandForecast($products, ?Carbon $periodFrom = null, ?Carbon $periodTo = null): array
     {
+        // Export period (2026-12-03): the forecast always looks ahead (this
+        // month), so the export adds the units sold inside the chosen period.
+        $soldInPeriod = null;
+        if ($periodFrom !== null) {
+            $soldInPeriod = StockMovement::where('movement_type', 'out')
+                ->where('is_adjustment', false)
+                ->where('movement_date', '>=', $periodFrom->toDateString())
+                ->where('movement_date', '<', $periodTo->copy()->addDay()->toDateString())
+                ->selectRaw('product_id, SUM(qty) as units')
+                ->groupBy('product_id')
+                ->pluck('units', 'product_id');
+        }
         $rows = [];
         foreach ($products as $p) {
             try {
@@ -464,17 +776,35 @@ class ReportController extends Controller
                 'suggestedReorder' => $suggested,
                 'confidence'       => $forecast['confidence'],
             ];
+            if ($soldInPeriod !== null) {
+                $rows[array_key_last($rows)]['unitsSoldInPeriod'] = (int) ($soldInPeriod[$p->id] ?? 0)
+                    + (int) round($this->pastUnitsSince($p, $periodFrom, $periodTo));
+            }
         }
 
         return ['rows' => $rows];
     }
 
     /** Every AutoCalculator computation logged (from the activity trail). */
-    private function autoCalculatorLog(): array
+    private function autoCalculatorLog(?Carbon $periodFrom = null, ?Carbon $periodTo = null): array
     {
-        $logs = ActivityLog::where('action', 'formula.compute')
+        // Export period (2026-12-03): every calculation made on the shop's
+        // days from $periodFrom to $periodTo (not only the newest 50).
+        $inPeriod = function ($query) use ($periodFrom, $periodTo) {
+            if ($periodFrom === null) {
+                return $query;
+            }
+            $zone = config('app.business_timezone', 'Asia/Manila');
+            $appZone = config('app.timezone', 'UTC');
+            $start = Carbon::parse($periodFrom->toDateString().' 00:00:00', $zone)->setTimezone($appZone);
+            $end = Carbon::parse($periodTo->copy()->addDay()->toDateString().' 00:00:00', $zone)->setTimezone($appZone);
+
+            return $query->where('created_at', '>=', $start)->where('created_at', '<', $end);
+        };
+        $limit = $periodFrom === null ? 50 : 5000;
+        $logs = $inPeriod(ActivityLog::where('action', 'formula.compute'))
             ->latest()
-            ->limit(50)
+            ->limit($limit)
             ->get();
 
         $rows = $logs->map(fn (ActivityLog $log) => [
@@ -493,8 +823,8 @@ class ReportController extends Controller
 
         // The table shows the newest 50; the card shows how many there are in all (2026-11-17).
         return [
-            'total' => ActivityLog::where('action', 'formula.compute')->count(),
-            'limit' => 50,
+            'total' => $inPeriod(ActivityLog::where('action', 'formula.compute'))->count(),
+            'limit' => $limit,
             'rows'  => $rows,
         ];
     }
@@ -569,6 +899,75 @@ class ReportController extends Controller
             ];
         }
 
+        usort($rows, fn ($a, $b) => $a['currentStock'] <=> $b['currentStock']);
+
+        return ['rows' => $rows];
+    }
+    /**
+     * Inventory Aging on the last day of an export period (2026-12-03):
+     * products with stock that day, aged from their latest Stock In on or
+     * before it.
+     */
+    private function inventoryAgingAsOf($products, array $ledger, Carbon $to): array
+    {
+        $lastIns = StockMovement::where('movement_type', 'in')
+            ->where('is_adjustment', false)
+            ->where('movement_date', '<', $to->copy()->addDay()->toDateString())
+            ->selectRaw('product_id, MAX(movement_date) as last_in')
+            ->groupBy('product_id')
+            ->pluck('last_in', 'product_id');
+
+        $rows = [];
+        foreach ($products as $p) {
+            $stock = (int) $ledger[$p->id]['end'];
+            if ($stock <= 0) continue;
+
+            $lastIn = $lastIns[$p->id] ?? null;
+            $lastIn = $lastIn ? substr((string) $lastIn, 0, 10) : null;
+            $ageDate = $lastIn ?? $p->created_at?->toDateString();
+            $days = $ageDate ? max(0, (int) Carbon::parse($ageDate)->startOfDay()->diffInDays($to, false)) : null;
+            $status = $days === null ? 'Unknown' : ($days > 120 ? 'Slow Mover' : ($days > 60 ? 'Aging' : 'Healthy'));
+
+            $rows[] = [
+                'productId'    => $p->code,
+                'product'      => $p->name,
+                'daysInStock'  => $days,
+                'ageEstimated' => $lastIn === null,
+                'stock'        => $stock,
+                'status'       => $status,
+            ];
+        }
+        usort($rows, fn ($a, $b) => ($b['daysInStock'] ?? 0) <=> ($a['daysInStock'] ?? 0));
+
+        return ['rows' => $rows];
+    }
+
+    /**
+     * Reorder Point report on the last day of an export period (2026-12-03):
+     * products that were at or below their reorder point that day (today's
+     * safety stock settings).
+     */
+    private function reorderPointAsOf($products, array $ledger): array
+    {
+        $rows = [];
+        foreach ($products as $p) {
+            $l = $ledger[$p->id];
+            if (! $l['tracked']) continue;
+            $stock = (int) $l['end'];
+            $points = $this->reorderPoints->statusPoints($p);
+            $status = $this->reorderPoints->statusFor($p, $stock);
+            if ($status === 'healthy') continue;
+
+            $rows[] = [
+                'productId'     => $p->code,
+                'product'       => $p->name,
+                'currentStock'  => $stock,
+                'reorderPoint'  => (int) $points['low'],
+                'criticalPoint' => (int) $points['critical'],
+                'mode'          => $p->safetyStock ? $points['mode'] : 'default',
+                'urgency'       => ['out' => 'Out of Stock', 'critical' => 'Critical', 'low' => 'Low'][$status],
+            ];
+        }
         usort($rows, fn ($a, $b) => $a['currentStock'] <=> $b['currentStock']);
 
         return ['rows' => $rows];

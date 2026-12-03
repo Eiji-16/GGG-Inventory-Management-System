@@ -9,6 +9,8 @@ import MobileSelectBar from '../MobileSelectBar/MobileSelectBar';
 import SearchSuggestions from '../SearchSuggestions/SearchSuggestions';
 import apiFetch from '../../apiFetch';
 import exportReportWorkbook from '../../utils/exportReportWorkbook';
+import { buildTablePdf, downloadBlob } from '../../utils/simplePdf';
+import ExportMenu from '../ExportMenu/ExportMenu';
 import useFillToBottom from '../../utils/fillToBottom';
 import RowsPicker, { useRowsChoice, rowsFor } from '../RowsPicker/RowsPicker';
 import { uiZoom } from '../../fontSize';
@@ -665,37 +667,51 @@ function ProductSupplier({
     setConfirmTarget(null);
   };
 
-  /* ===== EXPORT FORMATTED PRODUCT WORKBOOK ===== */
-  const exportProducts = async () => {
+  /* ===== EXPORT: EXCEL OR PDF (2026-12-03, panel: both formats everywhere) =====
+     The product list has no dates, so there is no time period: the file is
+     the list on screen (search included). Both files have the same columns. */
+  const exportProducts = async (format = 'excel') => {
     if (filteredProducts.length === 0) return;
     const headers = ['Product ID', 'Product Name', 'Variant', 'Category', 'Brand', 'Model', 'Unit Measure', 'Supplier', 'Supplier Contact'];
+    const rows = filteredProducts.map((product) => [
+      product.id,
+      product.name,
+      (product.variants || []).join(', '),
+      product.category,
+      product.brand,
+      product.model,
+      product.unitMeasure,
+      product.supplierName,
+      product.supplierContact,
+    ]);
+    const summary = [
+      { label: 'Products', value: filteredProducts.length },
+      { label: 'Categories', value: new Set(filteredProducts.map((product) => product.category).filter(Boolean)).size },
+      { label: 'Suppliers', value: new Set(filteredProducts.map((product) => product.supplierName).filter(Boolean)).size },
+    ];
+    const scope = query.trim() ? `Filtered by: ${query.trim()}` : 'All matching product records';
     setExportError('');
     try {
+      if (format === 'pdf') {
+        const blob = buildTablePdf({
+          title: 'Product and Supplier Directory',
+          subtitle: `Current product catalog and linked supplier contact information · ${scope}`,
+          summary: summary.map(({ label, value }) => ({ label, value: Number(value).toLocaleString() })),
+          headers,
+          widths: [1.1, 2, 1.6, 1.3, 1.2, 1.1, 1, 1.7, 1.7],
+          align: ['left', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+          rows: rows.map((row) => row.map((value) => (value == null || value === '' ? '—' : String(value)))),
+        });
+        downloadBlob(blob, `product-supplier-directory-${new Date().toISOString().slice(0, 10)}.pdf`);
+        return;
+      }
       await exportReportWorkbook({
         title: 'Product and Supplier Directory',
         subtitle: 'Current product catalog and linked supplier contact information',
         fileName: 'product-supplier-directory',
-        sections: [{
-          title: 'Product records',
-          headers,
-          rows: filteredProducts.map((product) => [
-            product.id,
-            product.name,
-            (product.variants || []).join(', '),
-            product.category,
-            product.brand,
-            product.model,
-            product.unitMeasure,
-            product.supplierName,
-            product.supplierContact,
-          ]),
-        }],
-        summary: [
-          { label: 'Products', value: filteredProducts.length },
-          { label: 'Categories', value: new Set(filteredProducts.map((product) => product.category).filter(Boolean)).size },
-          { label: 'Suppliers', value: new Set(filteredProducts.map((product) => product.supplierName).filter(Boolean)).size },
-        ],
-        scope: query.trim() ? `Filtered by: ${query.trim()}` : 'All matching product records',
+        sections: [{ title: 'Product records', headers, rows }],
+        summary,
+        scope,
         columnWidths: [16, 28, 24, 20, 20, 18, 18, 28, 28],
       });
     } catch (error) {
@@ -790,16 +806,14 @@ function ProductSupplier({
           </button>
         )}
         {canExportProducts && (
-        <button
+        <ExportMenu
           className="ps-add-btn ps-icon-only"
-          onClick={exportProducts}
-          type="button"
           disabled={filteredProducts.length === 0}
-          title="Export the current list to a formatted Excel report"
-          aria-label="Export Excel report"
+          title="Export the current list as an Excel or PDF file"
+          onExport={(format) => exportProducts(format)}
         >
-          <Download size={14} />
-        </button>
+          <Download size={14} aria-label="Export" />
+        </ExportMenu>
         )}
 
         {/* ===== SORT DROPDOWN (icon button) ===== */}

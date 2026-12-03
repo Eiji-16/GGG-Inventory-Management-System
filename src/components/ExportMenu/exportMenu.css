@@ -1,0 +1,280 @@
+/* ===== EXPORT MENU + "CHOOSE THE TIME PERIOD" WINDOW (2026-12-03) =====
+   Theme colours only; thin borders, no coloured stripes. */
+
+/* Default trigger (pages can pass their own button class instead). */
+.xm-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    min-height: 34px;
+    padding: 0 0.85rem;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: var(--static-bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.xm-trigger:hover:not(:disabled) {
+    background: var(--background-icon-active-color-theme);
+    border-color: var(--accent-ring, var(--border-color));
+}
+.xm-trigger:disabled { opacity: 0.55; cursor: default; }
+.xm-caret { opacity: 0.7; }
+
+/* ===== FLOATING MENU ===== */
+.xm-menu {
+    position: fixed;
+    z-index: 1150;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 13.5rem;
+    padding: 5px;
+    color: var(--text-primary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
+    animation: xm-pop 0.12s ease;
+}
+.xm-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 7px;
+    cursor: pointer;
+}
+.xm-item:hover,
+.xm-item:focus-visible {
+    background: var(--background-icon-active-color-theme);
+    outline: none;
+}
+.xm-item-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--overlay-soft, rgba(127, 127, 127, 0.12));
+}
+.xm-item-icon.is-excel { color: #16804a; }
+.xm-item-icon.is-pdf { color: #b42318; }
+.xm-item-text { display: flex; flex-direction: column; min-width: 0; }
+.xm-item-text strong { font-size: 12.5px; font-weight: 700; }
+.xm-item-text small { color: var(--text-muted); font-size: 11px; }
+@keyframes xm-pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* ===== PERIOD WINDOW ===== */
+.xr-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1050;   /* above report pop-ups (1000), under the calendar (1100) */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(3, 8, 20, 0.55);
+    backdrop-filter: blur(3px);
+    animation: xm-fade 0.15s ease;
+}
+.xr-modal {
+    box-sizing: border-box;
+    width: min(30rem, 100%);
+    max-height: calc(calc(100vh / var(--ui-zoom, 1)) - 2rem);
+    overflow: auto;
+    padding: 1.1rem 1.2rem 1rem;
+    color: var(--text-primary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    box-shadow: 0 1.5rem 3.5rem rgba(0, 0, 0, 0.42);
+    font-size: 13px;
+    animation: xm-rise 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.xr-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+.xr-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.xr-what {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0 0;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+.xr-format {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font-weight: 700;
+    border-radius: 999px;
+    background: var(--overlay-soft, rgba(127, 127, 127, 0.12));
+}
+.xr-format.is-excel { color: #16804a; }
+.xr-format.is-pdf { color: #b42318; }
+.xr-report { font-weight: 600; color: var(--text-primary); }
+.xr-close {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.xr-close:hover { color: var(--text-primary); background: var(--overlay-soft, rgba(127, 127, 127, 0.12)); }
+.xr-note {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 1.45;
+    background: var(--overlay-soft, rgba(127, 127, 127, 0.08));
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+.xr-choices {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 14px;
+}
+.xr-choice {
+    min-height: 34px;
+    padding: 6px 8px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    background: var(--static-bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.xr-choice:hover:not(:disabled) { border-color: var(--accent-ring, var(--border-strong, var(--border-color))); }
+.xr-choice.is-active {
+    color: var(--text-primary);
+    background: var(--background-icon-active-color-theme);
+    border-color: var(--background-icon-active-color);
+}
+.xr-dates {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 12px;
+}
+.xr-date-field { display: flex; flex-direction: column; gap: 4px; }
+.xr-date-field > span { color: var(--text-muted); font-size: 11px; font-weight: 700; }
+.xr-date-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 38px;
+    padding: 8px 11px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    background: var(--input-bg, var(--static-bg-color));
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    cursor: pointer;
+}
+.xr-date-btn svg { flex-shrink: 0; color: var(--text-muted); }
+.xr-date-btn.is-empty span { color: var(--text-muted); }
+.xr-date-btn.is-active,
+.xr-date-btn:focus-visible {
+    border-color: var(--background-icon-active-color);
+    box-shadow: 0 0 0 3px var(--accent-ring, transparent);
+    outline: none;
+}
+.xr-date-btn:disabled { opacity: 0.55; cursor: default; }
+.xr-summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 14px;
+    padding: 10px 12px;
+    background: var(--overlay-soft, rgba(127, 127, 127, 0.08));
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+.xr-summary span { color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.xr-summary strong { font-size: 13px; text-align: right; }
+.xr-error {
+    margin: 8px 0 0;
+    color: var(--accent-low, #e5484d);
+    font-size: 12px;
+}
+.xr-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+}
+.xr-btn {
+    min-height: 36px;
+    padding: 0 16px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.xr-btn:disabled { opacity: 0.55; cursor: default; }
+.xr-btn-ghost {
+    color: var(--text-primary);
+    background: var(--static-bg-color);
+    border: 1px solid var(--border-color);
+}
+.xr-btn-ghost:hover:not(:disabled) { background: var(--background-icon-active-color-theme); }
+.xr-btn-primary {
+    color: var(--icon-active-color);
+    background: var(--background-icon-active-color);
+    border: 1px solid transparent;
+    box-shadow: 0 5px 14px var(--accent-glow, transparent);
+}
+
+@keyframes xm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes xm-rise { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 560px) {
+    .xr-modal { padding: 1rem; }
+    .xr-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .xr-dates { grid-template-columns: 1fr; }
+    .xr-actions .xr-btn { flex: 1 1 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .xm-menu, .xr-overlay, .xr-modal { animation: none; }
+}

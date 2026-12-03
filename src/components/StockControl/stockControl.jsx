@@ -42,6 +42,9 @@ import { buildForecastHandoff } from '../../utils/forecastHandoff';
 import { PageToast } from '../../utils/toast';
 import CustomSelect from '../Forecasting/CustomSelect';
 import EventRangeCalendar, { formatEventDate } from '../Forecasting/EventRangeCalendar';
+import ExportMenu from '../ExportMenu/ExportMenu';
+import { buildTablePdf, downloadBlob } from '../../utils/simplePdf';
+import { periodFileTag, periodLabel } from '../../utils/exportPeriod';
 import {
   SAFETY_STOCK_DEFAULTS,
   reorderPointFor,
@@ -763,23 +766,26 @@ function StockControl({
     });
   }, [tableRows]);
 
-  /* ===== EXPORT FORMATTED EXCEL REPORT ===== */
-  const exportStockReport = async () => {
-    if (visibleRows.length === 0) return;
-    let XLSX;
-    try {
-      ({ default: XLSX } = await import('xlsx-js-style'));
-    } catch (error) {
-      console.error('Could not load spreadsheet export support:', error);
-      setStockError('The Excel export could not be loaded. Please refresh the page and try again.');
-      return;
+  /* ===== EXPORT: EXCEL OR PDF, FOR A TIME PERIOD (2026-12-03, panel) =====
+     Export ▾ → Excel file / PDF file → "Choose the time period". The file has
+     the entries of the current view (search included) dated inside the
+     period. Both files have the same columns. */
+  const STOCK_EXPORT_HEADERS = ['Date', 'Product', 'Variant', 'Type', 'Change', 'QTY', 'Stock Status', 'Notes', 'Recorded By', `Unit Price (${currency})`];
+  const STOCK_EXPORT_NOTE = 'Change is the signed quantity of each transaction; QTY is the product stock right after that transaction. Stock Status reflects current stock.';
+  const stockRowsInPeriod = (period) => visibleRows.filter(({ row }) => {
+    const day = String(row.date || '').slice(0, 10);
+    return (!period?.from || day >= period.from) && (!period?.to || day <= period.to);
+  });
+  const exportStockFile = async (format, period) => {
+    const rowsToExport = stockRowsInPeriod(period);
+    if (rowsToExport.length === 0) {
+      throw new Error(`No stock entries in ${periodLabel(period)}${query.trim() ? ' that match the search' : ''}.`);
     }
-    const headers = ['Date', 'Product', 'Variant', 'Type', 'Change', 'QTY', 'Stock Status', 'Notes', 'Recorded By', `Unit Price (${currency})`];
-    const exportedAt = new Date().toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' });
-    const uniqueProducts = new Set(visibleRows.map(({ row }) => row.productId)).size;
-    const stockInCount = visibleRows.filter(({ row }) => row.type === 'Stock In').length;
-    const stockOutCount = visibleRows.filter(({ row }) => row.type === 'Stock Out').length;
-    const bodyRows = visibleRows.map(({ row, totalQty, change, balanceAfter }) => {
+    if (format === 'pdf') exportStockPdf(rowsToExport, period);
+    else await exportStockReport(rowsToExport, period);
+  };
+  /* The values of each exported row (shared by the Excel file and the PDF). */
+  const stockExportBody = (rowsToExport) => rowsToExport.map(({ row, totalQty, change, balanceAfter }) => {
       const product = productById.get(row.productId);
       const status = stockStatusFor({
         ...row,
@@ -810,10 +816,54 @@ function StockControl({
       };
     });
 
+  /* PDF of the same rows and columns (a real .pdf file, src/utils/simplePdf.js). */
+  const exportStockPdf = (rowsToExport, period) => {
+    const label = periodLabel(period);
+    const body = stockExportBody(rowsToExport);
+    const blob = buildTablePdf({
+      title: 'Stock Movement Report',
+      subtitle: query.trim() ? `Filtered by: ${query.trim()}` : 'Every stock entry in the period',
+      period: label,
+      summary: [
+        { label: 'Records', value: rowsToExport.length.toLocaleString() },
+        { label: 'Products', value: new Set(rowsToExport.map(({ row }) => row.productId)).size.toLocaleString() },
+        { label: 'Stock In', value: rowsToExport.filter(({ row }) => row.type === 'Stock In').length.toLocaleString() },
+        { label: 'Stock Out', value: rowsToExport.filter(({ row }) => row.type === 'Stock Out').length.toLocaleString() },
+      ],
+      headers: STOCK_EXPORT_HEADERS,
+      widths: [1.1, 2.1, 1.2, 1, 0.8, 0.8, 1.1, 2.2, 1.3, 1.1],
+      align: ['left', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+      rows: body.map(({ values }) => values.map((value, column) => {
+        if (column === 4) return `${Number(value) > 0 ? '+' : ''}${value}`;
+        if (column === 9 && typeof value === 'number') return formatCurrency(value);
+        return String(value ?? '—');
+      })),
+      notes: [STOCK_EXPORT_NOTE],
+    });
+    downloadBlob(blob, `stock-movement-report-${periodFileTag(period)}.pdf`);
+  };
+
+  /* ===== FORMATTED EXCEL REPORT ===== */
+  const exportStockReport = async (rowsToExport, period) => {
+    let XLSX;
+    try {
+      ({ default: XLSX } = await import('xlsx-js-style'));
+    } catch (error) {
+      console.error('Could not load spreadsheet export support:', error);
+      throw new Error('The Excel export could not be loaded. Please refresh the page and try again.');
+    }
+    const headers = STOCK_EXPORT_HEADERS;
+    const exportedAt = new Date().toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' });
+    const uniqueProducts = new Set(rowsToExport.map(({ row }) => row.productId)).size;
+    const stockInCount = rowsToExport.filter(({ row }) => row.type === 'Stock In').length;
+    const stockOutCount = rowsToExport.filter(({ row }) => row.type === 'Stock Out').length;
+    const bodyRows = stockExportBody(rowsToExport);
+    const label = periodLabel(period);
+
     const rows = [
       ['GGG INVENTORY MANAGEMENT SYSTEM'],
       ['STOCK MOVEMENT REPORT'],
-      [`Generated: ${exportedAt}`, '', '', '', '', '', '', '', '', `Records: ${visibleRows.length}`],
+      [`Period: ${label}  ·  Generated: ${exportedAt}`, '', '', '', '', '', '', '', '', `Records: ${rowsToExport.length}`],
       ['MOVEMENT SUMMARY', '', '', '', '', '', '', '', ''],
       [],
       [],
@@ -821,8 +871,8 @@ function StockControl({
       headers,
       ...bodyRows.map(({ values }) => values),
       [],
-      ['Report scope', query.trim() ? `Filtered by: ${query.trim()}` : 'All records in the current view'],
-      ['Note', 'Change is the signed quantity of each transaction; QTY is the product stock right after that transaction. Stock Status reflects current stock.'],
+      ['Report scope', `${label}${query.trim() ? ` · Filtered by: ${query.trim()}` : ' · All records in the current view'}`],
+      ['Note', STOCK_EXPORT_NOTE],
     ];
     const worksheet = XLSX.utils.aoa_to_sheet(rows);
     const lastDataRow = 7 + bodyRows.length;
@@ -897,7 +947,7 @@ function StockControl({
       alignment: { vertical: 'center' },
     });
     const summaryRanges = [
-      ['A', 'B', 'Records', visibleRows.length],
+      ['A', 'B', 'Records', rowsToExport.length],
       ['C', 'D', 'Products', uniqueProducts],
       ['E', 'F', 'Stock In', stockInCount],
       ['G', 'J', 'Stock Out', stockOutCount],
@@ -969,8 +1019,7 @@ function StockControl({
       Author: 'GGG Inventory Management System',
       CreatedDate: new Date(),
     };
-    const date = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(workbook, `stock-movement-report-${date}.xlsx`);
+    XLSX.writeFile(workbook, `stock-movement-report-${periodFileTag(period)}.xlsx`);
   };
 
   const selectedProductIds = [...new Set(
@@ -1793,16 +1842,17 @@ function StockControl({
         </div>
 
         {canExportStock && (
-        <button
+        <ExportMenu
           className="sc-add-btn sc-icon-only"
-          onClick={exportStockReport}
-          type="button"
+          periodKey="stock-control"
+          reportName="Stock Movement Report"
+          periodNote={`Exports the stock entries dated inside the period${query.trim() ? ` that match “${query.trim()}”` : ''}.`}
           disabled={visibleRows.length === 0}
-          title="Export the current view to a formatted Excel report"
-          aria-label="Export Excel report"
+          title="Export as an Excel or PDF file"
+          onExport={exportStockFile}
         >
-          <Download size={14} />
-        </button>
+          <Download size={14} aria-label="Export" />
+        </ExportMenu>
         )}
 
         {/* ===== SORT DROPDOWN (icon button, Stock tab) ===== */}

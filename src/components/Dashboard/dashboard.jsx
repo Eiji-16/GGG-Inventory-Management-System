@@ -5,6 +5,8 @@ import apiFetch from '../../apiFetch';
 import './dashboard.css';
 import { statusPointsFor } from '../../data/safetyStock';
 import exportReportWorkbook from '../../utils/exportReportWorkbook';
+import { buildTablePdf, downloadBlob } from '../../utils/simplePdf';
+import ExportMenu from '../ExportMenu/ExportMenu';
 import { uiZoom } from '../../fontSize';
 import { CountUp } from '../../utils/countUp';
 import MarqueeText from '../../utils/marqueeText';
@@ -732,30 +734,45 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
   const periodWord = salesView === 'year' ? 'This year' : salesView === 'month' ? 'This month' : 'This week';
   const previousWord = SALES_PREV_WORD[salesView].replace(/^./, (c) => c.toUpperCase());
 
-  /* Download Report: the numbers behind the chart as an Excel file
-     (same layout as the Reports page exports). */
-  const downloadSalesReport = async () => {
+  /* Download Report: the numbers behind the chart as an Excel or PDF file
+     (2026-12-03, panel: both formats). The chart already has its own
+     week / month / year choice, so the file is exactly what the chart shows. */
+  const downloadSalesReport = async (format = 'excel') => {
     if (downloading) return;
     setDownloading(true);
     try {
       const viewName = SALES_VIEWS.find(([key]) => key === salesView)[1];
       const period = salesView === 'year' ? 'Month' : 'Day';
+      const fileName = `sales-trend-${salesView === 'year' ? 'yearly' : salesView === 'month' ? 'monthly' : 'weekly'}`;
+      const headers = [period, 'Units sold', `Units sold ${SALES_PREV_WORD[salesView]}`];
+      const rows = trend.filter((point) => point.units != null).map((point) => [point.title, point.units, point.previous || 0]);
+      const summary = [
+        { label: `Total units sold ${SALES_VIEW_WORD[salesView]}`, value: trendTotal },
+        { label: `Highest ${period.toLowerCase()}`, value: Math.max(0, ...trendValues) },
+      ];
+      const scope = salesView === 'year'
+        ? 'Stock Out entries (not corrections) and Past Sales, per month'
+        : 'Stock Out entries (not corrections), per day';
+      if (format === 'pdf') {
+        downloadBlob(buildTablePdf({
+          title: 'Sales Trend Overview',
+          subtitle: `${viewName} view · units sold ${SALES_VIEW_WORD[salesView]}`,
+          summary: summary.map(({ label, value }) => ({ label, value: Number(value).toLocaleString() })),
+          headers,
+          widths: [2, 1.2, 1.4],
+          align: ['left', 'center', 'center'],
+          rows: rows.map((row) => row.map((value) => (typeof value === 'number' ? value.toLocaleString() : String(value)))),
+          notes: [scope],
+        }), `${fileName}-${new Date().toISOString().slice(0, 10)}.pdf`);
+        return;
+      }
       await exportReportWorkbook({
         title: 'Sales Trend Overview',
         subtitle: `${viewName} view · units sold ${SALES_VIEW_WORD[salesView]}`,
-        fileName: `sales-trend-${salesView === 'year' ? 'yearly' : salesView === 'month' ? 'monthly' : 'weekly'}`,
-        summary: [
-          { label: `Total units sold ${SALES_VIEW_WORD[salesView]}`, value: trendTotal },
-          { label: `Highest ${period.toLowerCase()}`, value: Math.max(0, ...trendValues) },
-        ],
-        sections: [{
-          title: `Units sold per ${period.toLowerCase()}`,
-          headers: [period, 'Units sold', `Units sold ${SALES_PREV_WORD[salesView]}`],
-          rows: trend.filter((point) => point.units != null).map((point) => [point.title, point.units, point.previous || 0]),
-        }],
-        scope: salesView === 'year'
-          ? 'Stock Out entries (not corrections) and Past Sales, per month'
-          : 'Stock Out entries (not corrections), per day',
+        fileName,
+        summary,
+        sections: [{ title: `Units sold per ${period.toLowerCase()}`, headers, rows }],
+        scope,
         columnWidths: [30, 18, 24],
       });
     } finally {
@@ -909,16 +926,14 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
                 >
                   <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
+                <ExportMenu
                   className={`db-trend-icon-btn${downloading ? ' is-busy-soft' : ''}`}
-                  onClick={downloadSalesReport}
                   disabled={downloading}
-                  aria-label="Download report (Excel)"
-                  data-tip="Download report (Excel)"
+                  title="Download report (Excel or PDF)"
+                  onExport={(format) => downloadSalesReport(format)}
                 >
-                  <Download size={14} strokeWidth={2} aria-hidden="true" />
-                </button>
+                  <Download size={14} strokeWidth={2} aria-label="Download report" />
+                </ExportMenu>
               </div>
             </div>
             <div className="db-trend-total">

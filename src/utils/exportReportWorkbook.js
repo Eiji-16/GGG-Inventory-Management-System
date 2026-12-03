@@ -175,6 +175,7 @@ export default async function exportReportWorkbook({
   scope = '',
   note = '',
   columnWidths = [],
+  period = '',   // 2026-12-03: "Sep 1, 2026 – Nov 30, 2026", shown at the top
 }) {
   const { default: XLSX } = await import('xlsx-js-style');
   const columnCount = Math.max(3, ...sections.map((section) => section.headers.length));
@@ -221,7 +222,7 @@ export default async function exportReportWorkbook({
   style(3, 0, { font: { name: FONT, sz: 11, color: { rgb: C.muted } }, alignment: { vertical: 'center', wrapText: true } });
   mergeRow(3);
   heights[3] = 18;
-  put(4, 0, `Generated ${generatedText()}`);
+  put(4, 0, `${period ? `Period: ${period}  ·  ` : ''}Generated ${generatedText()}`);
   style(4, 0, { font: { name: FONT, sz: 9, italic: true, color: { rgb: C.muted } }, alignment: { vertical: 'center' }, border: { bottom: thin(C.accent) } });
   for (let c = 1; c < columnCount; c += 1) style(4, c, { border: { bottom: thin(C.accent) } });
   mergeRow(4);
@@ -395,8 +396,10 @@ export function printReportPdf({
   sections,
   scope = '',
   note = '',
+  period = '',          // 2026-12-03: shown at the top
+  targetWindow = null,  // a tab already opened during the click (pop-up blockers)
 }) {
-  const printWindow = window.open('', '_blank');
+  const printWindow = targetWindow && !targetWindow.closed ? targetWindow : window.open('', '_blank');
   if (!printWindow) return false;
 
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -438,6 +441,7 @@ export function printReportPdf({
     </section>`).join('');
   const generatedAt = generatedText();
 
+  printWindow.document.open();
   printWindow.document.write(`<!doctype html>
     <html lang="en">
       <head>
@@ -456,6 +460,7 @@ export function printReportPdf({
           h1 { margin: 0; color: #14213d; font-size: 24px; line-height: 1.2; }
           .subtitle { margin-top: 4px; color: #6b7280; font-size: 12px; }
           .generated { margin-top: 6px; color: #6b7280; font-size: 10.5px; font-style: italic; }
+          .period { margin-top: 6px; color: #14213d; font-size: 12px; }
           .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 18px 0 6px; }
           .summary-card { padding: 10px 12px; text-align: center; background: #f0f4fa; border: 1px solid #d5dce8; border-radius: 6px; }
           .summary-card span { display: block; color: #6b7280; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
@@ -491,6 +496,7 @@ export function printReportPdf({
           <header>
             <h1>${escapeHtml(title)}</h1>
             ${subtitle ? `<div class="subtitle">${escapeHtml(subtitle)}</div>` : ''}
+            ${period ? `<div class="period"><strong>Period:</strong> ${escapeHtml(period)}</div>` : ''}
             <div class="generated">Generated ${escapeHtml(generatedAt)}</div>
           </header>
           ${summaryCards ? `<div class="summary">${summaryCards}</div>` : ''}

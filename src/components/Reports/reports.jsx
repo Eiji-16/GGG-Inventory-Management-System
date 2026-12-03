@@ -2,7 +2,7 @@ import { Fragment, useState, useEffect, useMemo } from 'react';
 import { PageToast } from '../../utils/toast';
 import { createPortal } from 'react-dom';
 import {
-  Download, FileText, X, ChevronRight, ChevronDown, Search, ArrowUpRight, Package, Wallet,
+  X, ChevronRight, ChevronDown, Search, ArrowUpRight, Package, Wallet,
   ShoppingBag, TrendingUp, Calculator, Hourglass, FileSpreadsheet, ShieldCheck, ArrowUpDown,
 } from 'lucide-react';
 import './reports.css';
@@ -13,6 +13,8 @@ import { CountUp, CountUpText } from '../../utils/countUp';
 import MarqueeText from '../../utils/marqueeText';
 import CustomSelect from '../Forecasting/CustomSelect';
 import { usePagedRows, RowsFooter } from '../RowsPicker/RowsPicker';
+import ExportMenu from '../ExportMenu/ExportMenu';
+import { formatPeriodDate, periodFileTag, periodLabel, periodQuery } from '../../utils/exportPeriod';
 
 /* ===== REPORTS & ANALYTICS: ONE OVERALL REPORT =====
    One page, no tabs. It shows the overall picture of the system's data:
@@ -279,8 +281,29 @@ function ReorderBars({ rows, emptyText, onOpen }) {
 function buildSections(report, formatCurrency) {
   const sections = [];
   const add = (key, title, note, headers, rows, emptyText) => sections.push({ key, title, note, headers, rows, emptyText });
+  /* Export with a time period (2026-12-03, panel): the server sends
+     report.period and the reports for that period; headings and notes say so. */
+  const period = report?.period || null;
+  const span = period ? periodLabel({ from: period.from, to: period.to }) : '';
+  const endDay = period ? formatPeriodDate(period.to) : '';
+  const signedNumber = (n) => `${Number(n) > 0 ? '+' : ''}${Number(n) || 0}`;
 
-  if (report?.stockSummary) {
+  if (report?.stockSummary && period) {
+    add('stockSummary', 'Stock Summary', `Stock of every product from ${span}: stock at the start, Stock In, Stock Out, corrections and stock at the end. Value uses the latest Stock In price up to ${endDay}; status is on ${endDay} (today's safety stock settings).`,
+      ['Product', 'Category', 'Stock at Start', 'Stock In', 'Stock Out', 'Corrections', 'Stock at End', 'Unit Cost', 'Value', 'Status'],
+      (report.stockSummary.rows || []).map((r) => [
+        r.product, r.category, r.openingStock, r.stockIn, r.stockOut, signedNumber(r.corrections), r.stock,
+        r.unitCost != null ? formatCurrency(r.unitCost) : '—',
+        r.value != null ? formatCurrency(r.value) : '—',
+        r.status,
+      ]), 'No products found.');
+    /* Second table (2026-12-03, team request): one row per stock entry in the
+       period, so a product shows once for each date it moved. */
+    add('stockEntries', 'Stock Entries in the Period', `Every stock entry from ${span}, products A–Z then date. Stock After starts from the stock at the start of the period.`,
+      ['Product', 'Date', 'Type', 'Qty', 'Stock After'],
+      (report.stockSummary.entries || []).map((e) => [e.product, formatPeriodDate(e.date), e.type, signedNumber(e.change), e.stockAfter]),
+      'No stock entries in this period.');
+  } else if (report?.stockSummary) {
     add('stockSummary', 'Stock Summary', 'Current stock level, value and status of every product. Value uses the latest Stock In price.',
       ['Product', 'Category', 'Stock', 'Unit Cost', 'Value', 'Status'],
       (report.stockSummary.rows || []).map((r) => [
@@ -291,10 +314,13 @@ function buildSections(report, formatCurrency) {
       ]), 'No products found.');
   }
   if (report?.stockMovement) {
-    add('stockMovement', 'Stock Movement', 'Units in and out per week (last 8 weeks, Monday start). Corrections are not included.',
-      ['Week of', 'Stock In', 'Stock Out', 'Net Change'],
+    const byMonth = report.stockMovement.grouping === 'month';
+    add('stockMovement', 'Stock Movement', period
+      ? `Units in and out per ${byMonth ? 'month' : 'week (Monday start)'} from ${span}. Corrections are not included.`
+      : 'Units in and out per week (last 8 weeks, Monday start). Corrections are not included.',
+      [byMonth ? 'Month' : 'Week of', 'Stock In', 'Stock Out', 'Net Change'],
       (report.stockMovement.rows || []).map((r) => [r.period, r.in, r.out, `${r.net >= 0 ? '+' : ''}${r.net}`]),
-      'No movements recorded yet.');
+      period ? 'No movements in this period.' : 'No movements recorded yet.');
   }
   if (report?.topMoving) {
     /* 2026-11-17: last 12 months, Stock Out + Past Sales (like the Dashboard).
@@ -309,23 +335,33 @@ function buildSections(report, formatCurrency) {
         : `${label} ${formatCurrency(r.estimatePrice)}`;
     };
     add('topMoving', 'Top Moving Products',
-      'Units sold in the last 12 months (Stock Out + Past Sales). Sales Value = units × the price saved on each sale; units with no saved price (and Past Sales) use the product\'s latest selling price, or its Stock In price if it was never sold with a price. "Price Used" shows which.',
+      `${period ? `Units sold from ${span}` : 'Units sold in the last 12 months'} (Stock Out + Past Sales). Sales Value = units × the price saved on each sale; units with no saved price (and Past Sales) use the product's latest selling price, or its Stock In price if it was never sold with a price. "Price Used" shows which.`,
       ['Rank', 'Product', 'Units Sold', 'Sales Value', 'Price Used'],
       (report.topMoving.rows || []).map((r) => [
         r.rank, `${r.product}${r.deleted ? ' (deleted)' : ''}`, r.unitsSold,
         r.value != null ? formatCurrency(r.value) : '—',
         priceUsed(r),
       ]),
-      'No sales recorded in the last 12 months.');
+      period ? 'No sales in this period.' : 'No sales recorded in the last 12 months.');
   }
   if (report?.fastSlowMoving) {
     const days = report.fastSlowMoving.windowDays || 90;
-    add('fastSlowMoving', 'Fast & Slow Moving Products', `Units sold (Stock Out + Past Sales) in the last ${days} days.`,
-      ['Movement', 'Rank', 'Product', 'Category', `Units Sold (${days} days)`, 'Current Stock'],
+    add('fastSlowMoving', 'Fast & Slow Moving Products', period
+      ? `Units sold (Stock Out + Past Sales) from ${span} (${days} days). Stock at End = stock on ${endDay}.`
+      : `Units sold (Stock Out + Past Sales) in the last ${days} days.`,
+      ['Movement', 'Rank', 'Product', 'Category', `Units Sold (${days} days)`, period ? 'Stock at End' : 'Current Stock'],
       (report.fastSlowMoving.rows || []).map((r) => [r.movement, r.rank, r.product, r.category, r.unitsSold, r.stock]),
       'No products to rank yet.');
   }
-  if (report?.demandForecast) {
+  if (report?.demandForecast && period) {
+    add('demandForecast', 'Demand Forecast Summary', `This month's forecast (it always looks ahead): 3-month Weighted Moving Average plus any active seasonal event. Units Sold in Period = Stock Out + Past Sales from ${span}. Units Needed = safety stock + sales during the lead time + this month's forecast − current stock.`,
+      ['Product', 'Current Stock', 'Units Sold in Period', 'Forecasted Demand', 'Units Needed', 'Confidence'],
+      (report.demandForecast.rows || []).map((r) => [
+        r.product, r.currentStock, r.unitsSoldInPeriod ?? 0,
+        `${r.forecastedDemand}${r.adjustmentPct ? ` (${r.adjustmentPct > 0 ? '+' : ''}${r.adjustmentPct}%)` : ''}`,
+        r.suggestedReorder, r.confidence,
+      ]), 'No completed month of sales yet — record Stock Out in Stock Control or add Past Sales in Forecasting.');
+  } else if (report?.demandForecast) {
     add('demandForecast', 'Demand Forecast Summary', "This month's forecast: 3-month Weighted Moving Average plus any active seasonal event. Units Needed = safety stock + sales during the lead time + this month's forecast − current stock (a guide; the Economic Order Quantity is in the calculator).",
       ['Product', 'Current Stock', 'Forecasted Demand', 'Units Needed', 'Confidence'],
       (report.demandForecast.rows || []).map((r) => [
@@ -338,7 +374,8 @@ function buildSections(report, formatCurrency) {
     const calcTotal = Number(report.autoCalculator.total ?? (report.autoCalculator.rows || []).length);
     const calcShown = (report.autoCalculator.rows || []).length;
     add('autoCalculator', 'Economic Order Quantity Calculator Summary',
-      calcTotal > calcShown
+      period ? `Every Economic Order Quantity calculation made from ${span}.`
+      : calcTotal > calcShown
         ? `The newest ${calcShown} of ${calcTotal.toLocaleString()} Economic Order Quantity calculations.`
         : 'Every Economic Order Quantity calculation logged to date.',
       ['Product', 'Product ID', 'Formula', 'Demand Source', 'Annual Demand', 'Result', 'Computed By', 'Date Computed'],
@@ -353,23 +390,25 @@ function buildSections(report, formatCurrency) {
             : r.result} ${r.unit || ''}`.trim()
           : '—',
         r.by || '—', r.date,
-      ]), 'No calculations logged yet — use the Economic Order Quantity Calculator.');
+      ]), period ? 'No calculations in this period.' : 'No calculations logged yet — use the Economic Order Quantity Calculator.');
   }
   if (report?.inventoryAging) {
-    add('inventoryAging', 'Inventory Aging Report', 'Days since the latest Stock In (estimated from the creation date if there is none). Over 60 days = Aging, over 120 = Slow Mover.',
+    add('inventoryAging', 'Inventory Aging Report', `${period ? `On ${endDay}: days since the latest Stock In up to that day` : 'Days since the latest Stock In'} (estimated from the creation date if there is none). Over 60 days = Aging, over 120 = Slow Mover.`,
       ['Product', 'Days in Stock', 'Stock Level', 'Status'],
       (report.inventoryAging.rows || []).map((r) => [
         r.product,
         r.daysInStock == null ? '—' : `${r.daysInStock}${r.ageEstimated ? ' (est.)' : ''}`,
         r.stock, r.status,
-      ]), 'No stock on hand to age.');
+      ]), period ? `No stock on hand on ${endDay}.` : 'No stock on hand to age.');
   }
   if (report?.reorderPoint) {
-    add('reorderPoint', 'Reorder Point Report', 'Products at or below their reorder point (safety stock + daily sales × lead time).',
-      ['Product', 'Current Stock', 'Reorder Point (Low at)', 'Critical at', 'Urgency'],
+    add('reorderPoint', 'Reorder Point Report', period
+      ? `Products at or below their reorder point on ${endDay} (safety stock + daily sales × lead time, today's settings).`
+      : 'Products at or below their reorder point (safety stock + daily sales × lead time).',
+      ['Product', period ? `Stock on ${endDay}` : 'Current Stock', 'Reorder Point (Low at)', 'Critical at', 'Urgency'],
       (report.reorderPoint.rows || []).map((r) => [
         r.product, r.currentStock, `${r.reorderPoint}${r.mode === 'manual' ? ' (manual)' : r.mode === 'default' ? ' (default)' : ''}`, r.criticalPoint ?? '—', r.urgency,
-      ]), 'All products are above their reorder point.');
+      ]), period ? `All products were above their reorder point on ${endDay}.` : 'All products are above their reorder point.');
   }
   /* Two extra views made from the Stock Summary rows, so every card on the
      page opens a different report. */
@@ -387,7 +426,7 @@ function buildSections(report, formatCurrency) {
       if (['Low Stock', 'Critical', 'Out of Stock'].includes(r.status)) entry.attention += 1;
       byCategory.set(key, entry);
     });
-    add('categoryBreakdown', 'Products by Category', 'How many products, units and how much stock value each category holds.',
+    add('categoryBreakdown', 'Products by Category', `How many products, units and how much stock value each category holds${period ? ` on ${endDay}` : ''}.`,
       ['Category', 'Products', 'Units in Stock', 'Inventory Value', 'Low / Critical / Out'],
       [...byCategory.entries()]
         .sort((a, b) => b[1].products - a[1].products || a[0].localeCompare(b[0]))
@@ -401,7 +440,7 @@ function buildSections(report, formatCurrency) {
     // Stock Health: products grouped by stock status.
     const order = ['Out of Stock', 'Critical', 'Low Stock', 'In Stock', 'No Stock Records'];
     const total = rows.length || 1;
-    add('stockHealth', 'Stock Health', 'Products grouped by stock status: how many are in stock, low, critical or out of stock.',
+    add('stockHealth', 'Stock Health', `Products grouped by stock status${period ? ` on ${endDay}` : ''}: how many are in stock, low, critical or out of stock.`,
       ['Status', 'Products', 'Share of Products', 'Units in Stock', 'Products in this Status'],
       order
         .map((status) => [status, rows.filter((r) => r.status === status)])
@@ -508,7 +547,7 @@ const toExportSection = (section) => ({
   ))),
 });
 
-async function exportExcel({ title, subtitle, fileName, sections, summary, scope }) {
+async function exportExcel({ title, subtitle, fileName, sections, summary, scope, period = '' }) {
   const exportSections = sections.map(toExportSection);
   await exportReportWorkbook({
     title,
@@ -517,12 +556,13 @@ async function exportExcel({ title, subtitle, fileName, sections, summary, scope
     sections: exportSections,
     summary,
     scope,
+    period,
     note: exportSections.every((s) => s.rows.length === 0) ? 'No report rows were available at the time of export.' : '',
     columnWidths: Array.from({ length: Math.max(1, ...exportSections.map((s) => s.headers.length)) }, () => 24),
   });
 }
 
-function exportPdf({ title, subtitle, sections, summary, scope }) {
+function exportPdf({ title, subtitle, sections, summary, scope, period = '', targetWindow = null }) {
   const exportSections = sections.map(toExportSection);
   const opened = printReportPdf({
     title,
@@ -530,12 +570,45 @@ function exportPdf({ title, subtitle, sections, summary, scope }) {
     summary,
     sections: exportSections,
     scope,
+    period,
+    targetWindow,
     note: exportSections.every((s) => s.rows.length === 0) ? 'No report rows were available at the time of export.' : '',
   });
   if (!opened) throw new Error('Allow pop-ups for this site to export the PDF.');
 }
 
 const fileNameOf = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/* ===== EXPORT WITH A TIME PERIOD (2026-12-03, panel revisions 1.3 / 1.4) =====
+   The server builds the reports for the chosen period, so the totals in the
+   file match the period (nothing is only filtered on screen).
+   Products by Category and Stock Health are made from the Stock Summary. */
+const SOURCE_SECTION = { categoryBreakdown: 'stockSummary', stockHealth: 'stockSummary' };
+const PERIOD_NOTE = {
+  stockSummary: 'Table 1: one row per product (stock at the start, Stock In, Stock Out, stock on the last day). Table 2: one row per stock entry in the period, so a product repeats for each date it moved.',
+  categoryBreakdown: 'Uses each product\'s stock on the last day of the period.',
+  stockHealth: 'Uses each product\'s stock on the last day of the period.',
+  reorderPoint: 'Lists the products that were at or below their reorder point on the last day of the period.',
+  inventoryAging: 'Ages the stock each product had on the last day of the period.',
+  demandForecast: 'The forecast always looks ahead (this month). The file adds the units sold in the period.',
+};
+const DEFAULT_PERIOD_NOTE = 'Only the records inside the period go into the file.';
+
+async function fetchReportsForPeriod(period, sectionKeys = null) {
+  const query = `${periodQuery(period)}${sectionKeys ? `&sections=${sectionKeys.join(',')}` : ''}`;
+  const response = await fetch(`/api/reports?${query}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const firstError = body?.errors ? Object.values(body.errors).flat()[0] : null;
+    throw new Error(firstError || body?.message || `Could not load the report (${response.status}).`);
+  }
+  return body;
+}
+
+async function saveReportFile(format, options, printTab) {
+  if (format === 'pdf') exportPdf({ ...options, targetWindow: printTab });
+  else await exportExcel(options);
+}
 
 /* ===== POP-UP: one report with all of its rows and its own export ===== */
 /* ===== LONG NAME LISTS (2026-11-10) =====
@@ -580,6 +653,7 @@ function ListPanel({ items, label }) {
 }
 
 function ReportModal({ section, canExport, onClose }) {
+  const { formatCurrency } = useCurrency();
   const [openListRow, setOpenListRow] = useState(null);   // which row's full list is open (its first cell)
   // The column holding a name list (Stock Health products), or -1.
   const listColumn = (section.rows || []).reduce((found, row) => (found >= 0 ? found : row.findIndex((cell) => Array.isArray(cell))), -1);
@@ -617,27 +691,27 @@ function ReportModal({ section, canExport, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const options = {
-    title: section.title,
-    subtitle: section.note,
-    fileName: fileNameOf(section.title),
-    sections: [section],
-    summary: [{ label: 'Records', value: section.rows.length }],
-    scope: 'All rows of this report as of the time of export.',
-  };
-  const handleExcel = async () => {
-    setExportError('');
-    try { await exportExcel(options); } catch (error) {
-      console.error(`Could not export ${section.title}:`, error);
-      setExportError('Export failed. Please try again.');
-    }
-  };
-  const handlePdf = () => {
-    setExportError('');
-    try { exportPdf(options); } catch (error) {
-      console.error(`Could not export ${section.title} as PDF:`, error);
-      setExportError(error.message || 'PDF export failed. Please try again.');
-    }
+  /* Export ▾ → Excel or PDF → choose the time period → the server builds
+     this report for that period (2026-12-03, panel). */
+  const exportForPeriod = async (format, chosen, printTab) => {
+    const data = await fetchReportsForPeriod(chosen, [SOURCE_SECTION[section.key] || section.key]);
+    const all = buildSections(data, formatCurrency);
+    const built = all.find((item) => item.key === section.key);
+    if (!built) throw new Error('This report is not available for your role.');
+    // Stock Summary carries its second table: one row per entry date.
+    const fileSections = section.key === 'stockSummary'
+      ? [built, ...all.filter((item) => item.key === 'stockEntries')]
+      : [built];
+    const label = periodLabel(data.period || chosen);
+    await saveReportFile(format, {
+      title: section.title,
+      subtitle: built.note,
+      fileName: `${fileNameOf(section.title)}-${periodFileTag(chosen)}`,
+      sections: fileSections,
+      summary: [{ label: 'Period', value: label }, { label: 'Records', value: built.rows.length }],
+      scope: `Period: ${label}.`,
+      period: label,
+    }, printTab);
   };
 
   return createPortal(
@@ -657,14 +731,14 @@ function ReportModal({ section, canExport, onClose }) {
           </div>
           <div className="r-modal-actions">
             {canExport && (
-              <>
-                <button className="r-export-btn" type="button" onClick={handlePdf}>
-                  <FileText size={13} /> Export PDF
-                </button>
-                <button className="r-export-btn" type="button" onClick={handleExcel}>
-                  <Download size={13} /> Export Excel
-                </button>
-              </>
+              <ExportMenu
+                className="r-export-btn"
+                periodKey={`report-${section.key}`}
+                reportName={section.title}
+                periodNote={PERIOD_NOTE[section.key] || DEFAULT_PERIOD_NOTE}
+                pdfInNewTab
+                onExport={exportForPeriod}
+              />
             )}
             <button type="button" className="r-modal-close" onClick={onClose} aria-label="Close" autoFocus>
               <X size={16} />
@@ -857,49 +931,42 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
 
   const firstLoad = loading && !report;   // keep old numbers on screen while refreshing
 
-  /* Export full report: every report, all rows, one file. */
-  const fullOptions = {
-    title: 'Overall Inventory Report',
-    subtitle: 'All system data in one report: stock, movements, sales, forecasts, order quantities, aging and reorder needs',
-    fileName: 'overall-inventory-report',
-    sections,
-    summary: cards.slice(0, 6).map(({ label, value }) => ({ label, value })),
-    scope: 'Every report you have access to, with all of its rows, as of the time of export.',
-  };
-  const handleFullExcel = async () => {
-    setExportError('');
-    try { await exportExcel(fullOptions); } catch (exportFailure) {
-      console.error('Could not export the overall report:', exportFailure);
-      setExportError('Export failed. Please try again.');
-    }
-  };
-  const handleFullPdf = () => {
-    setExportError('');
-    try { exportPdf(fullOptions); } catch (exportFailure) {
-      console.error('Could not export the overall report as PDF:', exportFailure);
-      setExportError(exportFailure.message || 'PDF export failed. Please try again.');
-    }
+  /* Export full report: every report for the chosen time period, one file
+     (2026-12-03, panel: one Export button → Excel or PDF → time period). */
+  const exportFullForPeriod = async (format, chosen, printTab) => {
+    const data = await fetchReportsForPeriod(chosen);
+    const label = periodLabel(data.period || chosen);
+    await saveReportFile(format, {
+      title: 'Overall Inventory Report',
+      subtitle: `Every report for ${label}: stock, movements, sales, forecasts, order quantities, aging and reorder needs`,
+      fileName: `overall-inventory-report-${periodFileTag(chosen)}`,
+      sections: buildSections(data, formatCurrency),
+      summary: [{ label: 'Period', value: label }, ...buildCards(data, formatCurrency).slice(0, 5).map(({ label: cardLabel, value }) => ({ label: cardLabel, value }))],
+      scope: `Every report you have access to, for ${label}. Stock reports use the stock on the last day of the period.`,
+      period: label,
+    }, printTab);
   };
 
-  /* "Export full report" buttons: bottom left, under the Stock In vs Out chart. */
+  /* "Export full report" button: bottom left, under the Stock In vs Out chart. */
   const fullExport = canExport ? (
     <div className="r-overall-toolbar">
-      <button className="r-export-tile r-export-tile--pdf" type="button" onClick={handleFullPdf} disabled={firstLoad} title="Every report in one PDF">
-        <span className="r-export-tile-icon" aria-hidden="true"><FileText size={16} strokeWidth={1.9} /></span>
-        <span className="r-export-tile-text">
-          <strong>Export full report</strong>
-          <small>PDF · every report, ready to print</small>
-        </span>
-        <Download size={15} className="r-export-tile-go" aria-hidden="true" />
-      </button>
-      <button className="r-export-tile r-export-tile--excel" type="button" onClick={handleFullExcel} disabled={firstLoad} title="Every report in one Excel file">
+      <ExportMenu
+        className="r-export-tile r-export-tile--full"
+        periodKey="report-full"
+        reportName="Overall Inventory Report"
+        periodNote="Each report uses the period: records inside it, and the stock on its last day."
+        pdfInNewTab
+        disabled={firstLoad}
+        title="Every report in one Excel or PDF file"
+        onExport={exportFullForPeriod}
+      >
         <span className="r-export-tile-icon" aria-hidden="true"><FileSpreadsheet size={16} strokeWidth={1.9} /></span>
         <span className="r-export-tile-text">
           <strong>Export full report</strong>
-          <small>Excel · every report in one file</small>
+          <small>Excel or PDF · every report for the period you choose</small>
         </span>
-        <Download size={15} className="r-export-tile-go" aria-hidden="true" />
-      </button>
+        <ChevronDown size={15} className="r-export-tile-go" aria-hidden="true" />
+      </ExportMenu>
       <PageToast message={exportError} type="error" onShown={() => setExportError('')} />
     </div>
   ) : null;

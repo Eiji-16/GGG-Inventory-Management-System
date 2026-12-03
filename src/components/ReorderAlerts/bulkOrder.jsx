@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import { Save, X } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import { buildTablePdf, downloadBlob } from '../../utils/simplePdf';
+import exportReportWorkbook from '../../utils/exportReportWorkbook';
+import ExportMenu from '../ExportMenu/ExportMenu';
 import { buildForecastHandoff } from '../../utils/forecastHandoff';
 import { useCurrency } from '../../CurrencyContext';
 import { orderPresets, PRESET_LABELS } from '../../utils/orderPresets';
@@ -273,7 +275,30 @@ export default function BulkOrder({ items, onClose, onSaved }) {
   const preparedOn = () => new Date().toLocaleString('en-PH', { dateStyle: 'long', timeStyle: 'short' });
 
   /* The Restock Report as a PDF file (src/utils/simplePdf.js). */
-  const buildReportPdf = () => buildTablePdf({
+  const buildReportPdf = () => buildTablePdf(restockReportContent());
+
+  /* 2026-12-03 (panel: Excel and PDF everywhere): the same report as an
+     Excel file — same summary, columns, totals and notes as the PDF. */
+  const downloadReportExcel = async () => {
+    const content = restockReportContent();
+    await exportReportWorkbook({
+      title: content.title,
+      subtitle: content.subtitle,
+      fileName: 'restock-report',
+      summary: content.summary,
+      sections: [{ title: 'Restock quantities', headers: content.headers, rows: [...content.rows, content.totals] }],
+      scope: content.notes[0],
+      note: content.notes[1],
+    });
+  };
+  /* Export ▾ (without saving): download the report as it is now. */
+  const exportReport = async (format) => {
+    if (format === 'pdf') downloadBlob(buildReportPdf(), `restock-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+    else await downloadReportExcel();
+  };
+
+  /* What the Restock Report file holds (one place for the PDF and the Excel file). */
+  const restockReportContent = () => ({
     title: 'Restock Report',
     subtitle: `Restock quantities for ${listed.length} product${listed.length === 1 ? '' : 's'} · prepared ${preparedOn()}`,
     summary: [
@@ -438,6 +463,13 @@ export default function BulkOrder({ items, onClose, onSaved }) {
 
         <div className="ra-modal-actions ra-save-report">
           <button type="button" className="ra-order-btn" onClick={requestClose} disabled={saving}>Close</button>
+          {/* 2026-12-03 (panel): download the report as Excel or PDF without saving. */}
+          <ExportMenu
+            className="ra-order-btn"
+            disabled={!listed.length || loading || saving}
+            title="Download this report as an Excel or PDF file (does not save it)"
+            onExport={exportReport}
+          />
           <button
             type="button"
             className="ra-order-btn is-urgent ra-save-report-btn"

@@ -803,6 +803,10 @@
 }
 .r-export-tile--pdf   { --kpi-accent: var(--accent-low); }
 .r-export-tile--excel { --kpi-accent: var(--accent-high); }
+/* 2026-12-03 (panel): one "Export full report" button (Excel or PDF from its
+   menu, then the time period) across the whole row. */
+.r-export-tile--full { grid-column: 1 / -1; width: 100%; text-align: left; font: inherit; color: inherit; }
+.r-export-tile--full:disabled { opacity: 0.55; cursor: default; }
 .r-export-tile-icon {
     display: grid;
     place-items: center;

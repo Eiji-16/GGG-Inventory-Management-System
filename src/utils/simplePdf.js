@@ -86,6 +86,7 @@ const rgb = (hex) => {
 export function buildTablePdf({
   title, brand = getSystemName(), subtitle = '', summary = [],
   headers = [], rows = [], widths = [], align = [], totals = null, notes = [],
+  period = '',   // 2026-12-03: "Sep 1, 2026 – Nov 30, 2026", shown at the top
 }) {
   const PAGE_W = 842; const PAGE_H = 595; const M = 36;
   const innerW = PAGE_W - M * 2;
@@ -141,7 +142,7 @@ export function buildTablePdf({
     if (first) {
       text(title, M, y - 26, { font: 'F2', size: 19, color: NAVY });
       if (subtitle) text(subtitle, M, y - 41, { size: 9.5, color: MUTED, maxWidth: innerW });
-      const stamp = `Generated ${new Date().toLocaleString('en-PH', { dateStyle: 'long', timeStyle: 'short' })}`;
+      const stamp = `${period ? `Period: ${period}  ·  ` : ''}Generated ${new Date().toLocaleString('en-PH', { dateStyle: 'long', timeStyle: 'short' })}`;
       text(stamp, M, y - 53, { size: 7.5, color: MUTED, maxWidth: innerW });
       hline(M, M + innerW, y - 60, ACCENT, 0.8);
       y -= 70;
