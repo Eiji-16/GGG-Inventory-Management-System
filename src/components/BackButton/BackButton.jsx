@@ -7,82 +7,88 @@ import './backButton.css';
    The only Back button of the system (team decision: no header button).
    It always goes back to the Dashboard and is hidden on the Dashboard.
 
-   Laptops: a small "<" tab in the empty space of the sidebar. It reaches
-   across to the page's card on the right and takes that card's own colour
-   and border, so the tab looks like part of the card (no line between them).
-   The empty space always keeps room for it (the page list scrolls on very
-   short windows); a shorter tab is used when the room is small.
-   Phones (no sidebar): the same tab, stuck to the left edge of the screen. */
+   Laptops: a small "<" tab in the empty space of the sidebar that grows out
+   of the big inner page panel (.main-wrapper). The tab is painted with the
+   panel's own background (lined up with it, so even gradients continue) and
+   the panel's border runs around it, so tab and panel are one piece with
+   smooth curves where they meet. It grows out of the panel when it appears.
+   Phones (no sidebar): the same tab on the left edge of the screen. */
 
-const BODY = 24;              // tab width without the reach to the card
+const BODY = 26;              // width of the round part of the tab
 const TALL = 80;              // normal tab height
-const SHORT = 56;             // tab height when the empty space is small
+const SHORT = 58;             // tab height when the empty space is small
 const LAPTOP = '(min-width: 821px)';
 
-/* The tab outline: rounded on the left, soft curves where it meets the card
-   on the right (x = w). */
-const tabPath = (w, h) => `M${w} 0C${w} 7 ${w - 4} 11 ${w - 11} 11H12C6 11 2 15 2 21V${h - 21}`
-  + `C2 ${h - 15} 6 ${h - 11} 12 ${h - 11}H${w - 11}C${w - 4} ${h - 11} ${w} ${h - 7} ${w} ${h}`;
-
-const isSolid = (color) => {
-  const match = String(color).match(/rgba?\(([^)]+)\)/);
-  if (!match) return false;
-  const parts = match[1].split(/[\s,/]+/).filter(Boolean);
-  return parts.length < 4 || Number(parts[3]) >= 0.95;
-};
-
-/* The page card just right of the tab (its colour, border and left edge):
-   the outermost box with a plain colour that starts at the page's left edge
-   and covers the tab from top to bottom — the card, not a row inside it. */
-function cardBeside(zone, content, y, half) {
-  const left = content.getBoundingClientRect().left;
-  const hits = document.elementsFromPoint(left + 2, y).filter((el) => !zone.contains(el));
-  let found = null;
-  for (let el = hits[0]; el && el !== content && el !== document.body; el = el.parentElement) {
-    const style = getComputedStyle(el);
-    if (style.position === 'fixed') return null;   // a pop-up is open over the page
-    if (style.backgroundImage !== 'none' || !isSolid(style.backgroundColor)) continue;
-    const rect = el.getBoundingClientRect();
-    if (rect.left >= left - 1 && rect.left <= left + 24 && rect.top < y - half && rect.bottom > y + half) {
-      found = { rect, style };
-    }
-  }
-  return found;
+/* Tab outline. The tab joins the panel at x = w (or x = 0 when mirrored for
+   phones); the flares are long, smooth curves so the join looks liquid. */
+function tabPath(w, h, { closed = false, mirror = false, open = true } = {}) {
+  const X = (x) => (closed ? w : x);              // closed = flat against the panel
+  const pts = (x) => (mirror ? w - X(x) : X(x));
+  const f = 13;                                     // flare height
+  const top = f;
+  const bottom = h - f;
+  const d = [
+    `M${pts(w)} 0`,
+    `C${pts(w)} ${f * 0.62} ${pts(w - 5)} ${top} ${pts(w - 13)} ${top}`,
+    `H${pts(13)}`,
+    `C${pts(6)} ${top} ${pts(2)} ${top + 4} ${pts(2)} ${top + 11}`,
+    `V${bottom - 11}`,
+    `C${pts(2)} ${bottom - 4} ${pts(6)} ${bottom} ${pts(13)} ${bottom}`,
+    `H${pts(w - 13)}`,
+    `C${pts(w - 5)} ${bottom} ${pts(w)} ${h - f * 0.62} ${pts(w)} ${h}`,
+  ];
+  return open ? d.join('') : `${d.join('')}Z`;
 }
+const clipOf = (d) => `path('${d}Z')`;
 
 export function BackTab({ visible, viewKey, onBack, label = 'Back to Dashboard' }) {
   const zoneRef = useRef(null);
   const [laptop, setLaptop] = useState(() => typeof window === 'undefined' || window.matchMedia(LAPTOP).matches);
-  const [look, setLook] = useState({ height: TALL, reach: 0, fill: '', stroke: '', strokeWidth: 0 });
+  const [look, setLook] = useState(null);   // null until measured
 
   const measure = useCallback(() => {
-    const zone = zoneRef.current;
-    const content = document.querySelector('.main-content-window');
     const isLaptop = window.matchMedia(LAPTOP).matches;
     setLaptop(isLaptop);
-    if (!isLaptop || !zone || !content) return;
+    const zone = zoneRef.current;
+    const panel = document.querySelector('.main-wrapper');
+    if (!isLaptop || !zone || !panel) return;
     const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
     const zoneRect = zone.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    const style = getComputedStyle(panel);
+    const borderLeft = parseFloat(style.borderLeftWidth) || 0;
+    const borderTop = parseFloat(style.borderTopWidth) || 0;
+    const borderRight = parseFloat(style.borderRightWidth) || 0;
+    const borderBottom = parseFloat(style.borderBottomWidth) || 0;
     const height = zone.clientHeight >= TALL + 16 ? TALL : SHORT;
-    const middle = zoneRect.top + zoneRect.height / 2;
-    const half = (height / 2) * zoom;
-    const card = cardBeside(zone, content, middle, half);
-    if (card) {
-      const border = parseFloat(card.style.borderLeftWidth) || 0;
-      const reach = (card.rect.left - zoneRect.right) / zoom + border;
-      if (reach >= 0 && reach < 80) {
-        setLook({ height, reach, fill: card.style.backgroundColor, stroke: border ? card.style.borderLeftColor : '', strokeWidth: border });
-        return;
-      }
-    }
-    // No plain card beside it (e.g. a gap between cards): a tab on its own.
-    setLook({ height, reach: 0, fill: '', stroke: '', strokeWidth: 0 });
+    // The tab reaches from the sidebar edge over the panel's border.
+    const reach = Math.max(0, (panelRect.left - zoneRect.right) / zoom + borderLeft);
+    const width = BODY + reach;
+    const tabLeft = zoneRect.right / zoom + reach - width;            // CSS px
+    const tabTop = (zoneRect.top + zoneRect.height / 2) / zoom - height / 2;
+    setLook({
+      height,
+      reach,
+      width,
+      // The panel's own text colour for the arrow (the sidebar uses light text).
+      color: style.color,
+      outline: borderLeft ? style.borderLeftColor : '',
+      outlineWidth: borderLeft,
+      // The panel's own background, lined up with the panel.
+      background: {
+        backgroundColor: style.backgroundColor,
+        backgroundImage: style.backgroundImage,
+        backgroundRepeat: 'no-repeat',
+        backgroundSize: `${panelRect.width / zoom - borderLeft - borderRight}px ${panelRect.height / zoom - borderTop - borderBottom}px`,
+        backgroundPosition: `${panelRect.left / zoom + borderLeft - tabLeft}px ${panelRect.top / zoom + borderTop - tabTop}px`,
+      },
+    });
   }, []);
 
-  // Measure on every page change (and again once the page has drawn its cards).
+  // Measure on every page change, and again once the page has settled.
   useLayoutEffect(() => {
     measure();
-    const timers = [120, 450, 1200].map((ms) => window.setTimeout(measure, ms));
+    const timers = [150, 600].map((ms) => window.setTimeout(measure, ms));
     return () => timers.forEach(window.clearTimeout);
   }, [measure, viewKey, visible]);
 
@@ -90,58 +96,69 @@ export function BackTab({ visible, viewKey, onBack, label = 'Back to Dashboard' 
   useEffect(() => {
     let frame = 0;
     const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-    const laterToo = () => { soon(); window.setTimeout(measure, 450); };   // after the theme fade
-    const resizeWatch = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(soon) : null;
-    if (zoneRef.current) resizeWatch?.observe(zoneRef.current);
-    const themeWatch = new MutationObserver(laterToo);
+    const afterFade = () => { soon(); window.setTimeout(measure, 450); };   // themes fade for 0.4s
+    const sizeWatch = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(soon) : null;
+    if (zoneRef.current) sizeWatch?.observe(zoneRef.current);
+    const panel = document.querySelector('.main-wrapper');
+    if (panel) sizeWatch?.observe(panel);
+    const themeWatch = new MutationObserver(afterFade);
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] });
     window.addEventListener('resize', soon);
     window.addEventListener('scroll', soon, true);
-    // Pop-ups open and close with clicks and keys: look again afterwards.
-    window.addEventListener('click', laterToo, true);
-    window.addEventListener('keyup', laterToo, true);
     return () => {
       cancelAnimationFrame(frame);
-      resizeWatch?.disconnect();
+      sizeWatch?.disconnect();
       themeWatch.disconnect();
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', soon, true);
-      window.removeEventListener('click', laterToo, true);
-      window.removeEventListener('keyup', laterToo, true);
     };
   }, [measure]);
 
-  const width = BODY + look.reach;
-  const shape = (w, h, merged) => (
-    <svg className="back-tab-shape" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false">
-      <path d={`${tabPath(w, h)}Z`} style={merged ? { fill: look.fill } : undefined} />
-      {merged && look.stroke && (
-        <path className="back-tab-outline" d={tabPath(w, h)} style={{ stroke: look.stroke, strokeWidth: look.strokeWidth }} />
+  const laptopTab = visible && laptop && look && (
+    <button
+      type="button"
+      className="back-tab"
+      style={{
+        width: look.width,
+        height: look.height,
+        marginRight: -look.reach,
+        color: look.color,
+        '--tab-open': clipOf(tabPath(look.width, look.height, { open: false })),
+        '--tab-closed': clipOf(tabPath(look.width, look.height, { open: false, closed: true })),
+      }}
+      onClick={onBack}
+      title={label}
+      aria-label={label}
+    >
+      <span className="back-tab-fill" style={look.background} aria-hidden="true" />
+      {look.outline && (
+        <svg className="back-tab-outline" width={look.width} height={look.height} viewBox={`0 0 ${look.width} ${look.height}`} aria-hidden="true" focusable="false">
+          <path d={tabPath(look.width, look.height)} style={{ stroke: look.outline, strokeWidth: look.outlineWidth }} />
+        </svg>
       )}
-    </svg>
+      <ChevronLeft size={16} strokeWidth={2.3} className="back-tab-icon" aria-hidden="true" />
+    </button>
   );
 
   return (
     <>
-      <div className="sidebar-back-zone" ref={zoneRef}>
-        {visible && laptop && (
-          <button
-            type="button"
-            className={`back-tab${look.fill ? ' is-merged' : ''}`}
-            style={{ width, height: look.height, marginRight: -look.reach }}
-            onClick={onBack}
-            title={label}
-            aria-label={label}
-          >
-            {shape(width, look.height, Boolean(look.fill))}
-            <ChevronLeft size={16} strokeWidth={2.2} className="back-tab-icon" aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      <div className="sidebar-back-zone" ref={zoneRef}>{laptopTab}</div>
       {visible && !laptop && createPortal(
-        <button type="button" className="back-tab back-tab-phone" onClick={onBack} title={label} aria-label={label}>
-          {shape(BODY, SHORT, false)}
-          <ChevronLeft size={16} strokeWidth={2.2} className="back-tab-icon" aria-hidden="true" />
+        <button
+          type="button"
+          className="back-tab back-tab-phone"
+          style={{
+            width: BODY,
+            height: SHORT,
+            '--tab-open': clipOf(tabPath(BODY, SHORT, { open: false, mirror: true })),
+            '--tab-closed': clipOf(tabPath(BODY, SHORT, { open: false, mirror: true, closed: true })),
+          }}
+          onClick={onBack}
+          title={label}
+          aria-label={label}
+        >
+          <span className="back-tab-fill" aria-hidden="true" />
+          <ChevronLeft size={16} strokeWidth={2.3} className="back-tab-icon" aria-hidden="true" />
         </button>,
         document.body,
       )}

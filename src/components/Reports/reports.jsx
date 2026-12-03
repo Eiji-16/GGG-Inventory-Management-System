@@ -1017,7 +1017,15 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
             {report?.stockMovement && (
               <div className="r-bento-movement">
                 <MovementChartCard rows={movementRows} loading={firstLoad} onOpen={opener('stockMovement')} notched={Boolean(fullExport)} />
-                {fullExport && <div className="r-corner-action">{fullExport}</div>}
+                {fullExport && (
+                  <>
+                    {/* The card's border drawn along the cut-out corner too. */}
+                    <svg className="r-corner-outline" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
+                      <path d="M0 0A8 8 0 0 0 8 8H22A14 14 0 0 1 36 22V36A8 8 0 0 0 44 44" transform="translate(0.25 -0.25)" />
+                    </svg>
+                    <div className="r-corner-action">{fullExport}</div>
+                  </>
+                )}
               </div>
             )}
             {fastSlow && (
