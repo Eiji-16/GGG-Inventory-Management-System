@@ -298,7 +298,7 @@ function TrashBin({ isActive = false, refreshKey = 0, onRestored, embedded = fal
 
       <p className="tb-hint">
         {pagination.total} {pagination.total === 1 ? 'item' : 'items'} shown.
-        <span className="hint-text"> {restoreOnly ? 'Items can be restored. Only the Super Admin can archive or permanently delete.' : space === 'trash' ? 'Items can be restored or moved to Archive.' : 'Archived items can be restored or permanently deleted.'}</span>
+        <span className="hint-text"> {restoreOnly ? 'Items can be restored. Only the Super Admin can remove items for good.' : space === 'trash' ? 'Items can be restored or moved to Archive.' : 'Archived items can be restored or permanently deleted.'}</span>
       </p>
 
       {error && !confirm && (

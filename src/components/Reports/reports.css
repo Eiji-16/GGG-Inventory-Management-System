@@ -1474,6 +1474,18 @@
 .r-modal-footer .rows-footer-shared { padding: 0; }
 .r-modal-footer .rows-footer-count { font-size: 11.5px; }
 
+/* Column alignment in the report pop-up (2026-12-03, panel): first column
+   and name columns left, number/status columns centred with even-width
+   digits so signed values (+12 / −5) line up. Laptop only. */
+@media (min-width: 641px) {
+    .r-modal-body .r-table th.r-col-center,
+    .r-modal-body .r-table td.r-col-center {
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+    .r-modal-body .r-table td.r-col-center .ui-ellipsis { margin-inline: auto; }
+}
+
 /* Main number of each report. */
 .r-modal-body .r-table td.r-cell-key {
     color: var(--accent-med, #F4B740);

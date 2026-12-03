@@ -1,0 +1,50 @@
+/* ===== BACK BUTTON (2026-12-03, panel revision 1.1) =====
+   Same look as the phone menu button beside it: soft background, thin
+   border, rounded corners. No coloured stripes. */
+.back-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    height: 2.2rem;
+    margin-right: 0.75rem;
+    padding: 0 0.8rem 0 0.65rem;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: var(--static-bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 0.6rem;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.back-button:hover {
+    background: var(--background-icon-active-color-theme);
+    border-color: var(--background-icon-active-color);
+}
+
+.back-button:active {
+    transform: scale(0.95);
+}
+
+.back-button:focus-visible {
+    outline: 2px solid var(--background-icon-active-color);
+    outline-offset: 2px;
+}
+
+/* Phones and heavy zoom: only the arrow, square like the menu button. */
+@media (max-width: 820px) {
+    .back-button {
+        justify-content: center;
+        width: 2.2rem;
+        margin-right: 0.6rem;
+        padding: 0;
+    }
+
+    .back-button-text {
+        display: none;
+    }
+}

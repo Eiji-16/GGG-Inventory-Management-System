@@ -856,9 +856,9 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
             label="Units Sold This Month"
             value={<CountUp value={kpi.soldThisMonth} />}
             unit="units"
-            onClick={() => go('Forecasting')}
-            openLabel="Open Forecasting"
-            canGo={canForecast}
+            onClick={openTopProductsReport}
+            openLabel={canReports ? 'Open Top Moving Products report' : 'Open Sales Forecasting'}
+            canGo={canReports || canForecast}
           >
             {kpi.shareOfLastMonth != null ? (
               <>

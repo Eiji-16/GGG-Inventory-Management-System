@@ -40,6 +40,7 @@ import Settings from '../Settings/Settings'; /* ===== SETTINGS ===== */
 import Profile from '../Profile/profile'; /* ===== PROFILE ===== */
 import Staffs from '../Staffs/staffs'; /* ===== STAFFS ===== */
 import TrashBin from '../TrashBin/trashBin'; /* ===== TRASH BIN & ARCHIVE ===== */
+import BackButton from '../BackButton/BackButton'; /* ===== BACK BUTTON (2026-12-03) ===== */
 import { removePlainBackground } from '../../utils/removePlainBackground'; /* ===== LOGO BACKGROUND ===== */
 import { setSystemName, useSystemName } from '../../systemName'; /* ===== SYSTEM NAME ===== */
 
@@ -114,6 +115,35 @@ if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', window.location.pathname + window.location.hash);
     }
   } catch { /* an odd address: just open the Dashboard */ }
+}
+
+/* ===== TAB ADDRESSES (2026-12-03, panel revision 1.1) =====
+   Every tab has its own address, e.g. https://ggg-inventory.store/#/stock-control,
+   so the browser Back button and the phone's back gesture move between tabs
+   instead of leaving the site, and a page refresh stays on the same tab.
+   The Dashboard keeps the plain address (no #/...). */
+const VIEW_SLUGS = {
+  'Product-Supplier': 'products-suppliers',
+  Stock: 'stock-control',
+  'Reorder-Alerts': 'reorder-list',
+  Forecasting: 'forecasting',
+  Reports: 'reports',
+  Staffs: 'staffs',
+  'Trash-Archive': 'trash-bin',
+  Setting: 'settings',
+  Profile: 'profile',
+};
+const SLUG_VIEWS = Object.fromEntries(Object.entries(VIEW_SLUGS).map(([view, slug]) => [slug, view]));
+function viewFromAddress() {
+  if (typeof window === 'undefined') return 'Dashboard';
+  const slug = window.location.hash.replace(/^#\/?/, '').split(/[/?#]/)[0].toLowerCase();
+  return SLUG_VIEWS[slug] || 'Dashboard';
+}
+function hashForView(view) {
+  return VIEW_SLUGS[view] ? `#/${VIEW_SLUGS[view]}` : '';
+}
+function addressForView(view) {
+  return window.location.pathname + window.location.search + hashForView(view);
 }
 
 function eoqHandoffStorageKey(userId) {
@@ -454,8 +484,14 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const logoutProcessingRef = useRef(false);
   const logoutCancelRef = useRef(null);
-  const [activeView, setActiveView] = useState('Dashboard'); /* ===== ACTIVE VIEW ===== */
-  const [visitedViews, setVisitedViews] = useState(() => new Set(['Dashboard']));
+  /* ===== ACTIVE VIEW =====
+     2026-12-03: opens the tab named in the address bar (e.g. after a page
+     refresh), if this account may open it; otherwise the Dashboard. */
+  const [activeView, setActiveView] = useState(() => {
+    const fromAddress = viewFromAddress();
+    return canAccess(fromAddress) ? fromAddress : 'Dashboard';
+  });
+  const [visitedViews, setVisitedViews] = useState(() => new Set(['Dashboard', activeView]));
   /* If the Super Admin switches off the page this account is on, go back to the Dashboard. */
   const activeViewAllowed = canAccess(activeView);
   useEffect(() => {
@@ -872,13 +908,18 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   };
 
   /* ===== NAVIGATION ===== */
-  const handleNavigate = (requestedView, payload = null) => {
+  const handleNavigate = (requestedView, payload = null, { fromHistory = false } = {}) => {
     // The calculator now lives inside Forecasting (Economic Order Quantity
     // tab). "Order Now" and the Stock Control shortcut still asks for
     // 'Auto-Calculator': open Forecasting with that product instead.
     const view = requestedView === 'Auto-Calculator' ? 'Forecasting' : requestedView;
-    if (requestedView === 'Auto-Calculator' && !canAccess('Auto-Calculator')) return;
-    if (!canAccess(view)) return; // role not permitted — ignore
+    const allowed = canAccess(view) && (requestedView !== 'Auto-Calculator' || canAccess('Auto-Calculator'));
+    if (!allowed) {
+      // Browser/phone back landed on a tab this role may not open: keep the
+      // current tab and put its address back.
+      if (fromHistory) window.history.replaceState(window.history.state, '', addressForView(activeView));
+      return; // role not permitted — ignore
+    }
     if (mainContentRef.current) {
       viewScrollPositions.current[activeView] = mainContentRef.current.scrollTop;
     }
@@ -900,7 +941,34 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
     }
     setActiveView(view);
     setIsSidebarOpen(false);
+    // 2026-12-03: a new browser history step for each tab the user opens, so
+    // the phone's back gesture returns to the previous tab. Moves that came
+    // from Back/Forward themselves do not add a step.
+    if (!fromHistory && window.location.hash !== hashForView(view)) {
+      window.history.pushState({ gggView: view }, '', addressForView(view));
+    }
   };
+
+  /* Browser Back / Forward and the phone's back gesture (2026-12-03). */
+  const navigateRef = useRef(handleNavigate);
+  navigateRef.current = handleNavigate;
+  useEffect(() => {
+    const onHistoryMove = () => navigateRef.current(viewFromAddress(), null, { fromHistory: true });
+    window.addEventListener('popstate', onHistoryMove);
+    return () => window.removeEventListener('popstate', onHistoryMove);
+  }, []);
+
+  /* Keep the address in step with the tab when the tab changes by itself
+     (first load, or the Super Admin switching off this page). On sign-out the
+     tab part is removed, so the next sign-in starts on the Dashboard. */
+  useEffect(() => {
+    if (window.location.hash !== hashForView(activeView)) {
+      window.history.replaceState(window.history.state, '', addressForView(activeView));
+    }
+  }, [activeView]);
+  useEffect(() => () => {
+    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []);
 
   /* ===== OPEN THE PAGE FROM AN EMAIL BUTTON (2026-11-18) =====
      Waits until this role's access is known; a role that may not open the
@@ -1067,7 +1135,8 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
               <div className={`siderbar-item ${activeView === 'Trash-Archive' ? 'active' : ''}`}>
                 <button onClick={() => handleNavigate('Trash-Archive')} title={isSuperAdminRole ? 'Trash Bin and Archive' : 'Trash Bin'}>
                   <Trash2 className="sidebar-icon"/>
-                  <span className="sidebar-label">Trash &amp; Archive</span>
+                  {/* 2026-12-03 (panel): Archive is Super Admin only, so an Admin sees "Trash Bin". */}
+                  <span className="sidebar-label">{isSuperAdminRole ? 'Trash & Archive' : 'Trash Bin'}</span>
                 </button>
               </div>
               )}
@@ -1122,6 +1191,11 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
               >
                 <Menu size={18} />
               </button>
+
+              {/* ===== BACK BUTTON (2026-12-03, panel) — every tab except the Dashboard ===== */}
+              {activeView !== 'Dashboard' && (
+                <BackButton onBack={() => handleNavigate('Dashboard')} />
+              )}
 
               <div className="page-title-row">
                 <p>

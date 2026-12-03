@@ -52,6 +52,12 @@ const KEY_COLUMN = {
   categoryBreakdown: (h) => h === 'Inventory Value',
   stockHealth: (h) => h === 'Products',
 };
+/* ===== COLUMN ALIGNMENT (2026-12-03, panel: "Net change is not straight") =====
+   Table rule: the first column and name/text columns stay left; number and
+   status columns are centred, so values like "+12" and "−5" line up.
+   Laptop only — phones show the rows as cards. */
+const TEXT_COLUMNS = new Set(['Product', 'Category', 'Product ID', 'Formula', 'Demand Source', 'Computed By', 'Movement']);
+const isCentredColumn = (header, index) => index > 0 && !TEXT_COLUMNS.has(header);
 const cellClass = (header, cell, index, sectionKey) => {
   if (index === 0) return 'r-cell-first';
   if (typeof cell === 'string' && BADGE[cell]) return 'r-cell-badge';
@@ -580,8 +586,9 @@ function ReportModal({ section, canExport, onClose }) {
   const [exportError, setExportError] = useState('');
 
   /* ===== SEARCH + SORT + ROWS (2026-11-18) =====
-     Search looks in every column. Sort: pick a column (or click its
-     heading on a laptop); click again to flip high→low / low→high.
+     Search looks in every column. Sort: pick a column in the Sort control
+     above the table; the button beside it flips high→low / low→high.
+     (2026-12-03: the clickable column headings were removed — panel.)
      Exports still contain every row in the report's own order. */
   const [query, setQuery] = useState('');
   const [sortColumn, setSortColumn] = useState('');      // '' = report's own order, else column index
@@ -603,11 +610,6 @@ function ReportModal({ section, canExport, onClose }) {
     { value: '', label: 'Report order' },
     ...sortableHeaders.map(({ header, index }) => ({ value: String(index), label: header })),
   ];
-  const sortBy = (index) => {
-    if (String(index) === sortColumn) setSortDir((dir) => (dir === 'desc' ? 'asc' : 'desc'));
-    else { setSortColumn(String(index)); setSortDir('desc'); }
-  };
-  const sortMark = (index) => (String(index) === sortColumn ? (sortDir === 'desc' ? ' ▼' : ' ▲') : '');
 
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') onClose(); };
@@ -716,12 +718,13 @@ function ReportModal({ section, canExport, onClose }) {
                 {listColumn >= 0 && <th className="r-expand-th" aria-label="Expand" />}
                 {section.headers.map((header, index) => (
                   index === listColumn
-                    ? <th key={header}>Actions</th>
+                    ? <th key={header} className="r-col-center">Actions</th>
                     : (
-                      <th key={header} aria-sort={String(index) === sortColumn ? (sortDir === 'desc' ? 'descending' : 'ascending') : undefined}>
-                        <button type="button" className="r-th-sort" onClick={() => sortBy(index)} title={`Sort by ${header}`}>
-                          {header}{sortMark(index)}
-                        </button>
+                      /* 2026-12-03 (panel): headings are plain text. Sorting is
+                         only done with the Sort control above the table, so
+                         there are no longer two ways to sort. */
+                      <th key={header} className={isCentredColumn(header, index) ? 'r-col-center' : undefined} aria-sort={String(index) === sortColumn ? (sortDir === 'desc' ? 'descending' : 'ascending') : undefined}>
+                        {header}
                       </th>
                     )
                 ))}
@@ -761,7 +764,10 @@ function ReportModal({ section, canExport, onClose }) {
                         {row.map((cell, cellIndex) => (
                           <td
                             key={cellIndex}
-                            className={cellClass(section.headers[cellIndex], cell, cellIndex, section.key) || undefined}
+                            className={[
+                              cellClass(section.headers[cellIndex], cell, cellIndex, section.key),
+                              (cellIndex === listColumn || isCentredColumn(section.headers[cellIndex], cellIndex)) ? 'r-col-center' : '',
+                            ].filter(Boolean).join(' ') || undefined}
                             data-label={cellIndex === listColumn ? 'Actions' : (SHORT_LABEL[section.headers[cellIndex]] || section.headers[cellIndex])}
                             title={typeof cell === 'string' && cellIndex !== listColumn && !BADGE[cell] ? cell : undefined}
                           >
