@@ -803,9 +803,35 @@
 }
 .r-export-tile--pdf   { --kpi-accent: var(--accent-low); }
 .r-export-tile--excel { --kpi-accent: var(--accent-high); }
-/* 2026-12-03: "Export full report" is a small icon in the Stock In vs Stock
-   Out card's top bar (Excel or PDF from its menu, then the time period). */
-.r-head-action { display: inline-flex; }
+/* ===== EXPORT FULL REPORT: SMALL ICON IN A CUT-OUT CORNER (2026-12-03) =====
+   The Stock In vs Stock Out card has its bottom-left corner cut out (same
+   8px corner radius as the cards, with soft inward curves), and the small
+   download button sits in that corner, before "Stock In / Stock Out".
+   The cut-out is a mask: 30px button + 6px gap = 36px, plus the 8px curve. */
+.r-bento-movement { position: relative; }
+.r-chart-card.r-has-corner-notch {
+    --corner-notch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cpath d='M0 0A8 8 0 0 0 8 8H22A14 14 0 0 1 36 22V36A8 8 0 0 0 44 44H0Z'/%3E%3C/svg%3E");
+    -webkit-mask: var(--corner-notch) left bottom / 44px 44px no-repeat, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: var(--corner-notch) left bottom / 44px 44px no-repeat exclude, linear-gradient(#000 0 0);
+}
+/* The bottom 36px (6px padding + 30px legend row) matches the cut-out, so the
+   chart and its date labels always stay above it; the legend sits beside the
+   button, centred on it. */
+.r-chart-card.r-has-corner-notch { padding-bottom: 6px; }
+.r-bento-movement .r-chart-card.r-has-corner-notch .r-chart-legend {
+    min-height: 30px;
+    align-items: center;
+    margin-top: 6px;
+    padding-left: 36px;
+}
+.r-corner-action {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+}
 .r-full-export-icon {
     display: grid;
     place-items: center;
@@ -813,13 +839,14 @@
     height: 30px;
     padding: 0;
     color: var(--text-primary, #111);
-    background: transparent;
-    border: 0.5px solid var(--border-strong, #111);
-    border-radius: 9px;
+    background: var(--bg-card, #fff);
+    border: 0.5px solid color-mix(in srgb, #ffffff 10%, var(--border-color));
+    border-radius: 8px;
+    box-shadow: var(--shadow-card, none);
     cursor: pointer;
-    transition: background-color 0.15s ease, transform 0.15s ease;
+    transition: background-color 0.15s ease, transform 0.15s ease, color 0.15s ease;
 }
-.r-full-export-icon:hover:not(:disabled) { background: var(--background-icon-active-color-theme); }
+.r-full-export-icon:hover:not(:disabled) { color: var(--accent, #E8C547); background: color-mix(in srgb, var(--accent) 10%, var(--bg-card)); }
 .r-full-export-icon:active:not(:disabled) { transform: scale(0.94); }
 .r-full-export-icon:disabled { opacity: 0.5; cursor: default; }
 .r-overall-toolbar.is-icon-only { display: flex; justify-content: flex-end; grid-column: 1 / -1; }
@@ -877,19 +904,19 @@
      5  6  7  7        5 Order Quantity  6 Aging Stock      7 Stock Health (wide)
     10 10  8  8        10 Stock In vs Out chart (big)       8 Fast-Moving
     10 10  9  9                                             9 Needs Reorder
-    11 12  9  9        11 / 12 Export full report (PDF / Excel)
+   Export full report: a small icon in a cut-out corner of card 10
+   (2026-12-03), so the old export row (11 / 12) is gone.
    The grid reaches the bottom of the page (useFillToBottom); the two middle
    rows share the height left after the card rows. */
 .r-bento {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
         "k1 k2 k3 k4"
         "k5 k6 hl hl"
         "mv mv fa fa"
-        "mv mv re re"
-        "pd xl re re";
+        "mv mv re re";
     gap: 6px;
 }
 .r-bento-k1 { grid-area: k1; }
@@ -985,7 +1012,7 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
         grid-template-rows: none;
         grid-template-areas:
-            "k1 k2" "k3 k4" "k5 k6" "hl hl" "mv mv" "fa fa" "re re" "pd xl";
+            "k1 k2" "k3 k4" "k5 k6" "hl hl" "mv mv" "fa fa" "re re";
         height: auto !important;
         max-height: none !important;
     }

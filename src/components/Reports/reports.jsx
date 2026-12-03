@@ -162,23 +162,16 @@ const OpenHint = () => (
   <span className="r-open-hint" aria-hidden="true">View report <ChevronRight size={12} /></span>
 );
 
-function MovementChartCard({ rows, loading, onOpen, headerAction = null }) {
+function MovementChartCard({ rows, loading, onOpen, notched = false }) {
   const [chartType, setChartType] = useState('bar');
   const maxVal = Math.max(1, ...rows.map((r) => Math.max(r.in, r.out)));
   // The Bar / Line switch changes the chart only; it doesn't open the report.
   const pick = (type) => (event) => { event.stopPropagation(); setChartType(type); };
   return (
-    <div className="r-chart-card r-overall-chart r-clickable r-feature-card" {...clickableProps(onOpen, 'Stock Movement report')}>
+    <div className={`r-chart-card r-overall-chart r-clickable r-feature-card${notched ? ' r-has-corner-notch' : ''}`} {...clickableProps(onOpen, 'Stock Movement report')}>
       <div className="r-chart-card-head">
         <h3>Stock In vs Stock Out — last {rows.length || 8} weeks</h3>
         <div className="r-chart-head-right">
-          {/* 2026-12-03: small "Export full report" icon. Clicks inside it (its
-              menu and period window too) never open this card's report. */}
-          {headerAction && (
-            <span className="r-head-action" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-              {headerAction}
-            </span>
-          )}
           <div className="r-toggle-group">
             <button type="button" className={chartType === 'bar' ? 'active' : ''} onClick={pick('bar')}>Bar</button>
             <button type="button" className={chartType === 'line' ? 'active' : ''} onClick={pick('line')}>Line</button>
@@ -954,9 +947,10 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
     }, printTab);
   };
 
-  /* "Export full report" (2026-12-03): a small icon in the Stock In vs Stock
-     Out card's top bar, so it no longer takes a whole row. If that card is
-     hidden by Role Access, the icon sits alone under the cards. */
+  /* "Export full report" (2026-12-03): a small icon in the cut-out bottom-left
+     corner of the Stock In vs Stock Out card, so it no longer takes a whole
+     row. If that card is hidden by Role Access, the icon sits alone under the
+     cards. */
   const fullExport = canExport ? (
     <ExportMenu
       className="r-full-export-icon"
@@ -1022,7 +1016,8 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
             )}
             {report?.stockMovement && (
               <div className="r-bento-movement">
-                <MovementChartCard rows={movementRows} loading={firstLoad} onOpen={opener('stockMovement')} headerAction={fullExport} />
+                <MovementChartCard rows={movementRows} loading={firstLoad} onOpen={opener('stockMovement')} notched={Boolean(fullExport)} />
+                {fullExport && <div className="r-corner-action">{fullExport}</div>}
               </div>
             )}
             {fastSlow && (

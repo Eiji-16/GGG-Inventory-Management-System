@@ -1,67 +1,17 @@
-/* ===== BACK BUTTON (2026-12-03, panel revision 1.1) =====
-   Same look as the phone menu button beside it: soft background, thin
-   border, rounded corners. No coloured stripes. */
-.back-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-    height: 2.2rem;
-    margin-right: 0.75rem;
-    padding: 0 0.8rem 0 0.65rem;
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
-    background: var(--static-bg-color);
-    border: 1px solid var(--border-color);
-    border-radius: 0.6rem;
-    cursor: pointer;
-    transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.back-button:hover {
-    background: var(--background-icon-active-color-theme);
-    border-color: var(--background-icon-active-color);
-}
-
-.back-button:active {
-    transform: scale(0.95);
-}
-
-.back-button:focus-visible {
-    outline: 2px solid var(--background-icon-active-color);
-    outline-offset: 2px;
-}
-
-/* Phones and heavy zoom: only the arrow, square like the menu button. */
-@media (max-width: 820px) {
-    .back-button {
-        justify-content: center;
-        width: 2.2rem;
-        margin-right: 0.6rem;
-        padding: 0;
-    }
-
-    .back-button-text {
-        display: none;
-    }
-}
-
-/* ===== BACK TAB IN THE SIDEBAR'S EMPTY SPACE (2026-12-03) =====
-   A small "<" tab at the sidebar's right edge, in the middle of the empty
-   space between the page list and the Staffs … Logout group. Rounded on the
-   outer side with soft curves where it meets the edge, and a light glassy
-   shine. Uses the sidebar colour of the current theme. Laptops only. */
+/* ===== BACK TAB (2026-12-03, panel revision 1.1) =====
+   The only Back button. Laptops: a "<" tab in the empty space of the
+   sidebar that reaches the page card on its right and takes the card's own
+   colour and border (BackButton.jsx measures them), so tab and card look
+   like one piece. Phones: the same tab on the left edge of the screen.
+   No coloured stripes. */
 .sidebar-back-zone {
-    flex: 1 1 0;
-    min-height: 0;
+    flex: 1 0 64px;          /* always keeps room for the tab; the page list scrolls if needed */
+    min-height: 64px;
     align-self: stretch;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    pointer-events: none;   /* the empty space itself is not clickable */
+    pointer-events: none;    /* the empty space itself is not clickable */
 }
 
 .back-tab {
@@ -69,8 +19,6 @@
     flex-shrink: 0;
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 80px;
     padding: 0 0 0 2px;
     color: var(--text-muted);
     background: transparent;
@@ -82,12 +30,23 @@
 
 .back-tab-shape {
     position: absolute;
-    inset: 0;
-    clip-path: path('M24 0C24 7 20 11 13 11H12C6 11 2 15 2 21V59C2 65 6 69 12 69H13C20 69 24 73 24 80Z');
-    background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.07), transparent 45%),
-        linear-gradient(90deg, color-mix(in srgb, var(--text-primary) 16%, var(--bg-sidebar)) 0%, var(--bg-sidebar) 90%);
-    transition: filter 0.18s ease;
+    top: 0;
+    left: 0;
+    overflow: visible;
+}
+
+.back-tab-shape path {
+    fill: var(--bg-card);
+}
+
+.back-tab-shape .back-tab-outline {
+    fill: none;
+    stroke-linecap: round;
+}
+
+/* Not beside a card (e.g. a gap between cards): a soft shine so it still shows. */
+.back-tab:not(.is-merged):not(.back-tab-phone) .back-tab-shape path:first-child {
+    fill: var(--bg-sidebar);
 }
 
 .back-tab-icon {
@@ -97,10 +56,6 @@
 
 .back-tab:hover {
     color: var(--text-primary);
-}
-
-.back-tab:hover .back-tab-shape {
-    filter: brightness(1.12);
 }
 
 .back-tab:hover .back-tab-icon {
@@ -116,10 +71,32 @@
     outline-offset: 2px;
 }
 
+/* Phones: stuck to the left edge of the screen, in the middle. */
+.back-tab-phone {
+    position: fixed;
+    left: 0;
+    top: 50%;
+    z-index: 90;            /* under the slide-in menu and pop-ups */
+    width: 24px;
+    height: 56px;
+    padding: 0 2px 0 0;
+    border-radius: 0 10px 10px 0;
+    transform: translateY(-50%);
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.28));
+}
+
+.back-tab-phone .back-tab-shape {
+    transform: scaleX(-1);   /* attached on the left instead of the right */
+}
+
+.back-tab-phone .back-tab-shape path {
+    fill: var(--bg-sidebar);
+}
+
 @media (max-width: 820px) {
     .sidebar-back-zone { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .back-tab-icon, .back-tab-shape { transition: none; }
+    .back-tab-icon { transition: none; }
 }
