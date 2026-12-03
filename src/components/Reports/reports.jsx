@@ -2,8 +2,8 @@ import { Fragment, useState, useEffect, useMemo } from 'react';
 import { PageToast } from '../../utils/toast';
 import { createPortal } from 'react-dom';
 import {
-  X, ChevronRight, ChevronDown, Search, ArrowUpRight, Package, Wallet,
-  ShoppingBag, TrendingUp, Calculator, Hourglass, FileSpreadsheet, ShieldCheck, ArrowUpDown,
+  X, ChevronRight, ChevronDown, Download, Search, ArrowUpRight, Package, Wallet,
+  ShoppingBag, TrendingUp, Calculator, Hourglass, ShieldCheck, ArrowUpDown,
 } from 'lucide-react';
 import './reports.css';
 import exportReportWorkbook, { printReportPdf } from '../../utils/exportReportWorkbook';
@@ -162,7 +162,7 @@ const OpenHint = () => (
   <span className="r-open-hint" aria-hidden="true">View report <ChevronRight size={12} /></span>
 );
 
-function MovementChartCard({ rows, loading, onOpen }) {
+function MovementChartCard({ rows, loading, onOpen, headerAction = null }) {
   const [chartType, setChartType] = useState('bar');
   const maxVal = Math.max(1, ...rows.map((r) => Math.max(r.in, r.out)));
   // The Bar / Line switch changes the chart only; it doesn't open the report.
@@ -172,6 +172,13 @@ function MovementChartCard({ rows, loading, onOpen }) {
       <div className="r-chart-card-head">
         <h3>Stock In vs Stock Out — last {rows.length || 8} weeks</h3>
         <div className="r-chart-head-right">
+          {/* 2026-12-03: small "Export full report" icon. Clicks inside it (its
+              menu and period window too) never open this card's report. */}
+          {headerAction && (
+            <span className="r-head-action" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+              {headerAction}
+            </span>
+          )}
           <div className="r-toggle-group">
             <button type="button" className={chartType === 'bar' ? 'active' : ''} onClick={pick('bar')}>Bar</button>
             <button type="button" className={chartType === 'line' ? 'active' : ''} onClick={pick('line')}>Line</button>
@@ -947,28 +954,22 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
     }, printTab);
   };
 
-  /* "Export full report" button: bottom left, under the Stock In vs Out chart. */
+  /* "Export full report" (2026-12-03): a small icon in the Stock In vs Stock
+     Out card's top bar, so it no longer takes a whole row. If that card is
+     hidden by Role Access, the icon sits alone under the cards. */
   const fullExport = canExport ? (
-    <div className="r-overall-toolbar">
-      <ExportMenu
-        className="r-export-tile r-export-tile--full"
-        periodKey="report-full"
-        reportName="Overall Inventory Report"
-        periodNote="Each report uses the period: records inside it, and the stock on its last day."
-        pdfInNewTab
-        disabled={firstLoad}
-        title="Every report in one Excel or PDF file"
-        onExport={exportFullForPeriod}
-      >
-        <span className="r-export-tile-icon" aria-hidden="true"><FileSpreadsheet size={16} strokeWidth={1.9} /></span>
-        <span className="r-export-tile-text">
-          <strong>Export full report</strong>
-          <small>Excel or PDF · every report for the period you choose</small>
-        </span>
-        <ChevronDown size={15} className="r-export-tile-go" aria-hidden="true" />
-      </ExportMenu>
-      <PageToast message={exportError} type="error" onShown={() => setExportError('')} />
-    </div>
+    <ExportMenu
+      className="r-full-export-icon"
+      periodKey="report-full"
+      reportName="Overall Inventory Report"
+      periodNote="Each report uses the period: records inside it, and the stock on its last day."
+      pdfInNewTab
+      disabled={firstLoad}
+      title="Export full report: every report in one Excel or PDF file"
+      onExport={exportFullForPeriod}
+    >
+      <Download size={14} aria-label="Export full report" />
+    </ExportMenu>
   ) : null;
 
   const movementRows = report?.stockMovement?.rows || [];
@@ -1021,7 +1022,7 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
             )}
             {report?.stockMovement && (
               <div className="r-bento-movement">
-                <MovementChartCard rows={movementRows} loading={firstLoad} onOpen={opener('stockMovement')} />
+                <MovementChartCard rows={movementRows} loading={firstLoad} onOpen={opener('stockMovement')} headerAction={fullExport} />
               </div>
             )}
             {fastSlow && (
@@ -1044,8 +1045,9 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
                 />
               </div>
             )}
-            {fullExport}
+            {!report?.stockMovement && fullExport && <div className="r-overall-toolbar is-icon-only">{fullExport}</div>}
           </div>
+          <PageToast message={exportError} type="error" onShown={() => setExportError('')} />
         </>
       )}
 

@@ -803,10 +803,26 @@
 }
 .r-export-tile--pdf   { --kpi-accent: var(--accent-low); }
 .r-export-tile--excel { --kpi-accent: var(--accent-high); }
-/* 2026-12-03 (panel): one "Export full report" button (Excel or PDF from its
-   menu, then the time period) across the whole row. */
-.r-export-tile--full { grid-column: 1 / -1; width: 100%; text-align: left; font: inherit; color: inherit; }
-.r-export-tile--full:disabled { opacity: 0.55; cursor: default; }
+/* 2026-12-03: "Export full report" is a small icon in the Stock In vs Stock
+   Out card's top bar (Excel or PDF from its menu, then the time period). */
+.r-head-action { display: inline-flex; }
+.r-full-export-icon {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    color: var(--text-primary, #111);
+    background: transparent;
+    border: 0.5px solid var(--border-strong, #111);
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.15s ease;
+}
+.r-full-export-icon:hover:not(:disabled) { background: var(--background-icon-active-color-theme); }
+.r-full-export-icon:active:not(:disabled) { transform: scale(0.94); }
+.r-full-export-icon:disabled { opacity: 0.5; cursor: default; }
+.r-overall-toolbar.is-icon-only { display: flex; justify-content: flex-end; grid-column: 1 / -1; }
 .r-export-tile-icon {
     display: grid;
     place-items: center;

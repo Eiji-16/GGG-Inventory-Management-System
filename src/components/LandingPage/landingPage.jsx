@@ -40,7 +40,7 @@ import Settings from '../Settings/Settings'; /* ===== SETTINGS ===== */
 import Profile from '../Profile/profile'; /* ===== PROFILE ===== */
 import Staffs from '../Staffs/staffs'; /* ===== STAFFS ===== */
 import TrashBin from '../TrashBin/trashBin'; /* ===== TRASH BIN & ARCHIVE ===== */
-import BackButton from '../BackButton/BackButton'; /* ===== BACK BUTTON (2026-12-03) ===== */
+import BackButton, { BackTab } from '../BackButton/BackButton'; /* ===== BACK BUTTON (2026-12-03) ===== */
 import { removePlainBackground } from '../../utils/removePlainBackground'; /* ===== LOGO BACKGROUND ===== */
 import { setSystemName, useSystemName } from '../../systemName'; /* ===== SYSTEM NAME ===== */
 
@@ -492,6 +492,8 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
     return canAccess(fromAddress) ? fromAddress : 'Dashboard';
   });
   const [visitedViews, setVisitedViews] = useState(() => new Set(['Dashboard', activeView]));
+  // Back tab in the sidebar's empty space fits (2026-12-03); otherwise the header button shows.
+  const [backTabFits, setBackTabFits] = useState(false);
   /* If the Super Admin switches off the page this account is on, go back to the Dashboard. */
   const activeViewAllowed = canAccess(activeView);
   useEffect(() => {
@@ -1111,6 +1113,13 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
           )}
         </ul>
 
+        {/* ===== BACK TAB (2026-12-03) =====
+            In the empty space of the sidebar, on every tab except the
+            Dashboard. When there is no room (short window, phones) the small
+            Back button in the page header is shown instead. */}
+        {activeView !== 'Dashboard' && (
+          <BackTab onBack={() => handleNavigate('Dashboard')} onFitChange={setBackTabFits} />
+        )}
 
  {/* ===== FOOTER ===== */}
         <div className="sidebar-footer-item">
@@ -1192,8 +1201,9 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                 <Menu size={18} />
               </button>
 
-              {/* ===== BACK BUTTON (2026-12-03, panel) — every tab except the Dashboard ===== */}
-              {activeView !== 'Dashboard' && (
+              {/* ===== BACK BUTTON (2026-12-03, panel) — every tab except the Dashboard =====
+                  Only when the Back tab doesn't fit in the sidebar (phones, short windows). */}
+              {activeView !== 'Dashboard' && !backTabFits && (
                 <BackButton onBack={() => handleNavigate('Dashboard')} />
               )}
 
