@@ -495,29 +495,6 @@ function Settings({
   /* ===== SAFETY STOCK POLICY (the card; also the whole Stock Policy tab) ===== */
   const policySection = (
     <section className={`s-card s-policy${advancedOpen ? ' is-open' : ''}${isSuperAdmin ? '' : ' is-locked'}${policyPage ? ' is-page' : ''}`} aria-labelledby="s-policy-title">
-      {/* Summary: what is set how, at a glance. */}
-      <div className="sp-summary" aria-label="Stock policy summary">
-        <div className="sp-tile">
-          <span className="sp-tile-label">Products</span>
-          <strong className="sp-tile-value">{rows.length.toLocaleString()}</strong>
-          <span className="sp-tile-sub">with a stock policy</span>
-        </div>
-        <div className="sp-tile">
-          <span className="sp-tile-label">Status levels</span>
-          <strong className="sp-tile-value">{(rows.length - policyCounts.manualStatus).toLocaleString()} <small>Formula</small></strong>
-          <span className="sp-tile-sub">{policyCounts.manualStatus.toLocaleString()} set by hand (Manual)</span>
-        </div>
-        <div className="sp-tile">
-          <span className="sp-tile-label">Maximum level</span>
-          <strong className="sp-tile-value">{(rows.length - policyCounts.manualMax).toLocaleString()} <small>Formula</small></strong>
-          <span className="sp-tile-sub">{policyCounts.manualMax.toLocaleString()} typed by hand (Manual)</span>
-        </div>
-        <div className="sp-tile">
-          <span className="sp-tile-label">Safety stock</span>
-          <strong className="sp-tile-value">{(rows.length - policyCounts.safetyFormula).toLocaleString()} <small>Typed</small></strong>
-          <span className="sp-tile-sub">{policyCounts.safetyFormula.toLocaleString()} worked out (Formula or Days)</span>
-        </div>
-      </div>
 
       {advancedOpen && (
         <div className="s-policy-body" id="s-policy-body">
@@ -534,26 +511,7 @@ function Settings({
                 aria-label="Search products in the stock policy"
               />
             </label>
-            <div className="sp-chips" role="group" aria-label="Show">
-              {[
-                ['all', 'All'],
-                ['manualStatus', 'Manual status levels'],
-                ['manualMax', 'Manual maximum'],
-                ['safetyFormula', 'Safety stock by formula'],
-                ['changed', 'Edited'],
-              ].map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`sp-chip${policyFilter === key ? ' is-on' : ''}`}
-                  aria-pressed={policyFilter === key}
-                  onClick={() => setPolicyFilter(key)}
-                >
-                  {label} <span className="sp-chip-count">{policyCounts[key === 'all' ? 'all' : key].toLocaleString()}</span>
-                </button>
-              ))}
-            </div>
-            <div className="sp-service" title="Used only by safety stock set to Formula: how often the stock should last until a delivery arrives. One setting for every product.">
+            <div className="sp-service" title="Service level: how sure the Formula safety stock should be that stock lasts until the delivery arrives (95% = runs out in about 1 of 20 waits). Higher = more extra units. Only affects products whose safety stock is set to Formula.">
               <span className="sp-service-label">Service level</span>
               <div className="s-mode-toggle" role="radiogroup" aria-label="Service level for the calculated safety stock">
                 {['90', '95', '97.5', '99'].map((level) => (
@@ -570,26 +528,26 @@ function Settings({
                 ))}
               </div>
             </div>
+            <span className="sp-legend" aria-label="Stock status colours">
+              <span><i className="is-healthy" />Healthy</span>
+              <span><i className="is-low" />Low</span>
+              <span><i className="is-critical" />Critical</span>
+              <span><i className="is-over" />Overstock</span>
+            </span>
+            <button type="button" className="sp-help-link" onClick={() => setShowPolicyHelp((open) => !open)} aria-expanded={showPolicyHelp}>
+              <Info size={13} aria-hidden="true" /> {showPolicyHelp ? 'Hide help' : 'How it works'}
+            </button>
           </div>
 
-          {/* How it works: short, and hidden until asked. */}
-          <div className={`sp-help${showPolicyHelp ? ' is-open' : ''}`}>
-            <button type="button" className="sp-help-toggle" onClick={() => setShowPolicyHelp((open) => !open)} aria-expanded={showPolicyHelp}>
-              <Info size={13} aria-hidden="true" /> How the numbers work
-              <ChevronDown size={13} className={`sp-help-chevron${showPolicyHelp ? ' is-open' : ''}`} aria-hidden="true" />
-              <span className="sp-legend" aria-label="Stock status colours">
-                <span><i className="is-healthy" />Healthy</span>
-                <span><i className="is-low" />Low</span>
-                <span><i className="is-critical" />Critical</span>
-                <span><i className="is-over" />Overstock</span>
-              </span>
-            </button>
+          {/* How it works: opened from the toolbar link, closed by default. */}
+          <div className={`sp-help${showPolicyHelp ? ' is-open' : ''}`} hidden={!showPolicyHelp}>
             {showPolicyHelp && (
               <dl className="sp-help-list">
                 <div><dt>Safety stock</dt><dd>Extra units kept for late deliveries or a busy week. <b>Typed</b> = your number · <b>Formula</b> = worked out from past sales and the service level · <b>Days</b> = days of sales.</dd></div>
                 <div><dt>Lead time</dt><dd>Days from ordering to arrival. Leave it blank to use the supplier’s lead time.</dd></div>
                 <div><dt>Reorder point</dt><dd>Safety stock + daily sales × lead time. At or below it the product is <b>Low</b> and appears in the Reorder List.</dd></div>
                 <div><dt>Status levels</dt><dd><b>Formula</b>: Low at the reorder point, Critical at safety stock. <b>Manual</b>: type your own Low and Critical numbers.</dd></div>
+                <div><dt>Service level</dt><dd>Only for safety stock set to <b>Formula</b>: how sure the system should be that stock lasts until the delivery arrives. 95% = runs out in about 1 of 20 waits; 99% = about 1 of 100, but needs more extra units.</dd></div>
                 <div><dt>Maximum</dt><dd>Safety stock + daily sales × (lead time + days between purchases), or a number you type. Above it the product shows as <b>Overstock</b>.</dd></div>
               </dl>
             )}
@@ -706,22 +664,29 @@ function Settings({
                   </span>
 
                   <div className="s-policy-status">
-                    <div className="s-mode-toggle" role="radiogroup" aria-label={`Status points for ${row.productName}`}>
-                      {[['auto', 'Formula'], ['manual', 'Manual']].map(([mode, label]) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          role="radio"
-                          aria-checked={(row.statusMode || 'auto') === mode}
-                          className={(row.statusMode || 'auto') === mode ? 'is-active' : ''}
-                          onClick={() => setStatusMode(row, mode)}
-                        >
-                          {label}
-                        </button>
-                      ))}
+                    {/* Switch and the status ranges on the top line (2026-12-04, team). */}
+                    <div className="sp-status-top">
+                      <div className="s-mode-toggle" role="radiogroup" aria-label={`Status points for ${row.productName}`}>
+                        {[['auto', 'Formula'], ['manual', 'Manual']].map(([mode, label]) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            role="radio"
+                            aria-checked={(row.statusMode || 'auto') === mode}
+                            className={(row.statusMode || 'auto') === mode ? 'is-active' : ''}
+                            onClick={() => setStatusMode(row, mode)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      {row.statusMode === 'manual'
+                        ? (manualError(row)
+                          ? <small className="s-policy-error">{manualError(row)}</small>
+                          : <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(Number(row.criticalPoint), Number(row.lowPoint))}</span></MarqueeText>)
+                        : <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(effectiveSafetyFor(row), preview.point)}</span></MarqueeText>}
                     </div>
-                    {row.statusMode === 'manual' ? (
-                      <>
+                    {row.statusMode === 'manual' && (
                         <div className="s-manual-points">
                           <label>
                             <span className="s-band is-low">Low at</span>
@@ -756,16 +721,6 @@ function Settings({
                             {inputError('criticalPoint') && <small id={`s-policy-error-${row.productId}-criticalPoint`} className="s-policy-input-error">{inputError('criticalPoint')}</small>}
                           </label>
                         </div>
-                        {manualError(row)
-                          ? <small className="s-policy-error">{manualError(row)}</small>
-                          : <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(Number(row.criticalPoint), Number(row.lowPoint))}</span></MarqueeText>}
-                      </>
-                    ) : (
-                      /* ===== LONG STATUS NUMBERS SLIDE (2026-11-18) =====
-                         One line; when the numbers are too long they slide
-                         left and back (like the Inventory Value card) instead
-                         of wrapping and making the row taller. */
-                      <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(effectiveSafetyFor(row), preview.point)}</span></MarqueeText>
                     )}
                   </div>
 

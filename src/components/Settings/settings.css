@@ -1795,3 +1795,62 @@
         min-width: 1100px;
     }
 }
+
+/* ===== STOCK POLICY — LIGHTER (2026-12-04 21:05, team: "overwhelming") =====
+   Summary tiles and filter chips removed. One toolbar row: search · service
+   level · colour key · "How it works". Status ranges sit beside the switch. */
+.sp-toolbar { flex-wrap: wrap; gap: 8px 16px; }
+.sp-toolbar .sp-service { margin-left: auto; }
+.sp-toolbar .sp-legend { margin-left: 0; }
+.sp-help-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.sp-help-link:hover,
+.sp-help-link[aria-expanded="true"] { color: var(--text-primary); }
+.sp-help[hidden] { display: none; }
+.sp-help.is-open { border: 1px solid var(--border-color); border-radius: 10px; }
+.sp-help.is-open .sp-help-list { padding: 10px 14px; }
+.sp-status-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sp-status-top > .s-mode-toggle { flex: none; }
+.sp-status-top > .s-policy-bands-marquee,
+.sp-status-top > small { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 900px) {
+    .sp-toolbar .sp-service { margin-left: 0; }
+}
+@media (max-width: 640px) {
+    .sp-toolbar .sp-legend { display: none; }
+}
+
+/* ===== STOCK POLICY — REORDER POINT CENTRED, RED RESET (2026-12-04 21:07, team) ===== */
+.s-policy.is-page .s-policy-row > .s-policy-point { align-items: center; text-align: center; }
+.s-policy.is-page .s-policy-row > .s-policy-point strong { text-align: center; }
+.s-policy.is-page .s-policy-head > span:nth-child(4) { align-items: center; text-align: center; }
+.s-policy.is-page .s-policy-row > .s-icon-btn {
+    color: var(--accent-low, #e05d4b);
+    background: color-mix(in srgb, var(--accent-low, #e05d4b) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent-low, #e05d4b) 45%, transparent);
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.s-policy.is-page .s-policy-row > .s-icon-btn:hover,
+.s-policy.is-page .s-policy-row > .s-icon-btn:focus-visible {
+    color: #fff;
+    background: var(--accent-low, #e05d4b);
+    border-color: var(--accent-low, #e05d4b);
+}
+.s-policy.is-page .s-policy-row > .s-icon-btn:active { transform: scale(0.94); }
+.s-policy.is-page .s-policy-row > .s-icon-btn svg { transition: transform 0.3s ease; }
+.s-policy.is-page .s-policy-row > .s-icon-btn:hover svg { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) {
+    .s-policy.is-page .s-policy-row > .s-icon-btn svg { transition: none; transform: none; }
+}
