@@ -385,7 +385,12 @@ class ReportController extends Controller
         }
         $kpis['inventoryValue'] = round($kpis['inventoryValue'], 2);
 
-        return ['kpis' => $kpis, 'rows' => $rows, 'entries' => $this->stockEntriesForPeriod($products, $ledger, $from, $to)];
+        return [
+            'kpis' => $kpis,
+            'rows' => $rows,
+            'entries' => $this->stockEntriesForPeriod($products, $ledger, $from, $to),
+            'edits' => $this->stockEditsForPeriod($from, $to),
+        ];
     }
 
     /**
@@ -402,7 +407,7 @@ class ReportController extends Controller
             ->orderBy('movement_date')
             ->orderBy('id')
             ->toBase()
-            ->get(['product_id', 'movement_type', 'is_adjustment', 'qty', 'movement_date'])
+            ->get(['id', 'product_id', 'movement_type', 'is_adjustment', 'qty', 'movement_date', 'unit_price', 'recorded_by'])
             ->groupBy('product_id');
 
         $entries = [];
@@ -418,6 +423,10 @@ class ReportController extends Controller
                     'type'       => (bool) $m->is_adjustment ? 'Correction' : ($m->movement_type === 'in' ? 'Stock In' : 'Stock Out'),
                     'change'     => $change,
                     'stockAfter' => $balance,
+                    // 2026-12-04 (Stock Changes card): each entry's own price and who recorded it.
+                    'id'         => (int) $m->id,
+                    'unitPrice'  => $m->unit_price !== null ? round((float) $m->unit_price, 2) : null,
+                    'recordedBy' => $m->recorded_by,
                 ];
             }
         }
@@ -426,6 +435,30 @@ class ReportController extends Controller
     }
 
 
+
+    /**
+     * Stock entries edited inside the period (2026-12-04, Stock Changes card):
+     * the "stock.edit" activity log with its old → new values (meta.changes).
+     */
+    private function stockEditsForPeriod(Carbon $from, Carbon $to): array
+    {
+        return ActivityLog::query()
+            ->with('user:id,name')
+            ->where('action', 'stock.edit')
+            ->where('created_at', '>=', $from->copy()->startOfDay()->subHours(8))   // shop days (UTC+8)
+            ->where('created_at', '<', $to->copy()->addDay()->startOfDay()->subHours(8))
+            ->orderBy('id')
+            ->get()
+            ->map(fn (ActivityLog $log) => [
+                'movementId' => (int) ($log->meta['movementId'] ?? 0),
+                'productId'  => $log->meta['productId'] ?? null,
+                'product'    => $log->meta['product'] ?? null,
+                'changes'    => is_array($log->meta['changes'] ?? null) ? $log->meta['changes'] : [],
+                'by'         => $log->user?->name,
+                'at'         => $log->created_at?->toIso8601String(),
+            ])
+            ->all();
+    }
 
     /**
      * Stock in / out / net inside an export period (2026-12-03): one row per

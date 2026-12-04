@@ -572,7 +572,59 @@ const HEALTH_PARTS = [
 ];
 const RING = 15.9155;   // circle with a length of 100, so a share in % is its length
 
-function StockHealthCard({ rows, loading, onOpen, endDay }) {
+/* ===== STOCK CHANGES (2026-12-04, team) =====
+   Every stock entry of the period, oldest first, with its marks:
+     Price ↑/↓ old → new — differs from the previous entry of the same type
+                          (Stock In with Stock In, Stock Out with Stock Out)
+     Edited             — changed after it was recorded (old → new, who)
+     Correction         — a count correction
+   Same rules as the product's Movement History in Stock Control. */
+function entryChanges(report, formatCurrency) {
+  const entries = report?.stockSummary?.entries || [];
+  const editsById = new Map();
+  (report?.stockSummary?.edits || []).forEach((edit) => {
+    if (!edit.movementId) return;
+    if (!editsById.has(edit.movementId)) editsById.set(edit.movementId, []);
+    editsById.get(edit.movementId).push(edit);
+  });
+  const show = (field, value) => {
+    if (value === null || value === undefined || value === '') return '—';
+    return field === 'Unit price' ? formatCurrency(Number(value)) : String(value);
+  };
+  const ordered = [...entries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.id || 0) - (b.id || 0)));
+  const lastPrice = new Map();
+  const marks = new Map();
+  let priceChanges = 0;
+  let edited = 0;
+  ordered.forEach((entry) => {
+    const list = [];
+    if ((entry.type === 'Stock In' || entry.type === 'Stock Out') && entry.unitPrice != null) {
+      const key = `${entry.productId || entry.product}|${entry.type}`;
+      const before = lastPrice.get(key);
+      if (before != null && Math.abs(before - entry.unitPrice) >= 0.005) {
+        const up = entry.unitPrice > before;
+        list.push({ kind: up ? 'price-up' : 'price-down', text: `Price ${up ? '↑' : '↓'} ${formatCurrency(before)} → ${formatCurrency(entry.unitPrice)}` });
+        priceChanges += 1;
+      }
+      lastPrice.set(key, entry.unitPrice);
+    }
+    if (entry.type === 'Correction') list.push({ kind: 'correction', text: 'Correction' });
+    const edits = editsById.get(entry.id);
+    if (edits) {
+      edited += 1;
+      list.push({
+        kind: 'edited',
+        text: edits.length > 1 ? `Edited ×${edits.length}` : 'Edited',
+        tip: edits.map((edit) => `${(edit.changes || []).map((c) => `${c.field} ${show(c.field, c.from)} → ${show(c.field, c.to)}`).join(', ') || 'Updated'}${edit.by ? `, by ${edit.by}` : ''}`).join('\n'),
+      });
+    }
+    marks.set(entry.id, list);
+  });
+  return { ordered, marks, priceChanges, edited };
+}
+
+/* ===== KPI: Stock Health (small interactive donut; click = full report) ===== */
+function StockHealthKpi({ rows, onOpen, span }) {
   const total = rows.length;
   const parts = HEALTH_PARTS.map((part) => ({ ...part, value: rows.filter((r) => r.status === part.status).length }));
   const healthy = total ? Math.round((parts[0].value / total) * 100) : 0;
@@ -587,72 +639,84 @@ function StockHealthCard({ rows, loading, onOpen, endDay }) {
   });
   const tip = (p) => `${p.label}\n${p.value.toLocaleString()} of ${total.toLocaleString()} products (${total ? Math.round((p.value / total) * 100) : 0}%)`;
   return (
-    <div className={`rr-card rr-health${onOpen ? ' rr-clickable' : ''}`} {...clickableProps(onOpen, 'Stock Health report')}>
-      <CardHead title="Stock Health" note={endDay ? `on ${endDay}` : ''} onOpen={onOpen} />
-      <div className="rr-health-body">
-        <svg className="rr-donut" viewBox="0 0 42 42" role="img" aria-label={`${healthy}% of products in stock`}>
+    <div
+      className={`rr-card rr-kpi rr-health-kpi${onOpen ? ' rr-clickable' : ''}`}
+      style={{ '--span': span }}
+      title={onOpen ? 'Click to open the Stock Health report' : undefined}
+      {...clickableProps(onOpen, 'Stock Health report')}
+    >
+      <div className="rr-health-kpi-body">
+        <svg className="rr-donut rr-donut-sm" viewBox="0 0 42 42" role="img" aria-label={`${healthy}% of products in stock`}>
           <circle className="rr-donut-track" cx="21" cy="21" r={RING} />
-          {!loading && segments.map((s) => (
+          {segments.map((seg) => (
             <circle
-              key={s.key}
-              className={`rr-donut-seg is-${s.key}`}
+              key={seg.key}
+              className={`rr-donut-seg is-${seg.key}`}
               cx="21"
               cy="21"
               r={RING}
-              strokeDasharray={`${s.length} ${100 - s.length}`}
-              strokeDashoffset={-s.start}
+              strokeDasharray={`${seg.length} ${100 - seg.length}`}
+              strokeDashoffset={-seg.start}
               transform="rotate(-90 21 21)"
-              data-tip={tip(s)}
+              data-tip={tip(seg)}
             />
           ))}
-          <text className="rr-donut-value" x="21" y="21.6" textAnchor="middle">{loading ? '…' : `${healthy}%`}</text>
-          <text className="rr-donut-sub" x="21" y="27.4" textAnchor="middle">in stock</text>
+          <text className="rr-donut-value" x="21" y="23.6" textAnchor="middle">{healthy}%</text>
         </svg>
-        <ul className="rr-health-list">
-          {parts.filter((p) => !p.optional || p.value > 0).map((p) => (
-            <li key={p.key} data-tip={tip(p)}>
-              <i className={`is-${p.key}`} />
-              <em>{p.label}</em>
-              <b>{loading ? '…' : p.value.toLocaleString()}</b>
-            </li>
-          ))}
-        </ul>
+        <div className="rr-health-kpi-text">
+          <div className="rr-kpi-top"><span className="rr-kpi-label">Stock Health</span></div>
+          <div className="rr-health-kpi-legend">
+            {parts.filter((p) => !p.optional || p.value > 0).map((p) => (
+              <span key={p.key} data-tip={tip(p)}><i className={`is-${p.key}`} />{p.value.toLocaleString()}</span>
+            ))}
+          </div>
+          <div className="rr-kpi-sub">in stock · {total.toLocaleString()} products</div>
+        </div>
       </div>
     </div>
   );
 }
 
-/* ===== CARD: products that need reordering (most urgent first) =====
-   Each bar = current stock compared with the reorder point (full bar = at
-   the reorder point). Red = out of stock, orange = critical, amber = low. */
-const URGENCY_ORDER = { 'Out of Stock': 0, Critical: 1, Low: 2 };
-const URGENCY_TONE = { 'Out of Stock': 'bad', Critical: 'crit', Low: 'warn' };
-
-function NeedsReorderCard({ rows, loading, onOpen, endDay }) {
-  const [listRef, fit] = useFitCount(26, { min: 2, max: 10, fallback: 5 });
-  const items = useMemo(() => [...rows]
-    .sort((a, b) => (URGENCY_ORDER[a.urgency] ?? 3) - (URGENCY_ORDER[b.urgency] ?? 3)
-      || (Number(a.currentStock) / Math.max(1, Number(a.reorderPoint))) - (Number(b.currentStock) / Math.max(1, Number(b.reorderPoint)))), [rows]);
-  const shown = items.slice(0, fit);
+/* ===== CARD: Stock Changes (every movement with its changes) ===== */
+function StockChangesCard({ report, formatCurrency, onOpen, periodText, span }) {
+  const [show, setShow] = useState('all');
+  const [listRef, fit] = useFitCount(40, { min: 3, max: 14, fallback: 6 });
+  const { ordered, marks, priceChanges, edited } = useMemo(() => entryChanges(report, formatCurrency), [report, formatCurrency]);
+  const newestFirst = [...ordered].reverse();
+  const list = show === 'all' ? newestFirst : newestFirst.filter((entry) => (marks.get(entry.id) || []).length > 0);
+  const rows = list.slice(0, fit);
   return (
-    <div className={`rr-card rr-reorder${onOpen ? ' rr-clickable' : ''}`} {...clickableProps(onOpen, 'Reorder Point Report')}>
-      <CardHead title="Needs Reorder" note={loading ? '' : `${rows.length.toLocaleString()} product${rows.length === 1 ? '' : 's'}${endDay ? ` on ${endDay}` : ''}`} onOpen={onOpen} />
+    <div className={`rr-card rr-cell rr-changes${onOpen ? ' rr-clickable' : ''}`} style={{ '--span': span }} {...clickableProps(onOpen, 'Stock Entries in the Period')}>
+      <CardHead title="Stock Changes" note={periodText} onOpen={onOpen}>
+        <MiniToggle value={show} onChange={setShow} label="Show all entries or only changes" options={[{ value: 'all', label: 'All' }, { value: 'marked', label: 'Changes' }]} />
+      </CardHead>
+      <div className="rr-changes-sum">
+        <span><b>{ordered.length.toLocaleString()}</b> entries</span>
+        <span className="is-price"><b>{priceChanges.toLocaleString()}</b> price change{priceChanges === 1 ? '' : 's'}</span>
+        <span className="is-edit"><b>{edited.toLocaleString()}</b> edited</span>
+      </div>
       <div className="rr-rows" ref={listRef}>
-        {shown.length === 0 ? (
-          <p className="rr-empty-line">{loading ? 'Loading…' : 'All products are above their reorder point.'}</p>
-        ) : shown.map((item) => {
-          const point = Math.max(1, Number(item.reorderPoint) || 0);
-          const stock = Math.max(0, Number(item.currentStock) || 0);
-          const more = Number(item.reorderPoint) - stock + 1;
+        {rows.length === 0 ? (
+          <p className="rr-empty-line">{show === 'all' ? 'No stock entries in this period.' : 'No price changes or edits in this period.'}</p>
+        ) : rows.map((entry) => {
+          const entryMarks = marks.get(entry.id) || [];
+          const sign = entry.change >= 0 ? '+' : '−';
           return (
             <div
-              key={item.productId || item.product}
-              className="rr-bar-row"
-              data-tip={`${item.product}\n${item.urgency}\n${stock} in stock · reorder point ${item.reorderPoint}${item.criticalPoint != null ? ` · critical at ${item.criticalPoint}` : ''}${more > 0 ? `\nNeeds ${more} more to get back above the reorder point` : ''}`}
+              key={entry.id || `${entry.product}-${entry.date}-${entry.change}`}
+              className={`rr-change-row${entryMarks.length ? ' is-marked' : ''}`}
+              data-tip={`${entry.product}\n${entry.type} ${sign}${Math.abs(entry.change)} on ${formatPeriodDate(entry.date)}${entry.unitPrice != null ? ` at ${formatCurrency(entry.unitPrice)} each` : ''}\nStock after: ${entry.stockAfter}${entry.recordedBy ? `\nRecorded by ${entry.recordedBy}` : ''}${entryMarks.length ? `\n${entryMarks.map((m) => m.tip || m.text).join('\n')}` : ''}`}
             >
-              <span className="rr-bar-name">{item.product}</span>
-              <span className="rr-track"><b className={`is-${URGENCY_TONE[item.urgency] || 'warn'}`} style={{ width: `${Math.max(3, Math.min(100, (stock / point) * 100))}%` }} /></span>
-              <em className="rr-bar-value">{stock} / {item.reorderPoint}</em>
+              <span className={`rr-change-qty ${entry.change >= 0 ? 'is-in' : 'is-out'}`}>{sign}{Math.abs(entry.change).toLocaleString()}</span>
+              <span className="rr-change-main">
+                <span className="rr-change-name">{entry.product}</span>
+                <span className="rr-change-sub">
+                  {entry.type} · {shortLabel(formatPeriodDate(entry.date))}{entry.unitPrice != null && entry.type !== 'Correction' ? ` · ${formatCurrency(entry.unitPrice)}` : ''}
+                </span>
+              </span>
+              <span className="rr-change-marks">
+                {entryMarks.map((m) => <span key={m.kind} className={`rr-chg rr-chg--${m.kind}`}>{m.text}</span>)}
+              </span>
             </div>
           );
         })}
@@ -729,6 +793,10 @@ function buildTableTabs(report, sectionByKey, formatCurrency, isToday) {
         r.status,
       ]),
     });
+  }
+  const reorder = sectionByKey.get('reorderPoint');
+  if (reorder) {
+    tabs.push({ key: 'reorderPoint', label: 'Needs Reorder', reportKey: 'reorderPoint', note: 'lowest stock first', headers: reorder.headers, rows: reorder.rows });
   }
   const category = sectionByKey.get('categoryBreakdown');
   if (category) {
@@ -836,9 +904,15 @@ function buildSections(report, formatCurrency) {
       ]), 'No products found.');
     /* Second table (2026-12-03, team request): one row per stock entry in the
        period, so a product shows once for each date it moved. */
-    add('stockEntries', 'Stock Entries in the Period', `Every stock entry from ${span}, products A–Z then date. Stock After starts from the stock at the start of the period.`,
-      ['Product', 'Date', 'Type', 'Qty', 'Stock After'],
-      (report.stockSummary.entries || []).map((e) => [e.product, formatPeriodDate(e.date), e.type, signedNumber(e.change), e.stockAfter]),
+    const { marks } = entryChanges(report, formatCurrency);
+    add('stockEntries', 'Stock Entries in the Period', `Every stock entry from ${span}, products A–Z then date, with its own unit price. Change = price changed from the previous entry of the same type, edited after it was recorded, or a count correction. Stock After starts from the stock at the start of the period.`,
+      ['Product', 'Date', 'Type', 'Qty', 'Unit Price', 'Stock After', 'Change'],
+      (report.stockSummary.entries || []).map((e) => [
+        e.product, formatPeriodDate(e.date), e.type, signedNumber(e.change),
+        e.unitPrice != null ? formatCurrency(e.unitPrice) : '—',
+        e.stockAfter,
+        (marks.get(e.id) || []).map((m) => m.text).join(' · ') || '—',
+      ]),
       'No stock entries in this period.');
   } else if (report?.stockSummary) {
     add('stockSummary', 'Stock Summary', 'Current stock level, value and status of every product. Value uses the latest Stock In price.',
@@ -1080,8 +1154,9 @@ const fileNameOf = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').re
    The server builds the reports for the chosen period, so the totals in the
    file match the period (nothing is only filtered on screen).
    Products by Category and Stock Health are made from the Stock Summary. */
-const SOURCE_SECTION = { categoryBreakdown: 'stockSummary', stockHealth: 'stockSummary' };
+const SOURCE_SECTION = { categoryBreakdown: 'stockSummary', stockHealth: 'stockSummary', stockEntries: 'stockSummary' };
 const PERIOD_NOTE = {
+  stockEntries: 'One row per stock entry in the period, with its unit price and what changed (price, edit, correction).',
   stockSummary: 'Table 1: one row per product (stock at the start, Stock In, Stock Out, stock on the last day). Table 2: one row per stock entry in the period, so a product repeats for each date it moved.',
   categoryBreakdown: 'Uses each product\'s stock on the last day of the period.',
   stockHealth: 'Uses each product\'s stock on the last day of the period.',
@@ -1435,9 +1510,8 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
   const sectionByKey = useMemo(() => new Map(sections.map((section) => [section.key, section])), [sections]);
   const openSection = openKey ? sectionByKey.get(openKey) : null;
   const shownPeriod = report?.period || null;
-  const endDay = shownPeriod && shownPeriod.to !== today ? formatPeriodDate(shownPeriod.to) : '';
   const cards = useMemo(
-    () => buildCards(report, formatCurrency, periodText).filter((card) => ['products', 'sold', 'forecast', 'aging'].includes(card.key)),
+    () => buildCards(report, formatCurrency, periodText).filter((card) => ['sold', 'forecast', 'aging'].includes(card.key)),
     [report, formatCurrency, periodText],
   );
   const valueTrend = useMemo(() => buildValueTrend(report), [report]);
@@ -1503,12 +1577,14 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
   /* Which parts this role can see decides the widths (12-column grid). */
   const kpis = report?.stockSummary?.kpis;
   const hasHero = Boolean(kpis);
-  const spans = kpiSpans(hasHero, cards.length);
-  const hasKpis = hasHero || cards.length > 0;
-  const hasChart = Boolean(report?.stockMovement);
+  // 2026-12-04 (team): the Products card is gone; a small Stock Health
+  // donut takes its spot. Stock Health + Needs Reorder made room for the
+  // Stock Changes card; Needs Reorder is now a tab of the table.
   const hasHealth = Boolean(report?.stockSummary);
-  const hasReorder = Boolean(report?.reorderPoint);
-  const hasSide = hasHealth || hasReorder;
+  const spans = kpiSpans(hasHero, cards.length + (hasHealth ? 1 : 0));
+  const hasKpis = hasHero || hasHealth || cards.length > 0;
+  const hasChart = Boolean(report?.stockMovement);
+  const hasSide = hasHealth;   // the Stock Changes card
   const hasMid = hasChart || hasSide;
   const hasTable = tableTabs.length > 0;
   const hasMovers = Boolean(report?.fastSlowMoving);
@@ -1553,6 +1629,9 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
               period={shownPeriod}
             />
           )}
+          {hasHealth && (
+            <StockHealthKpi rows={report.stockSummary.rows || []} onOpen={opener('stockHealth')} span={spans[hasHero ? 1 : 0]} />
+          )}
           {cards.map((card, index) => (
             <KpiCard
               key={card.key}
@@ -1560,7 +1639,7 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
               loading={firstLoad}
               onOpen={opener(card.report)}
               reportTitle={sectionByKey.get(card.report)?.title}
-              span={spans[hasHero ? index + 1 : index]}
+              span={spans[index + (hasHero ? 1 : 0) + (hasHealth ? 1 : 0)]}
             />
           ))}
 
@@ -1576,14 +1655,13 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
             />
           )}
           {hasSide && (
-            <div className={`rr-side${hasChart ? '' : ' is-wide'}${hasHealth && hasReorder ? '' : ' is-single'}`} style={{ '--span': hasChart ? 4 : 12 }}>
-              {hasHealth && (
-                <StockHealthCard rows={report.stockSummary.rows || []} loading={firstLoad} onOpen={opener('stockHealth')} endDay={endDay} />
-              )}
-              {hasReorder && (
-                <NeedsReorderCard rows={report.reorderPoint.rows || []} loading={firstLoad} onOpen={opener('reorderPoint')} endDay={endDay} />
-              )}
-            </div>
+            <StockChangesCard
+              report={report}
+              formatCurrency={formatCurrency}
+              onOpen={opener('stockEntries')}
+              periodText={periodText}
+              span={hasChart ? 4 : 12}
+            />
           )}
 
           {hasTable && (

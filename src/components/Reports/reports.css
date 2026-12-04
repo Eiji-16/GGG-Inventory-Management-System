@@ -1591,3 +1591,55 @@ strong.rr-bar-value { color: var(--text-primary); font-weight: 700; }
     .rr-export-btn, .rr-clickable, .rr-track b, .rr-grid { transition: none; }
     .rr-kpi.rr-clickable:hover, .rr-export-btn:active:not(:disabled) { transform: none; }
 }
+
+/* ===== STOCK HEALTH KPI + STOCK CHANGES CARD (2026-12-04, team) =====
+   The Products card made way for a small interactive Stock Health donut
+   (click = full report). Stock Health + Needs Reorder made way for one
+   "Stock Changes" card: every entry of the period with its marks
+   (Price ↑/↓ old → new, Edited, Correction). */
+.rr-health-kpi-body { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rr-donut.rr-donut-sm { width: 64px; height: 64px; min-height: 0; max-height: none; }
+.rr-donut-sm .rr-donut-value { font-size: 9px; }
+.rr-health-kpi-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rr-health-kpi-legend { display: flex; flex-wrap: wrap; gap: 2px 9px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rr-health-kpi-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.rr-health-kpi-legend i { width: 7px; height: 7px; border-radius: 50%; }
+.rr-health-kpi-legend i.is-good { background: var(--accent-high); }
+.rr-health-kpi-legend i.is-warn { background: var(--accent-med); }
+.rr-health-kpi-legend i.is-crit { background: color-mix(in srgb, var(--accent-low) 70%, var(--accent-med)); }
+.rr-health-kpi-legend i.is-bad  { background: var(--accent-low); }
+.rr-health-kpi-legend i.is-none { background: var(--text-muted); opacity: 0.55; }
+
+.rr-changes-sum { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: -2px 0 6px; color: var(--text-muted); font-size: 11px; }
+.rr-changes-sum b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.rr-changes-sum .is-price b { color: var(--accent-med); }
+.rr-changes-sum .is-edit b { color: var(--info-color); }
+.rr-change-row {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    height: 40px;
+    margin: 0 -6px;
+    padding: 0 6px;
+    border-radius: 6px;
+    transition: background-color 0.15s ease;
+}
+.rr-change-row:hover { background: var(--overlay-soft); }
+.rr-change-row.is-marked { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.rr-change-qty { font-size: 12px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.rr-change-qty.is-in  { color: var(--accent-high); }
+.rr-change-qty.is-out { color: var(--accent-low); }
+.rr-change-main { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.rr-change-name { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.rr-change-sub { overflow: hidden; color: var(--text-muted); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.rr-change-marks { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; max-width: 150px; overflow: hidden; }
+.rr-chg { padding: 0 6px; font-size: 10px; font-weight: 700; line-height: 1.55; white-space: nowrap; border-radius: 999px; }
+.rr-chg--edited     { color: var(--info-color);  background: var(--info-soft); }
+.rr-chg--price-up,
+.rr-chg--price-down { color: var(--accent-med);  background: var(--accent-med-soft); }
+.rr-chg--correction { color: #8B5CF6;            background: color-mix(in srgb, #8B5CF6 14%, transparent); }
+@media (max-width: 1180px) {
+    .rr-grid > .rr-health-kpi { grid-column: span 6; }
+}
