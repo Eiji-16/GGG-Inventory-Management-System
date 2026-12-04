@@ -331,6 +331,7 @@ class StockMovementController extends Controller
                 ['productId' => $stockMovement->product?->code, 'variantName' => $data['variantName'] ?? null],
                 $stockMovement->variant_name
             );
+            $oldValues = $this->editableValues($stockMovement->loadMissing('product'));
             // Checked save (2026-11-08): changing the variant may not make
             // any variant go below zero.
             $this->stockMovements->updateDetails($stockMovement, [
@@ -340,18 +341,21 @@ class StockMovementController extends Controller
                 'unit_price'   => $data['unitPrice'] ?? null,
             ]);
             $movement = $stockMovement->fresh()->loadMissing('product');
-            ActivityLog::record('stock.edit', "Updated details of {$movement->product_name} movement", 'boxes', [
+            $changes = $this->editChanges($oldValues, $this->editableValues($movement));
+            ActivityLog::record('stock.edit', "Updated details of {$movement->product_name} movement".$this->changesText($changes), 'boxes', [
                 'productId'  => $movement->product?->code,
                 'product'    => $movement->product_name,
                 'movementId' => $movement->id,
                 'type'       => $movement->is_adjustment ? 'Adjustment' : ($movement->movement_type === 'in' ? 'Stock In' : 'Stock Out'),
                 'date'       => $movement->movement_date?->toDateString(),
+                'changes'    => $changes,
             ]);
 
             return response()->json($this->format($movement));
         }
 
         $before = $this->activitySnapshot($stockMovement->loadMissing('product'));
+        $oldValues = $this->editableValues($stockMovement);
         $data = $this->validatedMovement($request, true);
         $this->assertVariantBelongsToProduct($data, $stockMovement->variant_name);
         // Keep who originally recorded the row (audit trail); fill it from the
@@ -359,7 +363,7 @@ class StockMovementController extends Controller
         $data['recordedBy'] = $stockMovement->recorded_by ?: $this->recorderName($request);
         $stockBefore = $this->currentStockFor($data);
         $movement = $this->stockMovements->replace($stockMovement, $data);
-        $this->recordMovementActivity('edit', $movement, $before);
+        $this->recordMovementActivity('edit', $movement, $before, null, $this->editChanges($oldValues, $this->editableValues($movement->loadMissing('product'))));
         $this->recordSafetyCrossing($movement, $stockBefore);
 
         return response()->json($this->format($movement));
@@ -583,7 +587,8 @@ class StockMovementController extends Controller
         string $event,
         StockMovement $movement,
         ?array $before = null,
-        ?int $sourceMovementId = null
+        ?int $sourceMovementId = null,
+        array $changes = []
     ): void
     {
         $snapshot = $this->activitySnapshot($movement->loadMissing('product'));
@@ -621,7 +626,55 @@ class StockMovementController extends Controller
             'previousType' => $before['type'] ?? null,
             'previousProductId' => $before['productId'] ?? null,
             'sourceMovementId' => $sourceMovementId,
+            // 2026-12-04 (panel 3.3): what an edit changed, old → new, so the
+            // product's history can mark the row "Edited" and show the details.
+            'changes' => $event === 'edit' ? $changes : null,
         ]);
+    }
+
+    /* ===== WHAT AN EDIT CHANGED (2026-12-04, panel revision 3.3) =====
+       The values a person can edit, read before and after the save. The
+       differences are kept in the activity log's meta ("changes"), so no new
+       table is needed. Unit price is a number (the screen adds the currency). */
+    private function editableValues(StockMovement $movement): array
+    {
+        return [
+            'Product'    => $movement->product?->name ?? $movement->product_name,
+            'Type'       => $movement->is_adjustment ? 'Adjustment' : ($movement->movement_type === 'in' ? 'Stock In' : 'Stock Out'),
+            'Quantity'   => (int) $movement->qty,
+            'Date'       => $movement->movement_date?->toDateString(),
+            'Unit price' => $movement->unit_price !== null ? round((float) $movement->unit_price, 2) : null,
+            'Variant'    => $movement->variant_name !== null && trim((string) $movement->variant_name) !== '' ? trim((string) $movement->variant_name) : null,
+            'Notes'      => $movement->notes !== null && trim((string) $movement->notes) !== '' ? (string) $movement->notes : null,
+        ];
+    }
+
+    /** @return array<int, array{field: string, from: mixed, to: mixed}> */
+    private function editChanges(array $old, array $new): array
+    {
+        $changes = [];
+        foreach ($new as $field => $value) {
+            $was = $old[$field] ?? null;
+            $same = is_float($value) || is_float($was)
+                ? ($was !== null && $value !== null && abs((float) $was - (float) $value) < 0.005) || ($was === null && $value === null)
+                : (string) $was === (string) $value && ($was === null) === ($value === null);
+            if (! $same) {
+                $changes[] = ['field' => $field, 'from' => $was, 'to' => $value];
+            }
+        }
+
+        return $changes;
+    }
+
+    /** " (Unit price 10 → 12, Quantity 5 → 6)" for the activity description. */
+    private function changesText(array $changes): string
+    {
+        if (! $changes) {
+            return '';
+        }
+        $parts = array_map(fn ($c) => $c['field'].' '.($c['from'] ?? '—').' → '.($c['to'] ?? '—'), $changes);
+
+        return ' ('.implode(', ', $parts).')';
     }
 
     private function activitySnapshot(StockMovement $movement): array

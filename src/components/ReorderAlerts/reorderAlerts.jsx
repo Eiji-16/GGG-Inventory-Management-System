@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { shopTodayKey } from '../../utils/exportPeriod';
 import MarqueeText from '../../utils/marqueeText';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, BellRing, Calculator, Check, ClipboardList, FileText, PackageCheck, PackageX, Search, UserX } from 'lucide-react';
@@ -202,6 +203,36 @@ export default function ReorderAlerts({
   const reportDate = (saved) => (saved?.savedAt
     ? new Date(`${saved.savedAt}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })
     : '');
+
+  /* ===== ARRIVAL DATES (2026-12-04, panel revision 3.4) =====
+     "Last arrival" = the product's latest Stock In date (from /api/products).
+     A product in a saved Restock Report shows when it was requested, when it
+     is expected (requested + lead time) and whether it has arrived; "Late"
+     when the expected day has passed with no delivery. Shop calendar days. */
+  const today = shopTodayKey();
+  const dayLabel = (key) => (key
+    ? new Date(`${key}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+    : '');
+  const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+  const addDays = (key, days) => {
+    const date = new Date(`${key}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+  const agoText = (key) => {
+    const days = daysBetween(key, today);
+    if (days <= 0) return 'today';
+    if (days === 1) return 'yesterday';
+    return `${days} days ago`;
+  };
+  const deliveryFor = (item) => {
+    const saved = savedReports[item.id];
+    if (!saved?.savedAt) return null;
+    const lead = Number(item.leadTimeDays);
+    const expected = Number.isFinite(lead) && lead > 0 ? addDays(saved.savedAt, lead) : null;
+    const arrived = item.lastArrival && item.lastArrival >= saved.savedAt ? item.lastArrival : null;
+    return { saved, expected, arrived, late: Boolean(!arrived && expected && expected < today) };
+  };
 
   const openNotify = (item) => {
     setNotifyTarget(item);
@@ -532,11 +563,26 @@ export default function ReorderAlerts({
                           <RequestNoteTip requests={requestsByProduct[item.id]} />
                         )}
                       </span>
-                      {savedReports[item.id] && (
-                        <small className="ra-report-info" title={`Owner's quantity ${savedReports[item.id].qty}${savedReports[item.id].savedBy ? ` · saved by ${savedReports[item.id].savedBy}` : ''}`}>
-                          <FileText size={10} aria-hidden="true" /> In Restock Report{reportDate(savedReports[item.id]) ? ` (${reportDate(savedReports[item.id])})` : ''}, waiting for delivery
-                        </small>
-                      )}
+                      {(() => {
+                        const delivery = deliveryFor(item);
+                        if (!delivery) return null;
+                        const { saved, expected, arrived, late } = delivery;
+                        return (
+                          <small className="ra-report-info" title={`Owner's quantity ${saved.qty}${saved.savedBy ? ` · saved by ${saved.savedBy}` : ''}${expected ? ` · expected = requested + ${item.leadTimeDays}-day lead time` : ''}`}>
+                            <FileText size={10} aria-hidden="true" />
+                            <span>
+                              In Restock Report · requested {reportDate(saved)}
+                              {expected ? ` · expected ${reportDate({ savedAt: expected })}` : ''}
+                              {arrived ? ` · arrived ${reportDate({ savedAt: arrived })}` : ' · not arrived yet'}
+                              {late && <span className="ra-late">Late</span>}
+                            </span>
+                          </small>
+                        );
+                      })()}
+                      <small className="ra-arrival-info" title={item.lastArrival ? `Latest Stock In: ${dayLabel(item.lastArrival)}` : 'No Stock In recorded yet'}>
+                        <PackageCheck size={10} aria-hidden="true" />
+                        {item.lastArrival ? `Last arrival: ${dayLabel(item.lastArrival)} (${agoText(item.lastArrival)})` : 'Last arrival: none yet'}
+                      </small>
                     </span>
                   </td>
                   <td data-label="Action">

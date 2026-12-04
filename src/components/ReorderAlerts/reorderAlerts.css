@@ -1561,3 +1561,27 @@
    scrolls inside when the list is long). The page bar stays at the bottom
    of the page because the card fills the page. */
 .ra-table-scroll { flex: 0 1 auto; }
+
+/* ===== ARRIVAL DATES (2026-12-04, panel revision 3.4) =====
+   "Last arrival: Nov 12, 2026 (14 days ago)" under the status, and "Late"
+   when a requested delivery is past its expected day. */
+.ra-arrival-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 260px;
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 1.35;
+}
+.ra-report-info > span { min-width: 0; }
+.ra-late {
+    display: inline-flex;
+    margin-left: 6px;
+    padding: 0 6px;
+    color: var(--accent-low);
+    font-size: 10px;
+    font-weight: 700;
+    background: var(--accent-low-soft);
+    border-radius: 999px;
+}

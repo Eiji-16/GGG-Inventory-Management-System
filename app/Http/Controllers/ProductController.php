@@ -46,12 +46,24 @@ class ProductController extends Controller
         // be reorder alerts — the same rule as the Dashboard card and the bell.
         $tracked = array_flip(\App\Models\StockMovement::query()->distinct()->pluck('product_id')->filter()->all());
 
+        // When each product last arrived (2026-12-04, panel revision 3.4):
+        // the date of its latest Stock In (corrections don't count). The
+        // Reorder List shows "Last arrival: Nov 12, 2026 (14 days ago)".
+        $lastArrival = \App\Models\StockMovement::query()
+            ->where('movement_type', 'in')
+            ->where('is_adjustment', false)
+            ->selectRaw('product_id, MAX(movement_date) as last_in')
+            ->groupBy('product_id')
+            ->pluck('last_in', 'product_id');
+
         return response()->json($products->map(fn ($p) => $this->format(
             $p,
             (int) ($demand[$p->id] ?? 0),
             $variants[$p->id] ?? [],
             isset($tracked[$p->id])
-        )));
+        ) + [
+            'lastArrival' => isset($lastArrival[$p->id]) ? substr((string) $lastArrival[$p->id], 0, 10) : null,
+        ]));
     }
 
     /** GET /api/products/{code} */

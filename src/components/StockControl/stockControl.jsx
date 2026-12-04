@@ -177,14 +177,86 @@ const todayLocal = () => {
   return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
 };
 
-/* History "Date & time": the entry date, plus when it was recorded. */
+/* History "Date & time": the entry date, plus when it was recorded.
+   2026-12-04 (panel 3.4): a Stock In says when it ARRIVED (the entry date)
+   separately from when it was RECORDED (typed in). */
 const entryWhen = (row) => {
   const created = row.createdAt ? new Date(row.createdAt) : null;
-  if (!created || Number.isNaN(created.getTime())) return row.date || '—';
+  const arrived = row.type === 'Stock In' ? 'Arrived ' : '';
+  if (!created || Number.isNaN(created.getTime())) return `${arrived}${row.date || '—'}`;
   const time = created.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
   const createdDay = `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, '0')}-${String(created.getDate()).padStart(2, '0')}`;
+  if (arrived) return createdDay === row.date ? `Arrived ${row.date} · recorded ${time}` : `Arrived ${row.date} · recorded ${createdDay} ${time}`;
   return createdDay === row.date ? `${row.date} · ${time}` : `${row.date} (recorded ${createdDay} · ${time})`;
 };
+
+/* ===== CHANGE MARKS IN A PRODUCT'S HISTORY (2026-12-04, panel 3.2 / 3.3) =====
+   Every row that changed something gets a small label (and a soft tint):
+     Edited          — changed after it was recorded (hover: old → new, who, when)
+     Price changed   — its unit price differs from the previous entry of the same
+                       type (Stock In with Stock In, Stock Out with Stock Out)
+     Correction      — a count correction
+     Received        — recorded with "Received" (Reorder List delivery)
+     Restored        — brought back from the Trash Bin
+   The edit details come from the product's activity log (meta.changes). */
+const EDIT_TIME = { dateStyle: 'medium', timeStyle: 'short' };
+function historyMarksFor(movements, activities, formatCurrency) {
+  const editsById = new Map();
+  const received = new Set();
+  const restored = new Set();
+  (activities || []).forEach((item) => {
+    const id = Number(item.meta?.movementId);
+    if (!id) return;
+    if (item.action === 'stock.edit') {
+      if (!editsById.has(id)) editsById.set(id, []);
+      editsById.get(id).push(item);   // newest first (the log comes newest first)
+    } else if (item.action === 'stock.received') received.add(id);
+    else if (item.action === 'stock.restore') restored.add(id);
+  });
+  const show = (field, value) => {
+    if (value === null || value === undefined || value === '') return '—';
+    return field === 'Unit price' ? formatCurrency(Number(value)) : String(value);
+  };
+  const lastPrice = {};
+  const marks = new Map();
+  movements.forEach((move) => {
+    const list = [];
+    const edits = editsById.get(Number(move.id)) || [];
+    if (edits.length) {
+      const lines = edits.slice(0, 3).map((edit) => {
+        const changes = Array.isArray(edit.meta?.changes) ? edit.meta.changes : [];
+        const what = changes.length
+          ? changes.map((c) => `${c.field} ${show(c.field, c.from)} → ${show(c.field, c.to)}`).join(', ')
+          : (edit.description || 'Updated');
+        const when = edit.createdAt ? new Date(edit.createdAt).toLocaleString('en-PH', EDIT_TIME) : '';
+        return `${what}${edit.userName ? `, by ${edit.userName}` : ''}${when ? `, ${when}` : ''}`;
+      });
+      list.push({
+        key: 'edited',
+        label: edits.length > 1 ? `Edited ×${edits.length}` : 'Edited',
+        tip: `${lines.join('\n')}${edits.length > 3 ? `\n…and ${edits.length - 3} earlier edit${edits.length - 3 === 1 ? '' : 's'}` : ''}`,
+      });
+    }
+    if (move.type === 'Stock In' || move.type === 'Stock Out') {
+      const price = move.unitPrice == null ? null : Number(move.unitPrice);
+      const before = lastPrice[move.type];
+      if (price != null && before != null && Math.abs(price - before) >= 0.005) {
+        const up = price > before;
+        list.push({
+          key: up ? 'price-up' : 'price-down',
+          label: `Price ${up ? '↑' : '↓'} ${formatCurrency(before)} → ${formatCurrency(price)}`,
+          tip: `Unit price changed from ${formatCurrency(before)} (the previous ${move.type}) to ${formatCurrency(price)}. Each entry keeps its own price.`,
+        });
+      }
+      if (price != null) lastPrice[move.type] = price;
+    }
+    if (move.type === 'Adjustment') list.push({ key: 'correction', label: 'Correction', tip: 'A count correction: the stock was set to the counted amount.' });
+    if (received.has(Number(move.id))) list.push({ key: 'received', label: 'Received', tip: 'Recorded with "Received" from the Reorder List (a delivery).' });
+    if (restored.has(Number(move.id))) list.push({ key: 'restored', label: 'Restored from Trash', tip: 'This entry was deleted and then restored from the Trash Bin.' });
+    if (list.length) marks.set(move.id, list);
+  });
+  return marks;
+}
 
 /* ===== SIGNED QTY ===== */
 /* Variants a transaction can use for this product (see Product & Supplier). */
@@ -236,6 +308,7 @@ function StockControl({
   const [editId, setEditId] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
   const [historyProduct, setHistoryProduct] = useState(null);
+  const [historyChangedOnly, setHistoryChangedOnly] = useState(false);   // Movement History filter (2026-12-04)
   const [query, setQuery] = useState('');
   const [showActivity, setShowActivity] = useState(false);
   const [activityLog, setActivityLog] = useState([]);
@@ -463,10 +536,16 @@ function StockControl({
 
   const openHistory = (productId) => {
     const id = productId || '—';
+    setHistoryChangedOnly(false);
     setHistoryProduct(id);
     if (id !== '—') loadStockActivities(id);
   };
   const activeLedger = historyProduct ? ledgers.get(historyProduct) : null;
+  const historyMarks = useMemo(
+    () => historyMarksFor(activeLedger?.movements || [], productActivityLog, formatCurrency),
+    [activeLedger, productActivityLog, formatCurrency],
+  );
+  const shownHistoryMoves = (activeLedger?.movements || []).filter((move) => !historyChangedOnly || historyMarks.has(move.id));
 
   /* ===== PRODUCT PHOTO LOOKUP (read-only, from the product master) ===== */
   const productImageByName = useMemo(() => {
@@ -3026,10 +3105,34 @@ function StockControl({
             </div>
 
             <div className="sc-history-body">
-              {activeLedger && activeLedger.movements.length > 0 ? (
+              {activeLedger && activeLedger.movements.length > 0 && (
+                <div className="sc-history-filter">
+                  <span className="sc-history-filter-count">
+                    {historyMarks.size.toLocaleString()} of {activeLedger.movements.length.toLocaleString()} {activeLedger.movements.length === 1 ? 'entry has' : 'entries have'} a change mark
+                  </span>
+                  <button
+                    type="button"
+                    className={`sc-history-filter-btn${historyChangedOnly ? ' is-on' : ''}`}
+                    aria-pressed={historyChangedOnly}
+                    onClick={() => setHistoryChangedOnly((on) => !on)}
+                    disabled={historyMarks.size === 0 && !historyChangedOnly}
+                  >
+                    Show only changed rows
+                  </button>
+                </div>
+              )}
+              {activeLedger && activeLedger.movements.length > 0 && shownHistoryMoves.length === 0 ? (
+                <div className="sc-empty-state">No changed rows for this product.</div>
+              ) : activeLedger && activeLedger.movements.length > 0 ? (
                 <ol className="sc-history-list">
-                  {activeLedger.movements.map((move) => (
-                    <li className="sc-history-item" key={move.id}>
+                  {shownHistoryMoves.map((move) => {
+                    const marks = historyMarks.get(move.id) || [];
+                    const recordedAt = move.createdAt ? new Date(move.createdAt) : null;
+                    const recordedText = recordedAt && !Number.isNaN(recordedAt.getTime())
+                      ? recordedAt.toLocaleString('en-PH', EDIT_TIME)
+                      : '';
+                    return (
+                    <li className={`sc-history-item${marks.length ? ' is-changed' : ''}`} key={move.id}>
                       <span className={`sc-history-dir ${move.delta >= 0 ? 'sc-in' : 'sc-out'}`}>
                         {move.delta >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
                       </span>
@@ -3037,10 +3140,20 @@ function StockControl({
                       <div className="sc-history-main">
                         <div className="sc-history-top">
                           <span className="sc-history-type">{move.type || 'Movement'}</span>
-                          <span className="sc-history-date">{move.date || '—'}</span>
+                          <span className="sc-history-date">{move.type === 'Stock In' ? `Arrived ${move.date || '—'}` : (move.date || '—')}</span>
+                          {move.unitPrice != null && move.type !== 'Adjustment' && (
+                            <span className="sc-history-price">at {formatCurrency(Number(move.unitPrice))} each</span>
+                          )}
                         </div>
+                        {marks.length > 0 && (
+                          <div className="sc-history-marks">
+                            {marks.map((mark) => (
+                              <span key={mark.key} className={`sc-mark sc-mark--${mark.key}`} title={mark.tip}>{mark.label}</span>
+                            ))}
+                          </div>
+                        )}
                         <div className="sc-history-meta">
-                          {move.recordedBy ? `Recorded by ${move.recordedBy}` : 'Recorded by —'}
+                          {`Recorded${recordedText ? ` ${recordedText}` : ''} by ${move.recordedBy || '—'}`}
                           {move.notes ? ` · ${move.notes}` : ''}
                         </div>
                       </div>
@@ -3052,7 +3165,8 @@ function StockControl({
                         <span className="sc-history-balance">balance {move.balance}</span>
                       </div>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ol>
               ) : (
                 <div className="sc-empty-state">NO MOVEMENTS RECORDED FOR THIS ITEM YET.</div>

@@ -2762,3 +2762,64 @@
     font-size: 0.85rem;
     cursor: pointer;
 }
+
+/* ===== CHANGE MARKS IN A PRODUCT'S HISTORY (2026-12-04, panel 3.2 / 3.3 / 3.4) =====
+   Rows that changed something get a soft tint and small labels (Edited,
+   Price ↑/↓, Correction, Received, Restored from Trash). Theme colours only,
+   no thick stripes. "Show only changed rows" filters the list. */
+.sc-history-filter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 0.35rem;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+.sc-history-filter-btn {
+    padding: 3px 10px;
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.sc-history-filter-btn:hover:not(:disabled) { border-color: var(--accent); }
+.sc-history-filter-btn.is-on {
+    background: var(--background-icon-active-color-theme);
+    border-color: var(--background-icon-active-color);
+}
+.sc-history-filter-btn:disabled { opacity: 0.5; cursor: default; }
+.sc-history-item.is-changed {
+    margin: 0 -0.5rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+    border-radius: 8px;
+}
+.sc-history-price { font-size: 0.68rem; color: var(--text-muted); }
+.sc-history-marks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 0.25rem; }
+.sc-mark {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+    color: var(--text-primary);
+    background: var(--overlay-soft);
+    border-radius: 999px;
+    cursor: help;
+}
+.sc-mark--edited     { color: var(--info-color);  background: var(--info-soft); }
+.sc-mark--price-up,
+.sc-mark--price-down { color: var(--accent-med);  background: var(--accent-med-soft); }
+.sc-mark--correction { color: #8B5CF6;            background: color-mix(in srgb, #8B5CF6 14%, transparent); }
+.sc-mark--received   { color: var(--accent-high); background: var(--accent-high-soft); }
+.sc-mark--restored   { color: var(--text-primary); background: var(--overlay-medium); }
