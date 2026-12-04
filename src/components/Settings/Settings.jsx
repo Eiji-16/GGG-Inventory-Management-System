@@ -511,6 +511,9 @@ function Settings({
                 aria-label="Search products in the stock policy"
               />
             </label>
+            {/* Service level only matters for safety stock set to Formula, so it
+                shows only when a product uses Formula (2026-12-04, team). */}
+            {rows.some((row) => row.safetyMode === 'calculated') && (
             <div className="sp-service" title="Service level: how sure the Formula safety stock should be that stock lasts until the delivery arrives (95% = runs out in about 1 of 20 waits). Higher = more extra units. Only affects products whose safety stock is set to Formula.">
               <span className="sp-service-label">Service level</span>
               <div className="s-mode-toggle" role="radiogroup" aria-label="Service level for the calculated safety stock">
@@ -528,6 +531,7 @@ function Settings({
                 ))}
               </div>
             </div>
+            )}
             <span className="sp-legend" aria-label="Stock status colours">
               <span><i className="is-healthy" />Healthy</span>
               <span><i className="is-low" />Low</span>
@@ -689,7 +693,7 @@ function Settings({
                     {row.statusMode === 'manual' && (
                         <div className="s-manual-points">
                           <label>
-                            <span className="s-band is-low">Low at</span>
+                            <span className="s-band is-low" title="Low at (yellow)">Low at</span>
                             <input
                               type="number"
                               min="0"
@@ -705,7 +709,7 @@ function Settings({
                             {inputError('lowPoint') && <small id={`s-policy-error-${row.productId}-lowPoint`} className="s-policy-input-error">{inputError('lowPoint')}</small>}
                           </label>
                           <label>
-                            <span className="s-band is-critical">Critical at</span>
+                            <span className="s-band is-critical" title="Critical at (red)">Critical at</span>
                             <input
                               type="number"
                               min="0"
