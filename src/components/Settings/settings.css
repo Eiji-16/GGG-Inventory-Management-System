@@ -1490,3 +1490,23 @@
         margin-top: -2px;   /* level with the Formula / Manual switch */
     }
 }
+
+/* ===== STOCK POLICY TAB (2026-12-04, team) =====
+   The Safety Stock Policy in its own tab (Planning → Stock Policy, Super
+   Admin): the same card, full width, open, filling the page height. The
+   Product column gets more room, so names, the Maximum column and the notes
+   are no longer cut. Settings keeps a small card that opens this tab. */
+.s-container.s-policy-page { max-width: none; padding-top: 2px; }
+.s-policy.is-page { max-height: calc(calc(100dvh / var(--ui-zoom, 1)) - 104px); }
+@media (min-width: 641px) {
+    .s-policy.is-page .s-policy-head,
+    .s-policy.is-page .s-policy-row {
+        grid-template-columns: minmax(200px, 2fr) minmax(160px, 1.1fr) minmax(100px, 0.7fr) minmax(110px, 0.8fr) minmax(190px, 1.4fr) minmax(190px, 1.4fr) 44px;
+        min-width: 1000px;
+    }
+}
+@media (max-width: 640px) {
+    .s-policy.is-page { max-height: none; }
+}
+.s-policy-moved .s-card-head { margin-bottom: 0; }
+.s-policy-go { transform: rotate(-90deg); }

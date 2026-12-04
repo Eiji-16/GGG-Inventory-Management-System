@@ -40,6 +40,8 @@ Route::middleware(['web', 'auth', 'active'])->group(function (): void {
     // Stock records: Stock Control, and the Reorder List's Received and
     // Restock Report windows (2026-11-07: no longer open to every role).
     Route::get('/stock-movements', [StockMovementController::class, 'index'])->middleware('feature:stock.view|reorder.view');
+    // One product's price batches today (Stock Control → Movement History, 2026-12-04).
+    Route::get('/price-batches', [ReportController::class, 'priceBatches'])->middleware('feature:stock.view|reorder.view');
     Route::get('/stock-activities', [StockMovementController::class, 'activities'])->middleware('feature:stock.history');
     Route::get('/safety-stock', [SafetyStockController::class, 'index']);
 

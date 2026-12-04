@@ -7,9 +7,10 @@ import apiFetch from '../apiFetch';
    included) and turns it into the same "forecast-eoq" handoff that the
    Forecasting page's Compute EOQ button sends, so the server re-verifies it.
 
-   Annual demand conversion (done once, here):
-       annual demand = round(adjusted forecast per month × 12)
-   The forecast is a per-month figure, so it is multiplied by 12 exactly once.
+   Annual demand (2026-12-04, team): the server's forecast.annualDemand =
+       base forecast × 12, each seasonal event counted only for its own dates
+   (SalesForecastService::annualDemandFor). The old rule — adjusted forecast
+   per month × 12 — is only a fallback for an older server answer.
    ========================================================================== */
 
 const ANNUAL_PERIODS = { week: 52, month: 12, year: 1 };
@@ -34,7 +35,9 @@ export async function buildForecastHandoff(productId, productName, periodType = 
 
     const annualPeriods = ANNUAL_PERIODS[periodType] ?? 12;
     const adjustedForecast = Number(data.adjustedForecast);
-    const annualDemand = Math.round(adjustedForecast * annualPeriods);
+    const annualDemand = Number.isFinite(Number(data.annualDemand))
+      ? Number(data.annualDemand)
+      : Math.round(adjustedForecast * annualPeriods);
     if (!Number.isFinite(annualDemand) || annualDemand <= 0) {
       return { handoff: null, reason: 'The forecast is zero, so it cannot be used for the economic order quantity.' };
     }
@@ -56,6 +59,7 @@ export async function buildForecastHandoff(productId, productName, periodType = 
         periodType,
         forecastPeriod: data.forecastPeriod,
         annualPeriods,
+        yearlyAdjustmentPct: Number(data.annualDemandDetail?.yearlyAdjustmentPct) || 0,
         source: 'forecast',
         createdAt: new Date().toISOString(),
       },

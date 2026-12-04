@@ -25,6 +25,7 @@ import {
   Camera,
   Trash2,
   PanelLeft,
+  ShieldCheck,
 } from 'lucide-react'; /* ===== ICONS ===== */
 
 import './landingPage.css'; /* ===== STYLES ===== */
@@ -149,6 +150,7 @@ const VIEW_SLUGS = {
   Stock: 'stock-control',
   'Reorder-Alerts': 'reorder-list',
   Forecasting: 'forecasting',
+  'Stock-Policy': 'stock-policy',
   Reports: 'reports',
   Staffs: 'staffs',
   'Trash-Archive': 'trash-bin',
@@ -322,6 +324,8 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   };
   const canAccess = (view) => {
     if (view === 'Dashboard' || view === 'Profile' || view === 'Setting') return true;
+    // Stock Policy (2026-12-04, team): the Safety Stock Policy's own tab, Super Admin only.
+    if (view === 'Stock-Policy') return isSuperAdminRole;
     // Super Admin, or an Admin with Role Access "Manage Staff" (Staff accounts only).
     if (view === 'Staffs') return isSuperAdminRole || (role === 'admin' && can('staff.manage'));
     // Super Admin, or an Admin with Role Access "Open Trash Bin and restore" (2026-11-11).
@@ -1011,6 +1015,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
     Stock: 'Stock Control',
     'Reorder-Alerts': 'Reorder List',
     Forecasting: 'Forecasting',
+    'Stock-Policy': 'Stock Policy',
     Reports: 'Reports & Analytics',
     Staffs: 'Staffs',
     'Trash-Archive': isSuperAdminRole ? 'Trash & Archive' : 'Trash Bin',
@@ -1169,12 +1174,21 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
             </button>
           </li>
           )}
-          {canAccess('Forecasting') && <li className="sidebar-section-label">Planning</li>}
+          {(canAccess('Forecasting') || canAccess('Stock-Policy')) && <li className="sidebar-section-label">Planning</li>}
           {canAccess('Forecasting') && (
           <li className={`sidebar-item ${activeView === 'Forecasting' ? 'active' : ''}`}>
             <button onClick={() => handleNavigate('Forecasting')}>
               <TrendingUp className="sidebar-icon" />
               <span className="sidebar-label">Forecasting</span>
+            </button>
+          </li>
+          )}
+          {/* Stock Policy (2026-12-04, team): the Safety Stock Policy moved out of Settings. Super Admin only. */}
+          {canAccess('Stock-Policy') && (
+          <li className={`sidebar-item ${activeView === 'Stock-Policy' ? 'active' : ''}`}>
+            <button onClick={() => handleNavigate('Stock-Policy')} title="Stock Policy: safety stock, lead time, status points and maximum">
+              <ShieldCheck className="sidebar-icon" />
+              <span className="sidebar-label">Stock Policy</span>
             </button>
           </li>
           )}
@@ -1285,6 +1299,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                   {activeView === 'Reorder-Alerts' && 'Reorder List'}
                   {activeView === 'Auto-Calculator' && 'Economic Order Quantity Calculator'}
                   {activeView === 'Forecasting' && 'Sales Forecasting'}
+                  {activeView === 'Stock-Policy' && 'Stock Policy'}
                   {activeView === 'Reports' && 'Reports & Analytics'}
 
                   {activeView === 'Staffs' && 'Staffs'}
@@ -1300,6 +1315,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                   {activeView === 'Reorder-Alerts' && 'Products that have reached their reorder point'}
                   {activeView === 'Auto-Calculator' && 'Optimize product order sizes and minimize supplier carrying costs'}
                   {activeView === 'Forecasting' && 'Analyze historical trends to project future inventory demand'}
+                  {activeView === 'Stock-Policy' && 'Safety stock, lead time, status points and maximum level for every product'}
                   {activeView === 'Reports' && 'Review inventory performance, optimization metrics, and forecasting trends'}
 
                   {activeView === 'Staffs' && 'Manage staffs'}
@@ -1584,6 +1600,25 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
               {visitedViews.has('Setting') && canAccess('Setting') && (
                 <div className="app-view-panel" hidden={activeView !== 'Setting'}>
                   <Settings
+                    theme={theme}
+                    onThemeChange={onThemeChange}
+                    role={roleLabel}
+                    safetyStock={safetyStock}
+                    onUpdateSafetyStock={saveSafetyStock}
+                    policyLoading={policyLoading}
+                    policyError={policyError}
+                    canChangeCurrency={can('settings.currency')}
+                    isSuperAdmin={isSuperAdminRole}
+                    onOpenStockPolicy={isSuperAdminRole ? () => handleNavigate('Stock-Policy') : null}
+                  />
+                </div>
+              )}
+              {/* ===== STOCK POLICY (2026-12-04, team: own tab, Super Admin) =====
+                  The same Safety Stock Policy as before, full width. */}
+              {visitedViews.has('Stock-Policy') && canAccess('Stock-Policy') && (
+                <div className="app-view-panel" hidden={activeView !== 'Stock-Policy'}>
+                  <Settings
+                    mode="policy"
                     theme={theme}
                     onThemeChange={onThemeChange}
                     role={roleLabel}

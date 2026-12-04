@@ -37,9 +37,10 @@ const roundToPack = (qty, packSize, minimum) => {
 
      order quantity = √(2 × annual demand × ordering cost ÷ holding cost)
 
-   Annual demand  = next month's forecast × 12 (weighted moving average with
-                    seasonal events), or the last 12 months of sales when there
-                    isn't enough history to forecast.
+   Annual demand  = next month's base forecast × 12, each seasonal event
+                    counted only for its own dates (server, 2026-12-04), or
+                    the last 12 months of sales when there isn't enough
+                    history to forecast.
    Ordering cost  = cost of placing one order       } from the product's saved
    Holding cost   = cost of keeping 1 unit for 1 yr } costs, or typed here.
 
@@ -107,6 +108,8 @@ export default function BulkOrder({ items, onClose, onSaved }) {
           // Phase 6 maximum level (server) for the PDF's "Order = Maximum − Balance".
           maximumLevel: item.maximumLevel ?? null,
           minOrderQty: item.minOrderQty ?? null,
+          // Phase 7 incoming stock still on the way (a saved Restock Report).
+          incoming: Number(item.incoming) || 0,
         };
       }));
       if (active) {
@@ -168,8 +171,17 @@ export default function BulkOrder({ items, onClose, onSaved }) {
     const typed = String(row.ownerQty ?? '').trim();
     const ownerValid = typed === '' || (/^\d+$/.test(typed) && Number(typed) >= 1 && Number(typed) <= 9999);
     const listQty = typed === '' ? suggestedQty : (ownerValid ? Number(typed) : null);
+    /* PDF "Order = Maximum − Balance", Balance = on hand + incoming
+       (2026-12-04, polish): rounded to packs / supplier minimum like the
+       suggestion. Shown beside it, never used as the suggestion. */
+    const balance = (Number(row.stock) || 0) + (Number(row.incoming) || 0);
+    const rawUpToMax = row.maximumLevel != null ? Math.max(0, Number(row.maximumLevel) - balance) : null;
+    const upToMax = rawUpToMax ? roundToPack(rawUpToMax, row.packSize, row.minOrderQty) : rawUpToMax;
     return {
       ...row,
+      balance,
+      upToMax,
+      rawUpToMax,
       exact,
       quantity,
       presets,
@@ -439,9 +451,14 @@ export default function BulkOrder({ items, onClose, onSaved }) {
                         <strong className="ra-bulk-qty">{row.suggestedQty.toLocaleString('en-PH')}</strong>
                         <small>{row.quantity !== null ? 'Economic Order Quantity' : 'No costs yet'}</small>
                         {/* Polish 2026-12-04: the PDF's other answer, shown beside it (not used as the suggestion). */}
-                        {row.maximumLevel != null && (
-                          <small title={`Professor's PDF: Order = Maximum inventory (${row.maximumLevel}) − Balance (${Number(row.stock) || 0} on hand)`}>
-                            Up to maximum: {Math.max(0, Number(row.maximumLevel) - (Number(row.stock) || 0)).toLocaleString('en-PH')}
+                        {row.upToMax != null && (
+                          <small title={`Professor's PDF: Order = Maximum inventory (${row.maximumLevel}) − Balance (${Number(row.stock) || 0} on hand${row.incoming ? ` + ${row.incoming} incoming` : ''} = ${row.balance})${row.upToMax !== row.rawUpToMax ? ` = ${row.rawUpToMax}, rounded to ${row.upToMax}${Number(row.packSize) > 1 ? ` (packs of ${row.packSize})` : ''}` : ''}`}>
+                            Up to maximum: {row.upToMax.toLocaleString('en-PH')}
+                          </small>
+                        )}
+                        {row.incoming > 0 && (
+                          <small className="ra-bulk-incoming" title="A saved Restock Report is still on the way. Saving this report replaces that incoming line (and starts its count of arrived units again).">
+                            Already incoming: {row.incoming.toLocaleString('en-PH')}
                           </small>
                         )}
                         {row.packNote && <small title={row.packNote}>{row.packNote}</small>}

@@ -122,7 +122,11 @@ class CalculationController extends Controller
                 'year' => 1,
                 default => 12,
             };
-            $expectedAnnualDemand = (int) round($adjustedForecast * $annualPeriods);
+            // 2026-12-04 (team): annual demand = base forecast × periods in a
+            // year, each seasonal event counted only for its own dates
+            // (SalesForecastService::annualDemandFor), not this period × 12.
+            $annualDetail = $currentForecast['annualDemandDetail'] ?? null;
+            $expectedAnnualDemand = (int) ($currentForecast['annualDemand'] ?? round($adjustedForecast * $annualPeriods));
             if (abs($annualDemand - $expectedAnnualDemand) > 0.00001) {
                 throw ValidationException::withMessages([
                     'inputs.annualDemand' => 'Annual demand does not match the verified forecast and period.',
@@ -138,6 +142,8 @@ class CalculationController extends Controller
                 'adjustmentPct' => $effectivePct,
                 'adjustedForecast' => $adjustedForecast,
                 'annualPeriods' => $annualPeriods,
+                // Events counted for their own dates over the year.
+                'yearlyAdjustmentPct' => (float) ($annualDetail['yearlyAdjustmentPct'] ?? 0),
             ];
         }
 

@@ -1335,7 +1335,7 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
           <div className="productSales-card card">
             {/* 2026-11-17: the arrow opens the full Top Moving Products report
                 (Reports); each product opens its own sales forecast. */}
-            <div className="db-card-head"><div className="db-card-titles"><span className="db-card-title">Top Products Sold</span><span className="db-card-sub">Last {range} months · units</span></div>{(canReports || canForecast) && <button className="db-open-arrow-btn" onClick={openTopProductsReport} aria-label={canReports ? 'Open the Top Moving Products report' : 'Open Sales Forecasting'} title={canReports ? 'Open the Top Moving Products report' : 'Open Sales Forecasting'} type="button"><OpenArrow /></button>}</div>
+            <div className="db-card-head"><div className="db-card-titles"><span className="db-card-title">Top Products Sold</span><span className="db-card-sub">Last {range} months · units</span></div>{(canReports || canForecast) && <button className="db-open-arrow-btn" onClick={openTopProductsReport} aria-label={canReports ? 'Open the Top Moving Products report (Reports shows the last 8 weeks)' : 'Open Sales Forecasting'} title={canReports ? 'Open the Top Moving Products report (Reports shows the last 8 weeks)' : 'Open Sales Forecasting'} type="button"><OpenArrow /></button>}</div>
             {derived.topProducts.length ? (
               <div className="db-ps" role="table" aria-label="Top products sold">
                 <div className="db-ps-row db-ps-head" role="row">

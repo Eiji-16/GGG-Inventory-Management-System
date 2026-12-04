@@ -20,8 +20,20 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureUserHasRole::class,
             'feature' => EnsureFeatureAccess::class,
         ]);
+        // No named "login" route here: the sign-in screen is the home page.
+        // /api requests get no redirect at all (they answer 401 JSON below).
+        $middleware->redirectGuestsTo(
+            fn (\Illuminate\Http\Request $request) => $request->is('api/*') ? null : '/'
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Every /api answer is JSON, even when a request forgot the
+        // "Accept: application/json" header (2026-12-04): an unsigned request
+        // gets 401 JSON instead of a redirect to a "login" route this app does
+        // not have (server log: "Route [login] not defined").
+        $exceptions->shouldRenderJsonWhen(
+            fn (\Illuminate\Http\Request $request) => $request->is('api/*') || $request->expectsJson()
+        );
         // A browser whose account was just deactivated or deleted gets the
         // reason with its "not signed in" answer, so the screen can show the
         // "You've been signed out" pop-up (see App\Support\AccountSignout).

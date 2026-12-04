@@ -16,6 +16,13 @@ import ForecastMethods from './ForecastMethods';
 
 const FORECAST_METHOD = 'Weighted Moving Average';
 const FORECAST_METHOD_NOTE = 'Uses the three most recent completed periods with weights 1, 2 and 3; the newest period receives the greatest weight.';
+/* The full forecast table explains the formula in use (2026-12-04, Phase 9 follow-up). */
+const METHOD_NOTES = {
+  smoothing: 'next forecast = 0.3 × the latest month + 0.7 × the previous forecast, so recent months count more but older months still matter.',
+  regression: 'a straight trend line through all completed months (least squares), carried one month ahead.',
+  seasonal: 'the last 12 months’ average × this month’s season factor (that month’s average ÷ the average of all months). Needs 12 or more months.',
+  similar: 'a new product borrows a similar product’s forecast × the chosen percentage.',
+};
 const formatUnits = (value) => Number(value).toLocaleString(undefined, { maximumFractionDigits: 11 });
 
 async function requestJson(url, options = {}) {
@@ -427,7 +434,20 @@ export default function DemandForecastDesign({
   const forecastDemand = adjustedDemand;
   const effectivePct = Number(forecast?.adjustmentPct || 0);
   const annualPeriods = selectedPeriodType === 'week' ? 52 : selectedPeriodType === 'year' ? 1 : 12;
-  const annualDemand = forecastDemand == null ? 0 : Math.round(forecastDemand * annualPeriods);
+  /* Annual demand (2026-12-04, team): from the server = base forecast × periods
+     in a year, each seasonal event counted only for its own dates (not this
+     period's adjusted forecast × 12). The old rule is only a fallback. */
+  const annualDetail = forecast?.annualDemandDetail || null;
+  const annualDemand = forecastDemand == null ? 0
+    : Number.isFinite(Number(forecast?.annualDemand)) ? Number(forecast.annualDemand)
+      : Math.round(forecastDemand * annualPeriods);
+  const yearlyEventPct = Number(annualDetail?.yearlyAdjustmentPct || 0);
+  const annualFormulaText = annualDetail
+    ? `${Number(annualDetail.base).toFixed(1)} × ${annualDetail.periodsPerYear}${yearlyEventPct ? ` ${formatSigned(yearlyEventPct, 2)}% events` : ''}`
+    : forecastDemand == null ? '' : `${Number(forecastDemand).toFixed(1)} × ${annualPeriods}`;
+  const annualEventsTip = annualDetail && (annualDetail.events || []).length
+    ? `Seasonal events counted only on their own dates (${annualDetail.from} – ${annualDetail.to}):\n${annualDetail.events.map((item) => `${item.name}: ${formatSigned(item.adjustmentPct, 0)}% on ${item.appliedDays ?? item.overlapDays} of 365 days → ${formatSigned(item.contributionPct, 2)}% for the year`).join('\n')}`
+    : 'Base forecast × periods in a year. No seasonal event in the next 12 months.';
   const periodAdjective = selectedPeriodType === 'week' ? 'weekly'
     : selectedPeriodType === 'year' ? 'yearly' : 'monthly';
   const periodUnit = selectedPeriodType;
@@ -491,6 +511,7 @@ export default function DemandForecastDesign({
       periodType: selectedPeriodType,
       forecastPeriod: forecast.forecastPeriod,
       annualPeriods,
+      yearlyAdjustmentPct: yearlyEventPct,
       source: 'forecast',
       createdAt: new Date().toISOString(),
     });
@@ -511,7 +532,7 @@ export default function DemandForecastDesign({
   const calculationRows = () => [
     ['Product', selectedProduct.name],
     ['Product ID', selectedProduct.id],
-    ['Forecast method', FORECAST_METHOD],
+    ['Forecast method', forecast.fallback ? 'Same months last year (no recent sales)' : (forecast.methodName || FORECAST_METHOD)],
     ['Sales data source', 'Stock Out transactions (Stock Movement Tracking)'],
     ['Forecast period', formatPeriod(forecast.forecastPeriod, selectedPeriodType)],
     [`${forecast.methodName || FORECAST_METHOD} forecast (units/${periodUnit})`, Number(forecast.baseForecast).toFixed(1)],
@@ -519,6 +540,7 @@ export default function DemandForecastDesign({
     ['Seasonal adjustment', `${effectivePct}%`],
     [`Adjusted forecast (units/${periodUnit})`, Number(adjustedDemand).toFixed(1)],
     ['Annual estimate (units)', annualDemand],
+    ['Annual estimate rule', `Base forecast ${annualFormulaText}${yearlyEventPct ? ' (each seasonal event only on its own dates)' : ''}`],
     ['Confidence', confidence],
     ['Mean absolute deviation', forecast.meanAbsoluteDeviation ?? '—'],
   ];
@@ -957,7 +979,7 @@ export default function DemandForecastDesign({
                   <div className="fx-stat">
                     <span>Annual Estimate</span>
                     <strong><MarqueeText>{forecast ? annualDemand.toLocaleString() : '—'}</MarqueeText></strong>
-                    <small>{forecast ? `${Number(adjustedDemand).toFixed(1)} × ${annualPeriods}` : 'units / year'}</small>
+                    <small title={forecast ? annualEventsTip : undefined}>{forecast ? annualFormulaText : 'units / year'}</small>
                   </div>
                 </div>
                 <dl className="fx-facts">
@@ -992,7 +1014,8 @@ export default function DemandForecastDesign({
                 </div>
                 {forecast && canComputeEoq && (
                   <p className="fx-handoff">
-                    Opens the Economic Order Quantity tab with {annualDemand.toLocaleString()} units/year as annual demand.
+                    Opens the Economic Order Quantity tab with {annualDemand.toLocaleString()} units/year as annual demand
+                    {' '}(base forecast × {annualDetail?.periodsPerYear ?? annualPeriods}{yearlyEventPct ? ', each seasonal event only on its own dates' : ''}).
                     {' '}<span title="The forecast answers 'how many will we SELL in a month'. The Economic Order Quantity answers 'how many should we BUY each time we restock' (it usually covers more than one month, so the two numbers are not the same).">
                       Forecast = units sold per month · Economic Order Quantity = units bought per purchase, so they are different numbers.
                     </span>
@@ -1011,7 +1034,7 @@ export default function DemandForecastDesign({
                     <p>
                       {selectedProduct
                         ? [selectedProduct.id, selectedProduct.category, `${Number(selectedProduct.stock || 0)} in stock`].filter(Boolean).join(' · ')
-                        : 'Choose a product to see its weighted moving average forecast.'}
+                        : 'Choose a product to see its forecast.'}
                     </p>
                   </div>
                   <div className="fx-pills">
@@ -1092,7 +1115,7 @@ export default function DemandForecastDesign({
                             <tr className="fx-forecast-row">
                               <td>
                                 {formatHistoryPeriod(forecast.forecastPeriod, selectedPeriodType)}
-                                <span className="fx-tag">Forecast</span>
+                                <span className="fx-tag">{forecast.fallback ? 'Forecast · last year' : forecast.method && forecast.method !== 'wma' ? `Forecast · ${forecast.methodName}` : 'Forecast'}</span>
                               </td>
                               <td className="fx-num">—</td>
                               <td className="fx-num">—</td>
@@ -1107,7 +1130,14 @@ export default function DemandForecastDesign({
                 </div>
 
                 <p className="fx-note">
-                  <strong>{FORECAST_METHOD}:</strong> {FORECAST_METHOD_NOTE} Actual sales are the Stock Out quantities recorded in Stock Control for each completed {periodUnit} (rows marked Past come from Past Sales{selectedPeriodType === 'week' ? ' — weekly entries' : ' — monthly entries'});
+                  {forecast && forecast.fallback ? (
+                    <><strong>Same months last year:</strong> no sales in the last 3 completed months, so the forecast uses the same 3 months last year, weighted 1, 2 and 3. The Weight and Forecast columns still show the {FORECAST_METHOD} for comparison. </>
+                  ) : forecast && forecast.method && forecast.method !== 'wma' ? (
+                    <><strong>{forecast.methodName}</strong> (chosen for this product): {METHOD_NOTES[forecast.method] || ''} The forecast row uses it; the Weight and Forecast columns show the {FORECAST_METHOD} for comparison. </>
+                  ) : (
+                    <><strong>{FORECAST_METHOD}:</strong> {FORECAST_METHOD_NOTE} </>
+                  )}
+                  Actual sales are the Stock Out quantities recorded in Stock Control for each completed {periodUnit} (rows marked Past come from Past Sales{selectedPeriodType === 'week' ? ' — weekly entries' : ' — monthly entries'});
                   Variance = Actual − Forecast.
                 </p>
               </section>

@@ -2830,3 +2830,39 @@
 .sc-mark--correction { color: #8B5CF6;            background: color-mix(in srgb, #8B5CF6 14%, transparent); }
 .sc-mark--received   { color: var(--accent-high); background: var(--accent-high-soft); }
 .sc-mark--restored   { color: var(--text-primary); background: var(--overlay-medium); }
+
+/* ===== PRICE BATCHES IN MOVEMENT HISTORY (2026-12-04, polish) =====
+   "5 left at ₱12.00 · 8 at ₱15.00" under the totals: the stock on hand from
+   each Stock In price (oldest sold first), from the server. */
+.sc-history-batches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.6rem;
+    padding: 0.6rem 1.5rem;
+    font-size: 0.78rem;
+    border-bottom: 1px solid var(--border-color);
+}
+.sc-history-batches-label {
+    color: var(--text-muted);
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+}
+.sc-history-batches-list { display: flex; flex-wrap: wrap; gap: 0.3rem; min-width: 0; }
+.sc-batch {
+    padding: 0.12rem 0.5rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    background: var(--overlay-soft, rgba(127, 127, 127, 0.08));
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+}
+.sc-batch b { font-weight: 800; }
+.sc-history-batches-value { margin-left: auto; color: var(--text-muted); font-weight: 700; white-space: nowrap; }
+@media (max-width: 640px) {
+    .sc-history-batches { padding: 0.55rem 1rem; }
+    .sc-history-batches-value { flex-basis: 100%; margin-left: 0; }
+}

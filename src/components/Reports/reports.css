@@ -193,44 +193,6 @@
 }
 
 /* ===== MINI BAR CHART (movement over time) ===== */
-.r-mini-chart {
-    height: 220px;
-    display: flex;
-    align-items: flex-end;
-    gap: 10px;
-    padding: 12px 6px 0;
-}
-.r-mini-col {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    height: 100%;
-    justify-content: flex-end;
-}
-.r-mini-bars {
-    display: flex;
-    align-items: flex-end;
-    gap: 3px;
-    height: 100%;
-    width: 100%;
-    justify-content: center;
-}
-.r-mini-bar {
-    width: 40%;
-    max-width: 22px;
-    border-radius: 4px 4px 0 0;
-    min-height: 2px;
-    transition: height 0.3s ease;
-}
-.r-mini-in { background: var(--accent-high); }
-.r-mini-out { background: var(--accent-low); }
-.r-mini-label {
-    font-size: 10px;
-    color: var(--text-muted, #888);
-    white-space: nowrap;
-}
 
 /* ===== TABLE ===== */
 .r-table-card {
@@ -263,7 +225,6 @@
     white-space: nowrap;
 }
 .r-table tbody tr:last-child td { border-bottom: none; }
-
 
 .r-trend-up { color: var(--accent-high); font-weight: 700; }
 .r-trend-down { color: var(--accent-low); font-weight: 700; }
@@ -357,38 +318,7 @@
 }
 
 /* ===== FAST & SLOW MOVING ===== */
-.r-fs-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.25rem;
-}
-.r-fs-card { margin-bottom: 1.25rem; }
-.r-fs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.r-fs-row {
-    display: grid;
-    grid-template-columns: minmax(0, 9rem) 1fr 3rem;
-    align-items: center;
-    gap: 10px;
-    font-size: 12px;
-}
-.r-fs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.r-fs-track {
-    height: 8px;
-    border-radius: 999px;
-    background: var(--overlay-soft, rgba(0,0,0,0.06));
-    overflow: hidden;
-}
-.r-fs-bar { display: block; height: 100%; border-radius: 999px; transition: width 0.3s ease; }
-.r-fs-fast { background: var(--accent-high); }
-.r-fs-slow { background: var(--accent-low); }
-.r-fs-value { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-.r-fs-empty { padding: 18px 0; text-align: center; color: var(--text-muted, #888); font-size: 12px; }
-.r-fs-trend-bar { width: 60%; max-width: 36px; background: var(--accent-med, var(--accent-high)); }
-.r-fs-trend-value { font-size: 10px; font-weight: 700; color: var(--text-muted, #888); }
 
-@media (max-width: 760px) {
-    .r-fs-grid { grid-template-columns: 1fr; gap: 0; }
-}
 @media (max-width: 640px) {
     .r-export-actions { align-self: flex-start; }
 }
@@ -430,18 +360,6 @@
 @keyframes r-spin { to { transform: rotate(360deg); } }
 
 /* ===== Stock Movement line view + legend ===== */
-.r-line-chart {
-    width: 100%;
-    height: 220px;
-    display: block;
-}
-.r-line-axis { stroke: var(--border-color, rgba(0,0,0,0.15)); stroke-width: 1; }
-.r-line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.r-line.r-line-in { stroke: var(--accent-high); }
-.r-line.r-line-out { stroke: var(--accent-low); }
-.r-line-dot.r-line-in { fill: var(--accent-high); }
-.r-line-dot.r-line-out { fill: var(--accent-low); }
-.r-line-label { font-size: 10px; fill: var(--text-muted, #888); }
 
 .r-chart-legend {
     display: flex;
@@ -478,26 +396,10 @@
 /* ===== OVERALL REPORT (the whole Reports page, no tabs) ===== */
 .r-overall { padding-top: 10px; }
 /* "Export full report" buttons: bottom left, under the left chart. */
-.r-overall-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 6px;
-}
-.r-overall-toolbar .r-modal-error { margin: 0; }
-.r-overall-left { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 
 /* Summary cards: two rows of four. min-width: 0 + wrapping keeps a big number
    (e.g. a large inventory value) inside its card instead of overlapping. */
-.r-kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 10px;
-}
-.r-kpi-grid .r-kpi-card { min-width: 0; padding: 0.8rem 1rem; }
-.r-kpi-grid .r-kpi-card .r-kpi-label { margin-bottom: 4px; }
+
 .r-kpi-card .r-kpi-value {
     font-size: clamp(18px, calc(1.7vw / var(--ui-zoom, 1)), 24px);
     line-height: 1.2;
@@ -527,16 +429,6 @@
 .r-clickable:hover .r-open-hint { color: var(--accent, #E8C547); }
 .r-chart-head-right { display: inline-flex; align-items: center; gap: 10px; }
 
-.r-overall-charts {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 10px;
-    align-items: start;
-}
-.r-overall-fs { grid-template-columns: 1fr; gap: 10px; }
-.r-overall-chart { margin-bottom: 0; padding: 0.9rem 1rem; }
-.r-overall-chart .r-chart-card-head { margin-bottom: 0.6rem; }
-.r-overall .r-fs-list { gap: 7px; }
 .r-export-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ===== REPORT POP-UP ===== */
@@ -612,16 +504,10 @@
     .r-kpi-card.r-clickable:hover { transform: none; }
 }
 
-@media (max-width: 1100px) {
-    .r-overall-charts { grid-template-columns: 1fr; }
-}
-@media (max-width: 900px) {
-    .r-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 640px) {
-    .r-overall-toolbar { justify-content: stretch; }
-    .r-overall-toolbar .r-modal-error { flex-basis: 100%; }
-    .r-overall-toolbar .r-export-btn { flex: 1 1 auto; justify-content: center; }
+    
+    
+    
     .r-modal-header { flex-direction: column; }
     .r-modal { max-height: calc(92vh / var(--ui-zoom, 1)); }
 }
@@ -632,61 +518,13 @@
    the export buttons under it. Right: Fast-Moving and Slow-Moving share the
    height equally. So both columns end at exactly the same line. */
 .r-overall { padding-top: 6px; }
-.r-kpi-grid { gap: 6px; margin-bottom: 8px; }
-.r-kpi-grid .r-kpi-card { padding: 0.6rem 0.9rem; }
-.r-kpi-grid .r-kpi-card .r-kpi-label { margin-bottom: 2px; font-size: 10px; }
-.r-kpi-grid .r-kpi-card .r-kpi-value { font-size: clamp(17px, calc(1.5vw / var(--ui-zoom, 1)), 22px); }
-.r-kpi-grid .r-kpi-card .r-kpi-sub { margin-top: 1px; font-size: 10.5px; }
-
-.r-overall-charts { gap: 6px; align-items: stretch; }
-.r-overall-left { gap: 6px; min-height: 0; }
-.r-overall-left .r-overall-chart {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-}
-.r-overall-left .r-mini-chart,
-.r-overall-left .r-line-chart,
-.r-overall-left .r-chart-placeholder {
-    flex: 1 1 auto;
-    height: auto;
-    min-height: 110px;
-}
-.r-overall-left .r-chart-legend { margin: 6px 0 0; }
-.r-overall-fs {
-    display: grid;
-    grid-template-rows: 1fr 1fr;
-    gap: 6px;
-    min-height: 0;
-}
-.r-overall-fs .r-overall-chart {
-    min-height: 0;
-    overflow: auto;
-}
-.r-overall-chart { padding: 0.75rem 0.95rem; }
-.r-overall-chart .r-chart-card-head { margin-bottom: 0.45rem; }
-.r-overall .r-fs-list { gap: 6px; }
-.r-overall-toolbar .r-export-btn { padding: 0.35rem 0.75rem; font-size: 11px; }
 
 /* One column (narrower screens): normal heights, the page scrolls. */
-@media (max-width: 1100px) {
-    .r-overall-charts { height: auto !important; max-height: none !important; }
-    .r-overall-fs { grid-template-rows: none; }
-    .r-overall-left .r-mini-chart,
-    .r-overall-left .r-line-chart,
-    .r-overall-left .r-chart-placeholder { height: 200px; flex: none; }
-}
+
 /* Bars grow with the chart's height (instead of a fixed 220px). */
-.r-overall-left .r-mini-col { height: auto; align-self: stretch; }
-.r-overall-left .r-mini-bars { height: auto; flex: 1 1 auto; min-height: 0; }
-
-
-
 
 /* Long lists (Stock Health product names) wrap in the pop-up. */
 .r-modal-body .r-table td:last-child { white-space: normal; min-width: 180px; }
-
 
 /* Lists inside a report pop-up (e.g. Stock Health product names) as chips. */
 .r-chip-list {
@@ -826,34 +664,14 @@
 /* ===== HOVER DATA ON EVERY CHART =====
    The data box itself is shared (src/utils/chartTooltip.js). Here: the
    hovered bar / row / week lights up so it is clear which one the box is for. */
-.r-line-hit { fill: transparent; }
-.r-line-guide { stroke: var(--text-muted, #888); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0; pointer-events: none; transition: opacity 0.15s ease; }
-.r-line-week .r-line-dot { pointer-events: none; transition: r 0.15s ease; }
-.r-line-week:hover .r-line-guide { opacity: 0.7; }
-.r-line-week:hover .r-line-dot { r: 5.5; stroke: var(--bg-card, #fff); stroke-width: 2; }
-.r-line-week:hover .r-line-label { fill: var(--text-primary); font-weight: 700; }
-.r-mini-col[data-tip] { border-radius: 6px; transition: background-color 0.15s ease; }
-.r-mini-col[data-tip]:hover { background: var(--overlay-soft, rgba(255, 255, 255, 0.06)); }
-.r-mini-col[data-tip]:hover .r-mini-bar { filter: brightness(1.2); }
-.r-fs-row[data-tip] { margin: 0 -6px; padding: 2px 6px; border-radius: 6px; transition: background-color 0.15s ease; }
-.r-fs-row[data-tip]:hover { background: var(--overlay-soft, rgba(255, 255, 255, 0.06)); }
-.r-fs-row[data-tip]:hover .r-fs-bar { filter: brightness(1.2); }
+
 .r-health-seg[data-tip] { transition: flex-grow 0.5s ease, filter 0.15s ease; }
 .r-health-seg[data-tip]:hover { filter: brightness(1.25); }
 .r-health-legend > span[data-tip] { border-radius: 4px; transition: color 0.15s ease; }
 .r-health-legend > span[data-tip]:hover { color: var(--text-primary); }
 
-
 /* Small phones (2026-11-03): 8 weekly columns fit — the last one ("Nov 2")
    was 4px past the card edge at 360px wide. */
-@media (max-width: 420px) {
-    .r-mini-chart { gap: 4px; padding-inline: 2px; }
-    .r-mini-col { min-width: 0; }
-    .r-mini-label { font-size: 9.5px; white-space: nowrap; }
-}
-
-
-
 
 /* ===== REPORT POP-UP ON PHONES: X TOP RIGHT, COMPACT CARDS (2026-11-16) =====
    Phones: the close X stays in the top-right corner (it used to drop under
@@ -1647,4 +1465,136 @@ strong.rr-bar-value { color: var(--text-primary); font-weight: 700; }
 .rr-chg--correction { color: #8B5CF6;            background: color-mix(in srgb, #8B5CF6 14%, transparent); }
 @media (max-width: 1180px) {
     .rr-grid > .rr-health-kpi { grid-column: span 6; }
+}
+
+/* ===== CARD POLISH (2026-12-04, team §10.7) =====
+   Stock Changes: the mark sits on the second line after "Stock Out · Dec 4 ·
+   $12.99" (one mark + "+N", hover shows all), so every row is the same
+   height; a footer like the other cards. Names get more room in Fast & Slow
+   and the small table. */
+.rr-change-row { grid-template-columns: auto minmax(0, 1fr); }
+.rr-change-row.is-marked { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.rr-change-row.is-marked:hover { background: var(--overlay-soft); }
+.rr-change-sub { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rr-change-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-change-sub .rr-chg { flex: none; max-width: 62%; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
+.rr-chg--more { color: var(--text-muted); background: var(--overlay-medium, rgba(127, 127, 127, 0.15)); }
+.rr-sum-link {
+    padding: 0;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 11px;
+    background: none;
+    border: 0;
+    border-bottom: 1px dashed transparent;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+.rr-sum-link b { color: var(--accent-med); font-variant-numeric: tabular-nums; }
+.rr-sum-link:hover,
+.rr-sum-link:focus-visible { color: var(--text-primary); border-bottom-color: currentColor; outline: none; }
+
+/* Fast & Slow: the name takes the most room, the bar the rest. */
+.rr-bar-row.rr-mover-row { grid-template-columns: minmax(0, 1.5fr) minmax(40px, 1fr) auto; }
+
+/* Small table: a wider Product column, a narrower second column. */
+.rr-table th:first-child,
+.rr-table td:first-child { width: 34%; }
+.rr-table th:nth-child(2),
+.rr-table td:nth-child(2) { width: 18%; }
+
+/* Price Changes tab: "$15.00 → $14.00" needs the room more than the date. */
+.rr-table.is-priceChanges th:first-child,
+.rr-table.is-priceChanges td:first-child { width: 31%; }
+.rr-table.is-priceChanges th:nth-child(2),
+.rr-table.is-priceChanges td:nth-child(2) { width: 12%; }
+.rr-table.is-priceChanges th:nth-child(3),
+.rr-table.is-priceChanges td:nth-child(3) { width: 27%; }
+
+/* Phones: a smaller Stock Health donut so its title fits the half-width card. */
+@media (max-width: 640px) {
+    .rr-donut.rr-donut-sm { width: 48px; height: 48px; }
+    .rr-health-kpi-body { gap: 8px; }
+}
+
+/* Phones: the small table becomes compact cards (no sideways scroll):
+   name on top, then each value with its short column title. */
+@media (max-width: 640px) {
+    .rr-table-body { overflow-x: visible; }
+    .rr-table { min-width: 0; table-layout: auto; }
+    .rr-table thead { display: none; }
+    .rr-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 2px 12px;
+        padding: 8px 0;
+        border-top: 1px solid var(--border-color);
+    }
+    .rr-table tbody tr:hover td { background: none; }
+    .rr-table td {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        width: auto !important;
+        height: auto;
+        padding: 0 !important;
+        text-align: right !important;
+        border-top: 0;
+        font-size: 11.5px;
+    }
+    .rr-table td::before {
+        content: attr(data-label);
+        flex: none;
+        color: var(--text-muted);
+        font-size: 10.5px;
+        font-weight: 600;
+        text-align: left;
+    }
+    .rr-table td:first-child { grid-column: 1 / -1; font-size: 12.5px; text-align: left !important; }
+    .rr-table td:first-child::before { display: none; }
+    .rr-table td .rr-cell-text { min-width: 0; }
+    .rr-table td.rr-table-empty { display: block; grid-column: 1 / -1; text-align: center !important; }
+    .rr-table td.rr-table-empty::before { display: none; }
+}
+
+/* ===== FIRST-LOAD MOTION (2026-12-04, team §10.7) =====
+   Only while .is-intro is on (about 1.4 s after the cards first appear),
+   so the 5-second refresh never replays it. Nothing loops or bounces. */
+@keyframes rr-row-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes rr-bar-grow { from { transform: scaleX(0); } }
+@keyframes rr-col-grow { from { transform: scaleY(0); } }
+@keyframes rr-donut-in { from { stroke-dasharray: 0 100; } }
+@keyframes rr-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.rr-grid.is-intro .rr-change-row,
+.rr-grid.is-intro .rr-mover-row,
+.rr-grid.is-intro .rr-table tbody tr {
+    animation: rr-row-in 0.26s ease-out both;
+    animation-delay: calc(min(var(--i, 0), 10) * 22ms);
+}
+.rr-grid.is-intro .rr-track b {
+    transform-origin: left center;
+    animation: rr-bar-grow 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(min(var(--i, 0), 10) * 22ms + 60ms);
+}
+.rr-grid.is-intro .rr-mover-row .rr-track b { animation-delay: calc(min(var(--i, 0), 10) * 22ms + 60ms); }
+.rr-grid.is-intro .rr-bar {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: rr-col-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.rr-grid.is-intro .rr-donut-seg { animation: rr-donut-in 0.7s ease-out both; }
+.rr-grid.is-intro .rr-line,
+.rr-grid.is-intro .rr-area,
+.rr-grid.is-intro .rr-spark svg { animation: rr-reveal 0.8s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+    .rr-grid.is-intro .rr-change-row,
+    .rr-grid.is-intro .rr-mover-row,
+    .rr-grid.is-intro .rr-table tbody tr,
+    .rr-grid.is-intro .rr-track b,
+    .rr-grid.is-intro .rr-bar,
+    .rr-grid.is-intro .rr-donut-seg,
+    .rr-grid.is-intro .rr-line,
+    .rr-grid.is-intro .rr-area,
+    .rr-grid.is-intro .rr-spark svg { animation: none; }
 }

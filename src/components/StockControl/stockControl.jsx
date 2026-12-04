@@ -543,6 +543,22 @@ function StockControl({
     if (id !== '—') loadStockActivities(id);
   };
   const activeLedger = historyProduct ? ledgers.get(historyProduct) : null;
+
+  /* ===== PRICE BATCHES (2026-12-04, polish) =====
+     "5 left at ₱12.00 · 8 at ₱15.00": the units on hand from each Stock In
+     price (oldest sold first), worked out by the server the same way as the
+     Reports' Inventory Value. Reloaded when the product's stock changes. */
+  const [priceBatches, setPriceBatches] = useState(null);
+  const historyClosing = activeLedger?.closing;
+  useEffect(() => {
+    if (!historyProduct || historyProduct === '—') { setPriceBatches(null); return undefined; }
+    let active = true;
+    fetch(`/api/price-batches?product=${encodeURIComponent(historyProduct)}`, { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => { if (active) setPriceBatches(data && data.productId === historyProduct ? data : null); })
+      .catch(() => { if (active) setPriceBatches(null); });
+    return () => { active = false; };
+  }, [historyProduct, historyClosing, stockFromDatabase]);
   const historyMarks = useMemo(
     () => historyMarksFor(activeLedger?.movements || [], productActivityLog, formatCurrency),
     [activeLedger, productActivityLog, formatCurrency],
@@ -2371,13 +2387,14 @@ function StockControl({
               <th className="sc-th-left">User</th>
               <th>Type</th>
               <th className="sc-th-quantity">Change</th>
+              <th className="sc-th-quantity" title="Unit price saved on this entry (cost on Stock In, selling price on Stock Out).">Unit Price</th>
               <th className="sc-th-quantity" title="Stock of this product + variant before and after the change.">Before → After</th>
               {canDeleteStock && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
             {stockLoading ? (
-              <tr><td colSpan={canDeleteStock ? 8 : 7} className="sc-empty-state ui-loading">Loading stock history…</td></tr>
+              <tr><td colSpan={canDeleteStock ? 9 : 8} className="sc-empty-state ui-loading">Loading stock history…</td></tr>
             ) : historyPageRows.map(({ row: stock, id, change }) => {
               const after = variantData.afterById.get(id) ?? 0;
               const before = after - change;
@@ -2395,6 +2412,16 @@ function StockControl({
                   </td>
                   <td className="sc-td-nowrap sc-td-strong" data-label="Change">
                     <span className={change >= 0 ? 'sc-in' : 'sc-out'}>{change >= 0 ? '+' : '−'}{Math.abs(change)}</span>
+                  </td>
+                  {/* 2026-12-04 (team): "I can't see the price" — each entry's own price. */}
+                  <td
+                    className="sc-td-nowrap"
+                    data-label="Unit Price"
+                    title={stock.unitPrice != null && stock.type !== 'Adjustment'
+                      ? `${formatCurrency(stock.unitPrice)} × ${Math.abs(change)} = ${formatCurrency(Number(stock.unitPrice) * Math.abs(change))}`
+                      : undefined}
+                  >
+                    {stock.unitPrice != null && stock.type !== 'Adjustment' ? formatCurrency(stock.unitPrice) : '—'}
                   </td>
                   <td className="sc-td-nowrap" data-label="Before → After">{before} → {after}</td>
                   {canDeleteStock && (
@@ -2419,7 +2446,7 @@ function StockControl({
             })}
             {!stockLoading && !stockError && historyRows.length === 0 && (
               <tr>
-                <td colSpan={canDeleteStock ? 8 : 7} className="sc-empty-state">
+                <td colSpan={canDeleteStock ? 9 : 8} className="sc-empty-state">
                   {stockFromDatabase.length === 0 ? 'No stock changes recorded yet.' : 'No changes match your search.'}
                 </td>
               </tr>
@@ -3116,6 +3143,28 @@ function StockControl({
                 </span>
               </div>
             </div>
+
+            {priceBatches && priceBatches.lots.length > 0 && (
+              <div className="sc-history-batches" aria-label="Price batches of the stock on hand">
+                <span className="sc-history-batches-label">{priceBatches.ownCost ? 'Unit cost' : 'Price batches'}</span>
+                <span className="sc-history-batches-list">
+                  {priceBatches.lots.map((lot, index) => (
+                    <span
+                      key={`${lot.price}-${lot.since || 'older'}-${index}`}
+                      className="sc-batch"
+                      title={lot.since ? `From the Stock In of ${lot.since}` : 'Older stock (before the first priced Stock In)'}
+                    >
+                      <b>{Number(lot.qty).toLocaleString()}</b>{index === 0 && priceBatches.lots.length > 1 ? ' left' : ''} at {lot.price != null ? formatCurrency(lot.price) : 'no price'}
+                    </span>
+                  ))}
+                </span>
+                {priceBatches.value != null && (
+                  <span className="sc-history-batches-value" title="Each batch × its own price (oldest units are sold first)">
+                    Value {formatCurrency(priceBatches.value)}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="sc-history-body">
               {activeLedger && activeLedger.movements.length > 0 && (

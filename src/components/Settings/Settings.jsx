@@ -78,7 +78,12 @@ function Settings({
   // From Role Access ("Change currency"); the server checks the same box.
   canChangeCurrency: canChangeCurrencyProp,
   isSuperAdmin: isSuperAdminProp,
+  // 2026-12-04 (team): 'policy' = the Stock Policy tab (only the Safety
+  // Stock Policy, full width); onOpenStockPolicy = Settings shows a link card.
+  mode = 'settings',
+  onOpenStockPolicy = null,
 }) {
+  const policyPage = mode === 'policy';
   const isSuperAdmin = isSuperAdminProp ?? role === 'Super Admin';
   const canChangeCurrency = canChangeCurrencyProp ?? (role === 'Super Admin' || role === 'Admin');
   const { currency, currencySymbol, updateCurrency } = useCurrency();
@@ -122,7 +127,7 @@ function Settings({
   selectedThemeRef.current = theme;
 
   // Starts closed for everyone; the Super Admin opens it when needed.
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(policyPage);
   const [policyQuery, setPolicyQuery] = useState('');
   const [draft, setDraft] = useState(() => safetyStock);
   const [saved, setSaved] = useState(false);
@@ -476,6 +481,380 @@ function Settings({
     ].some((field) => String(field || '').toLowerCase().includes(policyQueryText)))
     : rows;
 
+  /* ===== SAFETY STOCK POLICY (the card; also the whole Stock Policy tab) ===== */
+  const policySection = (
+    <section className={`s-card s-policy${advancedOpen ? ' is-open' : ''}${isSuperAdmin ? '' : ' is-locked'}${policyPage ? ' is-page' : ''}`} aria-labelledby="s-policy-title">
+      <header className="s-card-head">
+        <div className="s-card-head-main">
+          <span className={`s-pref-icon${isSuperAdmin ? ' is-accent' : ''}`} aria-hidden="true">
+            {isSuperAdmin ? <ShieldCheck size={15} /> : <Lock size={15} />}
+          </span>
+          <div className="s-card-titles">
+            <h2 className="s-card-title" id="s-policy-title">
+              Safety Stock Policy
+              <span className="s-restricted-badge"><Lock size={9} /> Super Admin</span>
+            </h2>
+            <span className={`s-card-sub${isSuperAdmin ? ' hint-text' : ''}`}>
+              {isSuperAdmin
+                ? 'Safety stock and lead time set every product’s reorder point and status'
+                : 'Locked. Ask a Super Admin to change safety stock.'}
+            </span>
+          </div>
+        </div>
+        {!policyPage && (
+        <button
+          type="button"
+          className="s-ghost-btn s-roles-toggle"
+          onClick={() => setAdvancedOpen((open) => !open)}
+          aria-expanded={advancedOpen}
+          aria-controls="s-policy-body"
+        >
+          {advancedOpen ? 'Hide' : 'Manage'} <ChevronDown size={13} className={advancedOpen ? 's-roles-chevron is-open' : 's-roles-chevron'} />
+        </button>
+        )}
+      </header>
+
+      {advancedOpen && (
+        <div className="s-policy-body" id="s-policy-body">
+          {/* Toolbar: search + legend */}
+          <div className="s-policy-toolbar">
+            <div className="s-search xs-search">
+              <Search size={13} aria-hidden="true" />
+              <input
+                autoComplete="off"
+                type="search"
+                placeholder="Search product, model, brand, category, or supplier…"
+                value={policyQuery}
+                onChange={(e) => setPolicyQuery(e.target.value)}
+                aria-label="Search products in the safety stock policy"
+              />
+            </div>
+            <div className="s-band-legend" aria-label="How stock status is decided">
+              <span title="Above the Low point"><i className="is-healthy" />Healthy</span>
+              <span title="At or below the reorder point (Formula) — time to order"><i className="is-low" />Low</span>
+              <span title="At or below safety stock (Formula)"><i className="is-critical" />Critical</span>
+              <span title="Above the maximum level"><i className="is-over" />Overstock</span>
+            </div>
+            <div className="s-service-level" title="Service level for the calculated safety stock (Formula): how often the stock should last until a delivery arrives. One setting for every product.">
+              <span>Service level</span>
+              <div className="s-mode-toggle" role="radiogroup" aria-label="Service level for the calculated safety stock">
+                {['90', '95', '97.5', '99'].map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    role="radio"
+                    aria-checked={serviceLevelDraft === level}
+                    className={serviceLevelDraft === level ? 'is-active' : ''}
+                    onClick={() => { setServiceLevelDraft(level); setSaved(false); }}
+                  >
+                    {level}%
+                  </button>
+                ))}
+              </div>
+            </div>
+            <span className="s-policy-count">{visibleRows.length} of {rows.length} products</span>
+          </div>
+          <p className="s-policy-hint">
+            Reorder point updates as you type. Leave lead time blank to use the supplier’s.
+            <strong> Formula</strong>: Low at the reorder point, Critical at safety stock. <strong>Manual</strong>: set your own.
+            {' '}<strong>Maximum</strong>: above it the product shows as Overstock (Formula = safety stock + daily sales × (lead time + days between purchases)).
+          </p>
+
+          {/* Scrollable list (header row stays visible) */}
+          <div className="s-policy-scroll" role="table" aria-label="Safety stock policy by product">
+            <div className="s-policy-head" role="row">
+              <span role="columnheader">Product</span>
+              <span role="columnheader">Safety Stock</span>
+              <span role="columnheader">Lead Time (days)</span>
+              <span role="columnheader">Reorder Point</span>
+              <span role="columnheader">Status Points</span>
+              <span role="columnheader">Maximum</span>
+              <span role="columnheader" aria-label="Reset" />
+            </div>
+
+            {policyLoading && <div className="s-policy-empty ui-loading">Loading products and reorder policies…</div>}
+            {policyError && <div className="s-policy-error" role="alert">{policyError}</div>}
+
+            {visibleRows.map((row) => {
+              const preview = previewFor(row);
+              const inputError = (field) => policyInputErrors[`${row.productId}:${field}`];
+              return (
+                <div className="s-policy-row" key={row.productId} role="row">
+                  <span className="s-policy-product" title={[row.productName, row.brand, row.model].filter(Boolean).join(' · ')}>
+                    <strong>{row.productName}</strong>
+                    <small>{[row.brand, row.model, row.supplierName || 'No supplier'].filter(Boolean).join(' · ')}</small>
+                  </span>
+
+                  {/* ===== SAFETY STOCK: Typed / Formula / Days (2026-12-04, Phase 8) ===== */}
+                  <div className="s-policy-input-wrap s-safety-cell">
+                    <div className="s-mode-toggle s-safety-toggle" role="radiogroup" aria-label={`Safety stock for ${row.productName}: typed, formula or days`}>
+                      {[['typed', 'Typed'], ['calculated', 'Formula'], ['days', 'Days']].map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          role="radio"
+                          aria-checked={(row.safetyMode || 'typed') === mode}
+                          className={(row.safetyMode || 'typed') === mode ? 'is-active' : ''}
+                          onClick={() => setSafetyMode(row, mode)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {(row.safetyMode || 'typed') === 'typed' && (
+                      <input
+                        type="number"
+                        min="0"
+                        max={MAX_POLICY_COUNT}
+                        step="1"
+                        value={row.safetyStock ?? ''}
+                        onChange={(e) => editRow(row.productId, 'safetyStock', e.target.value)}
+                        aria-label={`Safety stock for ${row.productName}`}
+                        aria-invalid={Boolean(inputError('safetyStock'))}
+                        aria-describedby={inputError('safetyStock') ? `s-policy-error-${row.productId}-safetyStock` : undefined}
+                        title={inputError('safetyStock')}
+                      />
+                    )}
+                    {row.safetyMode === 'calculated' && (() => {
+                      const calc = row.calculatedSafety || {};
+                      const tip = calc.units != null
+                        ? `${calc.serviceLevel}% service level (Z ${calc.z}) × √(lead time ${calc.averageLeadTime} days${calc.leadTimeSpread ? ` ± ${calc.leadTimeSpread}` : ''} × daily sales spread ${calc.dailySpread}² + daily sales ${calc.averageDaily}² × lead-time spread ${calc.leadTimeSpread}²) · ${calc.months} months of sales · ${calc.deliveries} recorded deliveries`
+                        : `${calc.reason || 'Not enough data yet'} — the typed ${row.safetyStock} is used until then.`;
+                      return (
+                        <span className="s-safety-calc" title={tip}>
+                          <strong>{calc.units != null ? calc.units.toLocaleString() : (Number(row.safetyStock) || 0).toLocaleString()}</strong>
+                          <small>{calc.units != null ? `${calc.serviceLevel}% · after Apply` : 'not enough data'}</small>
+                        </span>
+                      );
+                    })()}
+                    {row.safetyMode === 'days' && (
+                      <label className="s-safety-days" title="Days of stock × average daily sales (last 12 months)">
+                        <input
+                          type="number"
+                          min="1"
+                          max="365"
+                          step="1"
+                          value={row.safetyDays ?? ''}
+                          onChange={(e) => editRow(row.productId, 'safetyDays', e.target.value)}
+                          aria-label={`Safety stock in days for ${row.productName}`}
+                          aria-invalid={Boolean(inputError('safetyDays'))}
+                        />
+                        <span>days = {effectiveSafetyFor(row).toLocaleString()}</span>
+                      </label>
+                    )}
+                    {(inputError('safetyStock') || inputError('safetyDays')) && <small id={`s-policy-error-${row.productId}-safetyStock`} className="s-policy-input-error">{inputError('safetyStock') || inputError('safetyDays')}</small>}
+                  </div>
+
+                  <div className="s-policy-input-wrap">
+                    <input
+                      type="number"
+                      min="0"
+                      max="365"
+                      step="1"
+                      value={row.leadTimeDays ?? ''}
+                      onChange={(e) => editRow(row.productId, 'leadTimeDays', e.target.value)}
+                      aria-label={`Lead time override in days for ${row.productName}`}
+                      aria-invalid={Boolean(inputError('leadTimeDays'))}
+                      aria-describedby={inputError('leadTimeDays') ? `s-policy-error-${row.productId}-leadTimeDays` : undefined}
+                      placeholder={row.supplierLeadTimeDays != null
+                        ? `${row.supplierLeadTimeDays} (supplier)`
+                        : row.defaultLeadTimeDays != null ? `${row.defaultLeadTimeDays} (default)` : 'not set'}
+                      title={inputError('leadTimeDays') || (row.supplierName ? `Supplier: ${row.supplierName}` : 'No supplier linked')}
+                    />
+                    {inputError('leadTimeDays') && <small id={`s-policy-error-${row.productId}-leadTimeDays`} className="s-policy-input-error">{inputError('leadTimeDays')}</small>}
+                  </div>
+
+                  <span className="s-policy-point" title={preview.detail}>
+                    {/* Long numbers slide instead of being cut off (2026-11-18). */}
+                    <strong><MarqueeText>{preview.point}</MarqueeText></strong>
+                    <small>{preview.detail}</small>
+                  </span>
+
+                  <div className="s-policy-status">
+                    <div className="s-mode-toggle" role="radiogroup" aria-label={`Status points for ${row.productName}`}>
+                      {[['auto', 'Formula'], ['manual', 'Manual']].map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          role="radio"
+                          aria-checked={(row.statusMode || 'auto') === mode}
+                          className={(row.statusMode || 'auto') === mode ? 'is-active' : ''}
+                          onClick={() => setStatusMode(row, mode)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {row.statusMode === 'manual' ? (
+                      <>
+                        <div className="s-manual-points">
+                          <label>
+                            <span className="s-band is-low">Low at</span>
+                            <input
+                              type="number"
+                              min="0"
+                              max={MAX_POLICY_COUNT}
+                              step="1"
+                              value={row.lowPoint ?? ''}
+                              onChange={(e) => editRow(row.productId, 'lowPoint', e.target.value)}
+                              aria-label={`Low point for ${row.productName}`}
+                              aria-invalid={Boolean(inputError('lowPoint'))}
+                              aria-describedby={inputError('lowPoint') ? `s-policy-error-${row.productId}-lowPoint` : undefined}
+                              title={inputError('lowPoint')}
+                            />
+                            {inputError('lowPoint') && <small id={`s-policy-error-${row.productId}-lowPoint`} className="s-policy-input-error">{inputError('lowPoint')}</small>}
+                          </label>
+                          <label>
+                            <span className="s-band is-critical">Critical at</span>
+                            <input
+                              type="number"
+                              min="0"
+                              max={MAX_POLICY_COUNT}
+                              step="1"
+                              value={row.criticalPoint ?? ''}
+                              onChange={(e) => editRow(row.productId, 'criticalPoint', e.target.value)}
+                              aria-label={`Critical point for ${row.productName}`}
+                              aria-invalid={Boolean(inputError('criticalPoint'))}
+                              aria-describedby={inputError('criticalPoint') ? `s-policy-error-${row.productId}-criticalPoint` : undefined}
+                              title={inputError('criticalPoint')}
+                            />
+                            {inputError('criticalPoint') && <small id={`s-policy-error-${row.productId}-criticalPoint`} className="s-policy-input-error">{inputError('criticalPoint')}</small>}
+                          </label>
+                        </div>
+                        {manualError(row)
+                          ? <small className="s-policy-error">{manualError(row)}</small>
+                          : <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(Number(row.criticalPoint), Number(row.lowPoint))}</span></MarqueeText>}
+                      </>
+                    ) : (
+                      /* ===== LONG STATUS NUMBERS SLIDE (2026-11-18) =====
+                         One line; when the numbers are too long they slide
+                         left and back (like the Inventory Value card) instead
+                         of wrapping and making the row taller. */
+                      <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(effectiveSafetyFor(row), preview.point)}</span></MarqueeText>
+                    )}
+                  </div>
+
+                  {/* ===== MAXIMUM (2026-12-04, Overstock) ===== Formula or a typed maximum. */}
+                  {(() => {
+                    const maxPreview = maxPreviewFor(row);
+                    const mode = row.maxMode === 'manual' ? 'manual' : 'formula';
+                    return (
+                      <div className="s-policy-max">
+                        <div className="s-mode-toggle" role="radiogroup" aria-label={`Maximum for ${row.productName}`}>
+                          {[['formula', 'Formula'], ['manual', 'Manual']].map(([value, label]) => (
+                            <button
+                              key={value}
+                              type="button"
+                              role="radio"
+                              aria-checked={mode === value}
+                              className={mode === value ? 'is-active' : ''}
+                              onClick={() => setMaxMode(row, value)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        {mode === 'manual' ? (
+                          <label className="s-max-line">
+                            <span>Max</span>
+                            <input
+                              type="number"
+                              min="1"
+                              max={MAX_POLICY_COUNT}
+                              step="1"
+                              value={row.maxPoint ?? ''}
+                              onChange={(e) => editRow(row.productId, 'maxPoint', e.target.value)}
+                              aria-label={`Maximum stock for ${row.productName}`}
+                              aria-invalid={Boolean(inputError('maxPoint') || maxError(row))}
+                              title={inputError('maxPoint') || maxError(row) || 'Above this the product shows as Overstock'}
+                            />
+                          </label>
+                        ) : (
+                          <span className="s-max-line" title={maxPreview.detail}>
+                            <strong>{maxPreview.point == null ? '—' : maxPreview.point.toLocaleString()}</strong>
+                            <label className="s-max-cycle" title={cycleHint(row)}>
+                              <span>every</span>
+                              <input
+                                type="number"
+                                min="1"
+                                max="365"
+                                step="1"
+                                value={row.orderCycleDays ?? ''}
+                                placeholder={String(row.orderCycleDefaultDays ?? 30)}
+                                onChange={(e) => editRow(row.productId, 'orderCycleDays', e.target.value)}
+                                aria-label={`Days between purchases for ${row.productName}. ${cycleHint(row)}`}
+                                aria-invalid={Boolean(inputError('orderCycleDays'))}
+                              />
+                              <span>days</span>
+                            </label>
+                          </span>
+                        )}
+                        {(inputError('maxPoint') || inputError('orderCycleDays') || maxError(row))
+                          ? <small className="s-policy-input-error">{inputError('maxPoint') || inputError('orderCycleDays') || maxError(row)}</small>
+                          : <small className="s-max-detail">{mode === 'manual' ? 'Overstock above this' : maxPreview.detail}</small>}
+                      </div>
+                    );
+                  })()}
+
+                  <button
+                    type="button"
+                    className="s-icon-btn"
+                    onClick={() => resetRow(row.productId)}
+                    aria-label={`Reset policy for ${row.productName}`}
+                    title={`Reset to safety stock ${DEFAULT_SAFETY_STOCK}, Low ${DEFAULT_LOW_POINT}, Critical ${DEFAULT_CRITICAL_POINT}`}
+                  >
+                    <RotateCcw size={13} />
+                  </button>
+                </div>
+              );
+            })}
+
+            {!policyLoading && !policyError && rows.length === 0 && (
+              <div className="s-policy-empty">No products are available in the catalog.</div>
+            )}
+            {!policyLoading && rows.length > 0 && visibleRows.length === 0 && (
+              <div className="s-policy-empty">No products match “{policyQuery}”.</div>
+            )}
+          </div>
+
+          {/* Footer stays visible */}
+          <footer className="s-policy-footer">
+            <span className="s-policy-footer-status">
+              <PageToast message={saveError} type="error" onShown={() => setSaveError('')} />
+              {!saveError && dirty && <span className="s-unsaved"><i aria-hidden="true" /> Unsaved changes</span>}
+              {!saveError && saved && !dirty && <span className="s-saved-flag"><Check size={12} /> Policy applied</span>}
+            </span>
+            <button
+              type="button"
+              className="s-ghost-btn"
+              onClick={discardChanges}
+              disabled={!dirty || saving}
+            >
+              <RotateCcw size={13} /> Discard
+            </button>
+            <button
+              type="button"
+              className="s-primary-btn"
+              onClick={applyChanges}
+              disabled={!dirty || saving || policyLoading || Boolean(policyError)}
+            >
+              {saving ? 'Applying…' : 'Apply Policy'}
+            </button>
+          </footer>
+        </div>
+      )}
+    </section>
+  );
+
+  /* Stock Policy tab (2026-12-04, team: Super Admin, Planning section): only the policy, full width. */
+  if (policyPage) {
+    return (
+      <div className="s-container s-policy-page">
+        {isSuperAdmin ? policySection : <p className="s-policy-error" role="alert">Only the Super Admin can open the Stock Policy.</p>}
+      </div>
+    );
+  }
+
   /* Super Admin-only controls share the right column; preferences stay left. */
   return (
     <div className={`s-container${isSuperAdmin ? ' s-container-split' : ''}`}>
@@ -661,366 +1040,26 @@ function Settings({
       {/* ===== DATA & SYSTEM: backup, import, reset (Super Admin only) ===== */}
       <SystemData />
 
-      {/* ===== SAFETY STOCK POLICY ===== */}
-      <section className={`s-card s-policy${advancedOpen ? ' is-open' : ''}${isSuperAdmin ? '' : ' is-locked'}`} aria-labelledby="s-policy-title">
-        <header className="s-card-head">
-          <div className="s-card-head-main">
-            <span className={`s-pref-icon${isSuperAdmin ? ' is-accent' : ''}`} aria-hidden="true">
-              {isSuperAdmin ? <ShieldCheck size={15} /> : <Lock size={15} />}
-            </span>
-            <div className="s-card-titles">
-              <h2 className="s-card-title" id="s-policy-title">
-                Safety Stock Policy
-                <span className="s-restricted-badge"><Lock size={9} /> Super Admin</span>
-              </h2>
-              <span className={`s-card-sub${isSuperAdmin ? ' hint-text' : ''}`}>
-                {isSuperAdmin
-                  ? 'Safety stock and lead time set every product’s reorder point and status'
-                  : 'Locked. Ask a Super Admin to change safety stock.'}
-              </span>
+      {/* ===== SAFETY STOCK POLICY: its own tab now (2026-12-04, team) ===== */}
+      {onOpenStockPolicy ? (
+        <section className="s-card s-policy s-policy-moved" aria-labelledby="s-policy-title">
+          <header className="s-card-head">
+            <div className="s-card-head-main">
+              <span className="s-pref-icon is-accent" aria-hidden="true"><ShieldCheck size={15} /></span>
+              <div className="s-card-titles">
+                <h2 className="s-card-title" id="s-policy-title">
+                  Safety Stock Policy
+                  <span className="s-restricted-badge"><Lock size={9} /> Super Admin</span>
+                </h2>
+                <span className="s-card-sub hint-text">Moved to its own tab: Planning → Stock Policy (more room for every column)</span>
+              </div>
             </div>
-          </div>
-          <button
-            type="button"
-            className="s-ghost-btn s-roles-toggle"
-            onClick={() => setAdvancedOpen((open) => !open)}
-            aria-expanded={advancedOpen}
-            aria-controls="s-policy-body"
-          >
-            {advancedOpen ? 'Hide' : 'Manage'} <ChevronDown size={13} className={advancedOpen ? 's-roles-chevron is-open' : 's-roles-chevron'} />
-          </button>
-        </header>
-
-        {advancedOpen && (
-          <div className="s-policy-body" id="s-policy-body">
-            {/* Toolbar: search + legend */}
-            <div className="s-policy-toolbar">
-              <div className="s-search xs-search">
-                <Search size={13} aria-hidden="true" />
-                <input
-                  autoComplete="off"
-                  type="search"
-                  placeholder="Search product, model, brand, category, or supplier…"
-                  value={policyQuery}
-                  onChange={(e) => setPolicyQuery(e.target.value)}
-                  aria-label="Search products in the safety stock policy"
-                />
-              </div>
-              <div className="s-band-legend" aria-label="How stock status is decided">
-                <span title="Above the Low point"><i className="is-healthy" />Healthy</span>
-                <span title="At or below the reorder point (Formula) — time to order"><i className="is-low" />Low</span>
-                <span title="At or below safety stock (Formula)"><i className="is-critical" />Critical</span>
-                <span title="Above the maximum level"><i className="is-over" />Overstock</span>
-              </div>
-              <div className="s-service-level" title="Service level for the calculated safety stock (Formula): how often the stock should last until a delivery arrives. One setting for every product.">
-                <span>Service level</span>
-                <div className="s-mode-toggle" role="radiogroup" aria-label="Service level for the calculated safety stock">
-                  {['90', '95', '97.5', '99'].map((level) => (
-                    <button
-                      key={level}
-                      type="button"
-                      role="radio"
-                      aria-checked={serviceLevelDraft === level}
-                      className={serviceLevelDraft === level ? 'is-active' : ''}
-                      onClick={() => { setServiceLevelDraft(level); setSaved(false); }}
-                    >
-                      {level}%
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <span className="s-policy-count">{visibleRows.length} of {rows.length} products</span>
-            </div>
-            <p className="s-policy-hint">
-              Reorder point updates as you type. Leave lead time blank to use the supplier’s.
-              <strong> Formula</strong>: Low at the reorder point, Critical at safety stock. <strong>Manual</strong>: set your own.
-              {' '}<strong>Maximum</strong>: above it the product shows as Overstock (Formula = safety stock + daily sales × (lead time + days between purchases)).
-            </p>
-
-            {/* Scrollable list (header row stays visible) */}
-            <div className="s-policy-scroll" role="table" aria-label="Safety stock policy by product">
-              <div className="s-policy-head" role="row">
-                <span role="columnheader">Product</span>
-                <span role="columnheader">Safety Stock</span>
-                <span role="columnheader">Lead Time (days)</span>
-                <span role="columnheader">Reorder Point</span>
-                <span role="columnheader">Status Points</span>
-                <span role="columnheader">Maximum</span>
-                <span role="columnheader" aria-label="Reset" />
-              </div>
-
-              {policyLoading && <div className="s-policy-empty ui-loading">Loading products and reorder policies…</div>}
-              {policyError && <div className="s-policy-error" role="alert">{policyError}</div>}
-
-              {visibleRows.map((row) => {
-                const preview = previewFor(row);
-                const inputError = (field) => policyInputErrors[`${row.productId}:${field}`];
-                return (
-                  <div className="s-policy-row" key={row.productId} role="row">
-                    <span className="s-policy-product" title={[row.productName, row.brand, row.model].filter(Boolean).join(' · ')}>
-                      <strong>{row.productName}</strong>
-                      <small>{[row.brand, row.model, row.supplierName || 'No supplier'].filter(Boolean).join(' · ')}</small>
-                    </span>
-
-                    {/* ===== SAFETY STOCK: Typed / Formula / Days (2026-12-04, Phase 8) ===== */}
-                    <div className="s-policy-input-wrap s-safety-cell">
-                      <div className="s-mode-toggle s-safety-toggle" role="radiogroup" aria-label={`Safety stock for ${row.productName}: typed, formula or days`}>
-                        {[['typed', 'Typed'], ['calculated', 'Formula'], ['days', 'Days']].map(([mode, label]) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            role="radio"
-                            aria-checked={(row.safetyMode || 'typed') === mode}
-                            className={(row.safetyMode || 'typed') === mode ? 'is-active' : ''}
-                            onClick={() => setSafetyMode(row, mode)}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      {(row.safetyMode || 'typed') === 'typed' && (
-                        <input
-                          type="number"
-                          min="0"
-                          max={MAX_POLICY_COUNT}
-                          step="1"
-                          value={row.safetyStock ?? ''}
-                          onChange={(e) => editRow(row.productId, 'safetyStock', e.target.value)}
-                          aria-label={`Safety stock for ${row.productName}`}
-                          aria-invalid={Boolean(inputError('safetyStock'))}
-                          aria-describedby={inputError('safetyStock') ? `s-policy-error-${row.productId}-safetyStock` : undefined}
-                          title={inputError('safetyStock')}
-                        />
-                      )}
-                      {row.safetyMode === 'calculated' && (() => {
-                        const calc = row.calculatedSafety || {};
-                        const tip = calc.units != null
-                          ? `${calc.serviceLevel}% service level (Z ${calc.z}) × √(lead time ${calc.averageLeadTime} days${calc.leadTimeSpread ? ` ± ${calc.leadTimeSpread}` : ''} × daily sales spread ${calc.dailySpread}² + daily sales ${calc.averageDaily}² × lead-time spread ${calc.leadTimeSpread}²) · ${calc.months} months of sales · ${calc.deliveries} recorded deliveries`
-                          : `${calc.reason || 'Not enough data yet'} — the typed ${row.safetyStock} is used until then.`;
-                        return (
-                          <span className="s-safety-calc" title={tip}>
-                            <strong>{calc.units != null ? calc.units.toLocaleString() : (Number(row.safetyStock) || 0).toLocaleString()}</strong>
-                            <small>{calc.units != null ? `${calc.serviceLevel}% · after Apply` : 'not enough data'}</small>
-                          </span>
-                        );
-                      })()}
-                      {row.safetyMode === 'days' && (
-                        <label className="s-safety-days" title="Days of stock × average daily sales (last 12 months)">
-                          <input
-                            type="number"
-                            min="1"
-                            max="365"
-                            step="1"
-                            value={row.safetyDays ?? ''}
-                            onChange={(e) => editRow(row.productId, 'safetyDays', e.target.value)}
-                            aria-label={`Safety stock in days for ${row.productName}`}
-                            aria-invalid={Boolean(inputError('safetyDays'))}
-                          />
-                          <span>days = {effectiveSafetyFor(row).toLocaleString()}</span>
-                        </label>
-                      )}
-                      {(inputError('safetyStock') || inputError('safetyDays')) && <small id={`s-policy-error-${row.productId}-safetyStock`} className="s-policy-input-error">{inputError('safetyStock') || inputError('safetyDays')}</small>}
-                    </div>
-
-                    <div className="s-policy-input-wrap">
-                      <input
-                        type="number"
-                        min="0"
-                        max="365"
-                        step="1"
-                        value={row.leadTimeDays ?? ''}
-                        onChange={(e) => editRow(row.productId, 'leadTimeDays', e.target.value)}
-                        aria-label={`Lead time override in days for ${row.productName}`}
-                        aria-invalid={Boolean(inputError('leadTimeDays'))}
-                        aria-describedby={inputError('leadTimeDays') ? `s-policy-error-${row.productId}-leadTimeDays` : undefined}
-                        placeholder={row.supplierLeadTimeDays != null
-                          ? `${row.supplierLeadTimeDays} (supplier)`
-                          : row.defaultLeadTimeDays != null ? `${row.defaultLeadTimeDays} (default)` : 'not set'}
-                        title={inputError('leadTimeDays') || (row.supplierName ? `Supplier: ${row.supplierName}` : 'No supplier linked')}
-                      />
-                      {inputError('leadTimeDays') && <small id={`s-policy-error-${row.productId}-leadTimeDays`} className="s-policy-input-error">{inputError('leadTimeDays')}</small>}
-                    </div>
-
-                    <span className="s-policy-point" title={preview.detail}>
-                      {/* Long numbers slide instead of being cut off (2026-11-18). */}
-                      <strong><MarqueeText>{preview.point}</MarqueeText></strong>
-                      <small>{preview.detail}</small>
-                    </span>
-
-                    <div className="s-policy-status">
-                      <div className="s-mode-toggle" role="radiogroup" aria-label={`Status points for ${row.productName}`}>
-                        {[['auto', 'Formula'], ['manual', 'Manual']].map(([mode, label]) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            role="radio"
-                            aria-checked={(row.statusMode || 'auto') === mode}
-                            className={(row.statusMode || 'auto') === mode ? 'is-active' : ''}
-                            onClick={() => setStatusMode(row, mode)}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      {row.statusMode === 'manual' ? (
-                        <>
-                          <div className="s-manual-points">
-                            <label>
-                              <span className="s-band is-low">Low at</span>
-                              <input
-                                type="number"
-                                min="0"
-                                max={MAX_POLICY_COUNT}
-                                step="1"
-                                value={row.lowPoint ?? ''}
-                                onChange={(e) => editRow(row.productId, 'lowPoint', e.target.value)}
-                                aria-label={`Low point for ${row.productName}`}
-                                aria-invalid={Boolean(inputError('lowPoint'))}
-                                aria-describedby={inputError('lowPoint') ? `s-policy-error-${row.productId}-lowPoint` : undefined}
-                                title={inputError('lowPoint')}
-                              />
-                              {inputError('lowPoint') && <small id={`s-policy-error-${row.productId}-lowPoint`} className="s-policy-input-error">{inputError('lowPoint')}</small>}
-                            </label>
-                            <label>
-                              <span className="s-band is-critical">Critical at</span>
-                              <input
-                                type="number"
-                                min="0"
-                                max={MAX_POLICY_COUNT}
-                                step="1"
-                                value={row.criticalPoint ?? ''}
-                                onChange={(e) => editRow(row.productId, 'criticalPoint', e.target.value)}
-                                aria-label={`Critical point for ${row.productName}`}
-                                aria-invalid={Boolean(inputError('criticalPoint'))}
-                                aria-describedby={inputError('criticalPoint') ? `s-policy-error-${row.productId}-criticalPoint` : undefined}
-                                title={inputError('criticalPoint')}
-                              />
-                              {inputError('criticalPoint') && <small id={`s-policy-error-${row.productId}-criticalPoint`} className="s-policy-input-error">{inputError('criticalPoint')}</small>}
-                            </label>
-                          </div>
-                          {manualError(row)
-                            ? <small className="s-policy-error">{manualError(row)}</small>
-                            : <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(Number(row.criticalPoint), Number(row.lowPoint))}</span></MarqueeText>}
-                        </>
-                      ) : (
-                        /* ===== LONG STATUS NUMBERS SLIDE (2026-11-18) =====
-                           One line; when the numbers are too long they slide
-                           left and back (like the Inventory Value card) instead
-                           of wrapping and making the row taller. */
-                        <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(effectiveSafetyFor(row), preview.point)}</span></MarqueeText>
-                      )}
-                    </div>
-
-                    {/* ===== MAXIMUM (2026-12-04, Overstock) ===== Formula or a typed maximum. */}
-                    {(() => {
-                      const maxPreview = maxPreviewFor(row);
-                      const mode = row.maxMode === 'manual' ? 'manual' : 'formula';
-                      return (
-                        <div className="s-policy-max">
-                          <div className="s-mode-toggle" role="radiogroup" aria-label={`Maximum for ${row.productName}`}>
-                            {[['formula', 'Formula'], ['manual', 'Manual']].map(([value, label]) => (
-                              <button
-                                key={value}
-                                type="button"
-                                role="radio"
-                                aria-checked={mode === value}
-                                className={mode === value ? 'is-active' : ''}
-                                onClick={() => setMaxMode(row, value)}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                          {mode === 'manual' ? (
-                            <label className="s-max-line">
-                              <span>Max</span>
-                              <input
-                                type="number"
-                                min="1"
-                                max={MAX_POLICY_COUNT}
-                                step="1"
-                                value={row.maxPoint ?? ''}
-                                onChange={(e) => editRow(row.productId, 'maxPoint', e.target.value)}
-                                aria-label={`Maximum stock for ${row.productName}`}
-                                aria-invalid={Boolean(inputError('maxPoint') || maxError(row))}
-                                title={inputError('maxPoint') || maxError(row) || 'Above this the product shows as Overstock'}
-                              />
-                            </label>
-                          ) : (
-                            <span className="s-max-line" title={maxPreview.detail}>
-                              <strong>{maxPreview.point == null ? '—' : maxPreview.point.toLocaleString()}</strong>
-                              <label className="s-max-cycle" title={cycleHint(row)}>
-                                <span>every</span>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max="365"
-                                  step="1"
-                                  value={row.orderCycleDays ?? ''}
-                                  placeholder={String(row.orderCycleDefaultDays ?? 30)}
-                                  onChange={(e) => editRow(row.productId, 'orderCycleDays', e.target.value)}
-                                  aria-label={`Days between purchases for ${row.productName}. ${cycleHint(row)}`}
-                                  aria-invalid={Boolean(inputError('orderCycleDays'))}
-                                />
-                                <span>days</span>
-                              </label>
-                            </span>
-                          )}
-                          {(inputError('maxPoint') || inputError('orderCycleDays') || maxError(row))
-                            ? <small className="s-policy-input-error">{inputError('maxPoint') || inputError('orderCycleDays') || maxError(row)}</small>
-                            : <small className="s-max-detail">{mode === 'manual' ? 'Overstock above this' : maxPreview.detail}</small>}
-                        </div>
-                      );
-                    })()}
-
-                    <button
-                      type="button"
-                      className="s-icon-btn"
-                      onClick={() => resetRow(row.productId)}
-                      aria-label={`Reset policy for ${row.productName}`}
-                      title={`Reset to safety stock ${DEFAULT_SAFETY_STOCK}, Low ${DEFAULT_LOW_POINT}, Critical ${DEFAULT_CRITICAL_POINT}`}
-                    >
-                      <RotateCcw size={13} />
-                    </button>
-                  </div>
-                );
-              })}
-
-              {!policyLoading && !policyError && rows.length === 0 && (
-                <div className="s-policy-empty">No products are available in the catalog.</div>
-              )}
-              {!policyLoading && rows.length > 0 && visibleRows.length === 0 && (
-                <div className="s-policy-empty">No products match “{policyQuery}”.</div>
-              )}
-            </div>
-
-            {/* Footer stays visible */}
-            <footer className="s-policy-footer">
-              <span className="s-policy-footer-status">
-                <PageToast message={saveError} type="error" onShown={() => setSaveError('')} />
-                {!saveError && dirty && <span className="s-unsaved"><i aria-hidden="true" /> Unsaved changes</span>}
-                {!saveError && saved && !dirty && <span className="s-saved-flag"><Check size={12} /> Policy applied</span>}
-              </span>
-              <button
-                type="button"
-                className="s-ghost-btn"
-                onClick={discardChanges}
-                disabled={!dirty || saving}
-              >
-                <RotateCcw size={13} /> Discard
-              </button>
-              <button
-                type="button"
-                className="s-primary-btn"
-                onClick={applyChanges}
-                disabled={!dirty || saving || policyLoading || Boolean(policyError)}
-              >
-                {saving ? 'Applying…' : 'Apply Policy'}
-              </button>
-            </footer>
-          </div>
-        )}
-      </section>
+            <button type="button" className="s-ghost-btn s-roles-toggle" onClick={onOpenStockPolicy}>
+              Open Stock Policy <ChevronDown size={13} className="s-roles-chevron s-policy-go" />
+            </button>
+          </header>
+        </section>
+      ) : policySection}
       </div>
       )}
     </div>

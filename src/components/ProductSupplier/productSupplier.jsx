@@ -51,6 +51,8 @@ const DETAIL_FIELDS = [
   { key: 'unitMeasure', label: 'Unit Measure', hint: 'How quantity is counted for this item' },
   { key: 'supplierName', label: 'Supplier', hint: 'Company this item is ordered from', wide: true },
   { key: 'supplierContact', label: 'Supplier Contact', hint: 'Phone or email used when a reorder is raised', wide: true },
+  // Phase 9 follow-up (2026-12-04): the forecast formula chosen in Forecasting.
+  { key: 'forecastMethod', label: 'Forecast Formula', hint: 'Chosen in Forecasting → Formula (Weighted Moving Average by default)', wide: true },
 ];
 
 function ProductImagePreview({ src, name }) {

@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useId } from 'react';
+import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useId, useRef } from 'react';
 import { PageToast } from '../../utils/toast';
 import { createPortal } from 'react-dom';
 import {
@@ -63,6 +63,7 @@ const KEY_COLUMN = {
   categoryBreakdown: (h) => h === 'Inventory Value',
   stockHealth: (h) => h === 'Products',
   overstock: (h) => h === 'Over by',
+  priceChanges: (h) => h === 'New Price',
 };
 /* ===== COLUMN ALIGNMENT (2026-12-03, panel: "Net change is not straight") =====
    Table rule: the first column and name/text columns stay left; number and
@@ -334,7 +335,7 @@ function KpiCard({ card, loading, onOpen, span, reportTitle }) {
 function buildValueTrend(report) {
   const summary = report?.stockSummary;
   const period = report?.period;
-  if (!summary || !period || !Array.isArray(summary.entries)) return { points: [], change: null };
+  if (!summary || !period || !Array.isArray(summary.entries)) return { points: [], changes: 0, change: null };
   const keyOf = (row) => row.productId ?? row.product;
   const cost = new Map();
   let value = 0;
@@ -366,7 +367,8 @@ function buildValueTrend(report) {
     });
   });
   const endValue = Number(summary.kpis?.inventoryValue ?? value);
-  return { points, change: startValue > 0 ? ((endValue - startValue) / startValue) * 100 : null, startValue };
+  const changes = points.reduce((count, point, index) => (index > 0 && Math.abs(point.value - points[index - 1].value) >= 0.005 ? count + 1 : count), 0);
+  return { points, changes, change: startValue > 0 ? ((endValue - startValue) / startValue) * 100 : null, startValue };
 }
 
 function ValueSparkline({ points, formatCurrency }) {
@@ -441,7 +443,8 @@ function InventoryValueCard({ kpis, trend, loading, onOpen, span, formatCurrency
           each price batch at its own price{kpis.unpricedProducts ? ` · ${kpis.unpricedProducts} without a price` : ''}
         </div>
       </div>
-      <ValueSparkline points={loading ? [] : trend.points} formatCurrency={formatCurrency} />
+      {/* A line that changed only once looks flat-then-jump (2026-12-04, polish): show it from 2 changes up. */}
+      <ValueSparkline points={loading || trend.changes < 2 ? [] : trend.points} formatCurrency={formatCurrency} />
     </div>
   );
 }
@@ -597,21 +600,28 @@ function entryChanges(report, formatCurrency) {
     return field === 'Unit price' ? formatCurrency(Number(value)) : String(value);
   };
   const ordered = [...entries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.id || 0) - (b.id || 0)));
+  // 2026-12-04 (polish): the server sends each product's last price before
+  // the period, so the first entry of the period can show a price change too.
+  const before = report?.stockSummary?.lastPrices || {};
   const lastPrice = new Map();
   const marks = new Map();
+  const priceRows = [];   // the Price Changes report
   let priceChanges = 0;
   let edited = 0;
   ordered.forEach((entry) => {
     const list = [];
-    if ((entry.type === 'Stock In' || entry.type === 'Stock Out') && entry.unitPrice != null) {
+    if ((entry.type === 'Stock In' || entry.type === 'Stock Out') && entry.unitPrice != null && Number(entry.unitPrice) > 0) {
       const key = `${entry.productId || entry.product}|${entry.type}`;
-      const before = lastPrice.get(key);
-      if (before != null && Math.abs(before - entry.unitPrice) >= 0.005) {
-        const up = entry.unitPrice > before;
-        list.push({ kind: up ? 'price-up' : 'price-down', text: `Price ${up ? '↑' : '↓'} ${formatCurrency(before)} → ${formatCurrency(entry.unitPrice)}` });
+      const previous = lastPrice.has(key)
+        ? lastPrice.get(key)
+        : (before[entry.productId]?.[entry.type === 'Stock In' ? 'in' : 'out'] ?? null);
+      if (previous != null && Math.abs(previous - entry.unitPrice) >= 0.005) {
+        const up = entry.unitPrice > previous;
+        list.push({ kind: up ? 'price-up' : 'price-down', text: `Price ${up ? '↑' : '↓'} ${formatCurrency(previous)} → ${formatCurrency(entry.unitPrice)}` });
         priceChanges += 1;
+        priceRows.push({ date: entry.date, id: entry.id, productId: entry.productId, product: entry.product, type: entry.type, from: previous, to: Number(entry.unitPrice), how: 'New price', by: entry.recordedBy || '' });
       }
-      lastPrice.set(key, entry.unitPrice);
+      lastPrice.set(key, Number(entry.unitPrice));
     }
     if (entry.type === 'Correction') list.push({ kind: 'correction', text: 'Correction' });
     const edits = editsById.get(entry.id);
@@ -625,7 +635,44 @@ function entryChanges(report, formatCurrency) {
     }
     marks.set(entry.id, list);
   });
-  return { ordered, marks, priceChanges, edited };
+  // Unit prices edited after they were recorded (stock.edit activity log).
+  const typeById = new Map(entries.map((entry) => [entry.id, entry.type]));
+  (report?.stockSummary?.edits || []).forEach((edit) => {
+    (edit.changes || []).filter((change) => change.field === 'Unit price').forEach((change) => {
+      const from = change.from === null || change.from === '' || change.from === undefined ? null : Number(change.from);
+      const to = change.to === null || change.to === '' || change.to === undefined ? null : Number(change.to);
+      if (from === to) return;
+      priceRows.push({
+        date: shopDateOf(edit.at),
+        id: edit.movementId,
+        productId: edit.productId,
+        product: edit.product || '—',
+        type: typeById.get(edit.movementId) || '',
+        from,
+        to,
+        how: 'Edited',
+        by: edit.by || '',
+      });
+    });
+  });
+  priceRows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.id || 0) - (a.id || 0)));   // newest first
+  return { ordered, marks, priceChanges, edited, priceRows };
+}
+
+/* "2026-12-04T07:40:00Z" → the shop's date "2026-12-04" (Asia/Manila). */
+function shopDateOf(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso).slice(0, 10);
+  return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+}
+
+/* Price Changes report cells (2026-12-04, polish). */
+const PRICE_TYPE = { 'Stock In': 'Stock In (buying)', 'Stock Out': 'Stock Out (selling)' };
+function priceChangeText(from, to) {
+  if (from == null || to == null || !(from > 0)) return '—';
+  const pct = ((to - from) / from) * 100;
+  return `${pct >= 0 ? '↑' : '↓'} ${Math.abs(pct).toFixed(1)}%`;
 }
 
 /* ===== KPI: Stock Health (small interactive donut; click = full report) ===== */
@@ -675,7 +722,7 @@ function StockHealthKpi({ rows, onOpen, span }) {
               <span key={p.key} data-tip={tip(p)}><i className={`is-${p.key}`} />{p.value.toLocaleString()}</span>
             ))}
           </div>
-          <div className="rr-kpi-sub">in stock · {total.toLocaleString()} products</div>
+          <div className="rr-kpi-sub" title={`${healthy}% of ${total.toLocaleString()} products are in stock`}>{total.toLocaleString()} product{total === 1 ? '' : 's'}</div>
         </div>
       </div>
     </div>
@@ -683,7 +730,7 @@ function StockHealthKpi({ rows, onOpen, span }) {
 }
 
 /* ===== CARD: Stock Changes (every movement with its changes) ===== */
-function StockChangesCard({ report, formatCurrency, onOpen, periodText, span }) {
+function StockChangesCard({ report, formatCurrency, onOpen, onOpenPrices, periodText, span }) {
   const [show, setShow] = useState('all');
   const [listRef, fit] = useFitCount(40, { min: 3, max: 14, fallback: 6 });
   const { ordered, marks, priceChanges, edited } = useMemo(() => entryChanges(report, formatCurrency), [report, formatCurrency]);
@@ -697,34 +744,48 @@ function StockChangesCard({ report, formatCurrency, onOpen, periodText, span }) 
       </CardHead>
       <div className="rr-changes-sum">
         <span><b>{ordered.length.toLocaleString()}</b> entries</span>
-        <span className="is-price"><b>{priceChanges.toLocaleString()}</b> price change{priceChanges === 1 ? '' : 's'}</span>
+        {onOpenPrices ? (
+          <button type="button" className="rr-sum-link is-price" onClick={stopOpen(onOpenPrices)} title="Open the Price Changes report">
+            <b>{priceChanges.toLocaleString()}</b> price change{priceChanges === 1 ? '' : 's'}
+          </button>
+        ) : (
+          <span className="is-price"><b>{priceChanges.toLocaleString()}</b> price change{priceChanges === 1 ? '' : 's'}</span>
+        )}
         <span className="is-edit"><b>{edited.toLocaleString()}</b> edited</span>
       </div>
       <div className="rr-rows" ref={listRef}>
         {rows.length === 0 ? (
-          <p className="rr-empty-line">{show === 'all' ? 'No stock entries in this period.' : 'No price changes or edits in this period.'}</p>
-        ) : rows.map((entry) => {
+          <p className="rr-empty-line">{show === 'all' ? 'No stock entries in the last 8 weeks.' : 'No price changes or edits in the last 8 weeks.'}</p>
+        ) : rows.map((entry, index) => {
           const entryMarks = marks.get(entry.id) || [];
+          const [firstMark, ...moreMarks] = entryMarks;
           const sign = entry.change >= 0 ? '+' : '−';
           return (
             <div
               key={entry.id || `${entry.product}-${entry.date}-${entry.change}`}
               className={`rr-change-row${entryMarks.length ? ' is-marked' : ''}`}
+              style={{ '--i': index }}
               data-tip={`${entry.product}\n${entry.type} ${sign}${Math.abs(entry.change)} on ${formatPeriodDate(entry.date)}${entry.unitPrice != null ? ` at ${formatCurrency(entry.unitPrice)} each` : ''}\nStock after: ${entry.stockAfter}${entry.recordedBy ? `\nRecorded by ${entry.recordedBy}` : ''}${entryMarks.length ? `\n${entryMarks.map((m) => m.tip || m.text).join('\n')}` : ''}`}
             >
               <span className={`rr-change-qty ${entry.change >= 0 ? 'is-in' : 'is-out'}`}>{sign}{Math.abs(entry.change).toLocaleString()}</span>
               <span className="rr-change-main">
                 <span className="rr-change-name">{entry.product}</span>
+                {/* One line: type · date · price, then at most one mark (+N; hover shows all). */}
                 <span className="rr-change-sub">
-                  {entry.type} · {shortLabel(formatPeriodDate(entry.date))}{entry.unitPrice != null && entry.type !== 'Correction' ? ` · ${formatCurrency(entry.unitPrice)}` : ''}
+                  <span className="rr-change-sub-text">
+                    {entry.type} · {shortLabel(formatPeriodDate(entry.date))}{entry.unitPrice != null && entry.type !== 'Correction' ? ` · ${formatCurrency(entry.unitPrice)}` : ''}
+                  </span>
+                  {firstMark && <span className={`rr-chg rr-chg--${firstMark.kind}`}>{firstMark.text}</span>}
+                  {moreMarks.length > 0 && <span className="rr-chg rr-chg--more">+{moreMarks.length}</span>}
                 </span>
-              </span>
-              <span className="rr-change-marks">
-                {entryMarks.map((m) => <span key={m.kind} className={`rr-chg rr-chg--${m.kind}`}>{m.text}</span>)}
               </span>
             </div>
           );
         })}
+      </div>
+      <div className="rr-foot">
+        <span>{list.length ? `Showing ${rows.length.toLocaleString()} of ${list.length.toLocaleString()} · newest first` : 'Nothing to show'}</span>
+        {onOpen && <span className="rr-open">View all <ChevronRight size={12} /></span>}
       </div>
     </div>
   );
@@ -745,9 +806,10 @@ function MoversCard({ fastSlow, loading, onOpen, periodText, span }) {
       <div className="rr-rows" ref={listRef}>
         {shown.length === 0 ? (
           <p className="rr-empty-line">{loading ? 'Loading…' : side === 'fast' ? 'No sales in this period.' : 'No slow-moving products in stock.'}</p>
-        ) : shown.map((item) => (
+        ) : shown.map((item, index) => (
           <div
             key={item.productId || item.product}
+            style={{ '--i': index }}
             className="rr-bar-row rr-mover-row"
             data-tip={`${item.product}\n${Number(item.unitsSold).toLocaleString()} units sold${item.category && item.category !== '—' ? `\n${item.category}` : ''}${item.stock != null ? `\n${Number(item.stock).toLocaleString()} in stock` : ''}`}
           >
@@ -807,6 +869,23 @@ function buildTableTabs(report, sectionByKey, formatCurrency, isToday) {
   if (overstock) {
     tabs.push({ key: 'overstock', label: 'Overstock', reportKey: 'overstock', note: 'most over first', headers: overstock.headers, rows: overstock.rows });
   }
+  const prices = sectionByKey.get('priceChanges');
+  if (prices) {
+    tabs.push({
+      key: 'priceChanges',
+      label: 'Price Changes',
+      reportKey: 'priceChanges',
+      note: 'newest first',
+      headers: ['Product', 'Date', 'Price', 'Change', 'How'],
+      rows: (prices.priceRows || []).map((r) => [
+        r.product,
+        shortLabel(formatPeriodDate(r.date)),
+        `${r.from != null ? formatCurrency(r.from) : '—'} → ${r.to != null ? formatCurrency(r.to) : '—'}`,
+        priceChangeText(r.from, r.to),
+        r.how === 'Edited' ? 'Edited' : (r.type === 'Stock In' ? 'Buying' : 'Selling'),
+      ]),
+    });
+  }
   const category = sectionByKey.get('categoryBreakdown');
   if (category) {
     tabs.push({ key: 'categoryBreakdown', label: 'By Category', reportKey: 'categoryBreakdown', note: 'most products first', headers: category.headers, rows: category.rows });
@@ -825,6 +904,28 @@ function buildTableTabs(report, sectionByKey, formatCurrency, isToday) {
   }
   return tabs;
 }
+
+/* Short column titles for the small table (2026-12-04, polish): long ones
+   were cut ("ANNUAL DEMA…"). Hover shows the full title; the pop-up and
+   the exports keep the full titles. */
+const SHORT_HEADER = {
+  'Annual Demand': 'Per Year',
+  'Date Computed': 'Date',
+  'Computed By': 'By',
+  'Reorder Point (Low at)': 'Low at',
+  'Critical at': 'Critical',
+  'Days in Stock': 'Days',
+  'Inventory Value': 'Value',
+  'Units in Stock': 'Units',
+  'Low / Critical / Out': 'Need Action',
+  'Days of Stock': 'Days Left',
+  'Current Stock': 'Stock',
+  'Stock at End': 'Stock',
+};
+const shortHeader = (header) => {
+  if (SHORT_HEADER[header]) return SHORT_HEADER[header];
+  return /^Stock on /.test(header) ? 'Stock' : header;
+};
 
 function TableCard({ tabs, activeKey, onPick, sectionByKey, onOpenReport, canExport, loading, span }) {
   const [bodyRef, fit] = useFitCount(37, { min: 3, max: 14, fallback: 6, reserve: 36 });
@@ -848,17 +949,17 @@ function TableCard({ tabs, activeKey, onPick, sectionByKey, onOpenReport, canExp
         ))}
       </div>
       <div className="rr-table-body" ref={bodyRef} role="tabpanel">
-        <table className="rr-table">
+        <table className={`rr-table is-${tab.key}`}>
           <thead>
-            <tr>{tab.headers.map((header) => <th key={header} title={header}>{header}</th>)}</tr>
+            <tr>{tab.headers.map((header) => <th key={header} title={header}>{shortHeader(header)}</th>)}</tr>
           </thead>
           <tbody>
             {shown.length === 0 ? (
               <tr><td colSpan={tab.headers.length} className="rr-table-empty">{loading ? 'Loading…' : (section?.emptyText || 'No rows in this period.')}</td></tr>
             ) : shown.map((row, rowIndex) => (
-              <tr key={`${row[0]}-${rowIndex}`}>
+              <tr key={`${row[0]}-${rowIndex}`} style={{ '--i': rowIndex }}>
                 {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} title={typeof cell === 'string' && !BADGE[cell] ? cell : undefined}>
+                  <td key={cellIndex} data-label={shortHeader(tab.headers[cellIndex])} title={typeof cell === 'string' && !BADGE[cell] ? cell : undefined}>
                     {BADGE[cell] ? <Badge label={cell} text={SHORT_BADGE[cell]} /> : <span className="rr-cell-text">{cell}</span>}
                   </td>
                 ))}
@@ -933,7 +1034,8 @@ function buildSections(report, formatCurrency) {
       ]), 'No products found.');
     /* Second table (2026-12-03, team request): one row per stock entry in the
        period, so a product shows once for each date it moved. */
-    const { marks } = entryChanges(report, formatCurrency);
+    const changeInfo = entryChanges(report, formatCurrency);
+    const { marks } = changeInfo;
     add('stockEntries', 'Stock Entries in the Period', `Every stock entry from ${span}, products A–Z then date, with its own unit price. Change = price changed from the previous entry of the same type, edited after it was recorded, or a count correction. Stock After starts from the stock at the start of the period.`,
       ['Product', 'Date', 'Type', 'Qty', 'Unit Price', 'Stock After', 'Change'],
       (report.stockSummary.entries || []).map((e) => [
@@ -943,6 +1045,23 @@ function buildSections(report, formatCurrency) {
         (marks.get(e.id) || []).map((m) => m.text).join(' · ') || '—',
       ]),
       'No stock entries in this period.');
+    /* Price Changes (2026-12-04, polish — team request): every price change
+       of the period, new prices and edited prices. */
+    const { priceRows } = changeInfo;
+    add('priceChanges', 'Price Changes', `Every price change from ${span}: a Stock In (buying) or Stock Out (selling) price that differs from the product's previous entry of the same type (the first entry of the period is compared with the last price before it), and unit prices edited after they were recorded.`,
+      ['Product', 'Date', 'Type', 'Old Price', 'New Price', 'Change', 'How', 'Recorded By'],
+      priceRows.map((r) => [
+        r.product,
+        formatPeriodDate(r.date),
+        PRICE_TYPE[r.type] || r.type || '—',
+        r.from != null ? formatCurrency(r.from) : '—',
+        r.to != null ? formatCurrency(r.to) : '—',
+        priceChangeText(r.from, r.to),
+        r.how,
+        r.by || '—',
+      ]),
+      'No price changes in this period.');
+    sections[sections.length - 1].priceRows = priceRows;
   } else if (report?.stockSummary) {
     add('stockSummary', 'Stock Summary', 'Current stock, value and status of every product. Each Stock In price is its own batch (oldest units sold first); Value = each batch × its own price.',
       ['Product', 'Category', 'Stock', 'Price Batches', 'Value', 'Status'],
@@ -994,20 +1113,25 @@ function buildSections(report, formatCurrency) {
       (report.fastSlowMoving.rows || []).map((r) => [r.movement, r.rank, r.product, r.category, r.unitsSold, r.stock]),
       'No products to rank yet.');
   }
+  /* Formula = the forecast formula chosen for each product in Forecasting
+     (Phase 9; Weighted Moving Average unless another was picked). */
+  const formulaText = (r) => `${r.formula || 'Weighted Moving Average'}${r.fallback ? ' (same months last year)' : ''}`;
   if (report?.demandForecast && period) {
-    add('demandForecast', 'Demand Forecast Summary', `This month's forecast (it always looks ahead): 3-month Weighted Moving Average plus any active seasonal event. Units Sold in Period = Stock Out + Past Sales from ${span}. Units Needed = safety stock + sales during the lead time + this month's forecast − current stock.`,
-      ['Product', 'Current Stock', 'Units Sold in Period', 'Forecasted Demand', 'Units Needed', 'Confidence'],
+    add('demandForecast', 'Demand Forecast Summary', `This month's forecast (it always looks ahead): each product's chosen formula (Weighted Moving Average unless another was picked in Forecasting) plus any active seasonal event. Units Sold in Period = Stock Out + Past Sales from ${span}. Units Needed = safety stock + sales during the lead time + this month's forecast − current stock.`,
+      ['Product', 'Current Stock', 'Units Sold in Period', 'Forecasted Demand', 'Formula', 'Units Needed', 'Confidence'],
       (report.demandForecast.rows || []).map((r) => [
         r.product, r.currentStock, r.unitsSoldInPeriod ?? 0,
         `${r.forecastedDemand}${r.adjustmentPct ? ` (${r.adjustmentPct > 0 ? '+' : ''}${r.adjustmentPct}%)` : ''}`,
+        formulaText(r),
         r.suggestedReorder, r.confidence,
       ]), 'No completed month of sales yet — record Stock Out in Stock Control or add Past Sales in Forecasting.');
   } else if (report?.demandForecast) {
-    add('demandForecast', 'Demand Forecast Summary', "This month's forecast: 3-month Weighted Moving Average plus any active seasonal event. Units Needed = safety stock + sales during the lead time + this month's forecast − current stock (a guide; the Economic Order Quantity is in the calculator).",
-      ['Product', 'Current Stock', 'Forecasted Demand', 'Units Needed', 'Confidence'],
+    add('demandForecast', 'Demand Forecast Summary', "This month's forecast: each product's chosen formula (Weighted Moving Average unless another was picked in Forecasting) plus any active seasonal event. Units Needed = safety stock + sales during the lead time + this month's forecast − current stock (a guide; the Economic Order Quantity is in the calculator).",
+      ['Product', 'Current Stock', 'Forecasted Demand', 'Formula', 'Units Needed', 'Confidence'],
       (report.demandForecast.rows || []).map((r) => [
         r.product, r.currentStock,
         `${r.forecastedDemand}${r.adjustmentPct ? ` (${r.adjustmentPct > 0 ? '+' : ''}${r.adjustmentPct}%)` : ''}`,
+        formulaText(r),
         r.suggestedReorder, r.confidence,
       ]), 'No completed month of sales yet — record Stock Out in Stock Control or add Past Sales in Forecasting.');
   }
@@ -1153,7 +1277,12 @@ function buildCards(report, formatCurrency, periodText = '') {
   if (report?.inventoryAging) {
     const rows = report.inventoryAging.rows || [];
     const aging = rows.filter((r) => r.status === 'Aging' || r.status === 'Slow Mover').length;
-    cards.push({ key: 'aging', report: 'inventoryAging', Icon: Hourglass, tone: 'warn', label: 'Aging Stock', value: aging.toLocaleString(), sub: `over 60 days · of ${rows.length.toLocaleString()} in stock` });
+    // 2026-12-04 (team): when nothing is over 60 days, say how old the oldest is.
+    const oldest = Math.max(-1, ...rows.map((r) => (r.daysInStock == null ? -1 : Number(r.daysInStock))));
+    const sub = aging === 0 && oldest >= 0
+      ? `oldest item: ${oldest.toLocaleString()} day${oldest === 1 ? '' : 's'}`
+      : `over 60 days · of ${rows.length.toLocaleString()} in stock`;
+    cards.push({ key: 'aging', report: 'inventoryAging', Icon: Hourglass, tone: 'warn', label: 'Aging Stock', value: aging.toLocaleString(), sub });
   }
   return cards;
 }
@@ -1203,8 +1332,9 @@ const fileNameOf = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').re
    The server builds the reports for the chosen period, so the totals in the
    file match the period (nothing is only filtered on screen).
    Products by Category and Stock Health are made from the Stock Summary. */
-const SOURCE_SECTION = { categoryBreakdown: 'stockSummary', stockHealth: 'stockSummary', stockEntries: 'stockSummary', overstock: 'stockSummary' };
+const SOURCE_SECTION = { categoryBreakdown: 'stockSummary', stockHealth: 'stockSummary', stockEntries: 'stockSummary', overstock: 'stockSummary', priceChanges: 'stockSummary' };
 const PERIOD_NOTE = {
+  priceChanges: 'Every new or edited price in the period (buying and selling), with the old and the new price.',
   stockEntries: 'One row per stock entry in the period, with its unit price and what changed (price, edit, correction).',
   stockSummary: 'Table 1: one row per product (stock at the start, Stock In, Stock Out, stock on the last day). Table 2: one row per stock entry in the period, so a product repeats for each date it moved.',
   categoryBreakdown: 'Uses each product\'s stock on the last day of the period.',
@@ -1584,6 +1714,20 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
 
   const firstLoad = loading && !report;   // keep old numbers on screen while refreshing
 
+  /* ===== FIRST-LOAD ANIMATION (2026-12-04, polish) =====
+     Bars grow, the donut draws in, chart lines draw left → right and rows
+     fade in — only for a moment after the cards first appear, so the
+     5-second refresh never replays them (reports.css "FIRST-LOAD MOTION"). */
+  const [intro, setIntro] = useState(false);
+  const introShown = useRef(false);
+  useEffect(() => {
+    if (!report || introShown.current || !isActive) return undefined;
+    introShown.current = true;
+    setIntro(true);
+    const timer = window.setTimeout(() => setIntro(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [report, isActive]);
+
   /* Export report: every report for the chosen time period, one file
      (2026-12-03, panel: one Export button → Excel or PDF → time period). */
   const exportFullForPeriod = async (format, chosen, printTab) => {
@@ -1667,7 +1811,7 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
       {firstLoad ? (
         <div className="rr-loading ui-loading">Loading reports…</div>
       ) : report && (
-        <div className={`rr-grid${loading ? ' is-refreshing' : ''}`} ref={fillGridToBottom} style={gridStyle} aria-busy={loading || undefined}>
+        <div className={`rr-grid${loading ? ' is-refreshing' : ''}${intro ? ' is-intro' : ''}`} ref={fillGridToBottom} style={gridStyle} aria-busy={loading || undefined}>
           {hasHero && (
             <InventoryValueCard
               kpis={kpis}
@@ -1709,6 +1853,7 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
               report={report}
               formatCurrency={formatCurrency}
               onOpen={opener('stockEntries')}
+              onOpenPrices={opener('priceChanges')}
               periodText={periodText}
               span={hasChart ? 4 : 12}
             />

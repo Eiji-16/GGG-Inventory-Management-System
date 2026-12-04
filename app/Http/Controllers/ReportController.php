@@ -285,7 +285,9 @@ class ReportController extends Controller
      */
     private function unitCosts($products, ?Carbon $asOf = null): array
     {
+        $onlyIds = count($products) <= 50 ? collect($products)->pluck('id')->all() : null;
         $latestInPrice = StockMovement::query()
+            ->when($onlyIds !== null, fn ($query) => $query->whereIn('product_id', $onlyIds))
             ->where('movement_type', 'in')
             ->where('is_adjustment', false)
             ->where('unit_price', '>', 0)   // a price of 0 is "no price" (2026-11-17)
@@ -324,7 +326,10 @@ class ReportController extends Controller
     private function priceLots($products, array $stockByProduct, ?Carbon $asOf = null): array
     {
         $fallback = $this->unitCosts($products, $asOf);   // product cost, else latest Stock In price
+        // One product (Stock Control's Movement History): read only its entries.
+        $onlyIds = count($products) <= 50 ? collect($products)->pluck('id')->all() : null;
         $rows = StockMovement::query()
+            ->when($onlyIds !== null, fn ($query) => $query->whereIn('product_id', $onlyIds))
             ->when($asOf, fn ($query) => $query->where('movement_date', '<', $asOf->copy()->addDay()->toDateString()))
             ->orderBy('movement_date')
             ->orderBy('id')
@@ -519,7 +524,66 @@ class ReportController extends Controller
             'rows' => $rows,
             'entries' => $this->stockEntriesForPeriod($products, $ledger, $from, $to),
             'edits' => $this->stockEditsForPeriod($from, $to),
+            // 2026-12-04 (polish): each product's last Stock In / Stock Out
+            // price before the period, so the first entry of the period can
+            // also show "Price ↑/↓ old → new" (Stock Changes, Price Changes).
+            'lastPrices' => $this->lastPricesBefore($from, $to),
         ];
+    }
+
+    /**
+     * The last saved price of each product before $from, per type:
+     * ['PRD-1' => ['in' => 12.0, 'out' => 18.5]]. Corrections and price 0
+     * ("no price") are skipped, like the price marks.
+     */
+    private function lastPricesBefore(Carbon $from, Carbon $to): array
+    {
+        $latest = [];
+        StockMovement::query()
+            ->join('products', 'products.id', '=', 'stock_movements.product_id')
+            // Only products that moved inside the period (the ones the marks need).
+            ->whereIn('stock_movements.product_id', fn ($query) => $query->select('product_id')
+                ->from('stock_movements')
+                ->whereNull('deleted_at')
+                ->where('movement_date', '>=', $from->toDateString())
+                ->where('movement_date', '<', $to->copy()->addDay()->toDateString()))
+            ->where('stock_movements.is_adjustment', false)
+            ->where('stock_movements.unit_price', '>', 0)
+            ->where('stock_movements.movement_date', '<', $from->toDateString())
+            ->orderBy('stock_movements.movement_date')
+            ->orderBy('stock_movements.id')
+            ->toBase()
+            ->get(['products.code', 'stock_movements.movement_type', 'stock_movements.unit_price'])
+            ->each(function ($row) use (&$latest): void {
+                // Oldest first, so the last one written is the latest.
+                $latest[$row->code][$row->movement_type === 'in' ? 'in' : 'out'] = round((float) $row->unit_price, 2);
+            });
+
+        return $latest;
+    }
+
+    /**
+     * GET /api/price-batches?product={code} (2026-12-04, polish): the price
+     * batches of one product's stock today — "5 left at ₱12 · 8 at ₱15" in
+     * Stock Control's Movement History. Same rule as the Reports value
+     * (each Stock In price is its own batch, oldest sold first).
+     */
+    public function priceBatches(Request $request): JsonResponse
+    {
+        $data = $request->validate(['product' => ['required', 'string', 'max:100']]);
+        $product = Product::query()->withoutPhoto()->where('code', $data['product'])->firstOrFail();
+        $batch = $this->priceLots(collect([$product]), [$product->id => (int) $product->stock_on_hand])[$product->id];
+
+        return response()->json([
+            'productId' => $product->code,
+            'stock'     => (int) $product->stock_on_hand,
+            'lots'      => array_values(array_filter($batch['lots'], fn ($lot) => (int) $lot['qty'] > 0)),
+            'value'     => $batch['hasPrice'] ? $batch['value'] : null,
+            'unitCost'  => $batch['priced'] > 0 ? round($batch['value'] / $batch['priced'], 2) : null,
+            'unpriced'  => $batch['unpriced'],
+            // A product's own unit cost is used for the whole stock.
+            'ownCost'   => $product->unit_cost !== null && (float) $product->unit_cost > 0,
+        ]);
     }
 
     /**
@@ -852,19 +916,20 @@ class ReportController extends Controller
         ]);
 
         // Rank every product that sold or still has stock, then split the
-        // ranking: the top half (max 5) is fast-moving, the bottom half of the
-        // in-stock items (max 5) is slow-moving. The lists never overlap, so a
-        // small catalog still shows both sides.
+        // ranking: the top half (max 10) is fast-moving, the bottom half of the
+        // in-stock items (max 10) is slow-moving. The lists never overlap, so a
+        // small catalog still shows both sides. (Max 5 before 2026-12-04: tall
+        // screens had empty space under the bars.)
         $ranked = $items->filter(fn ($i) => $i['unitsSold'] > 0 || $i['stock'] > 0)
             ->sortBy([['unitsSold', 'desc'], ['stock', 'asc']])
             ->values();
-        $fastCount = min(5, (int) ceil($ranked->count() / 2));
+        $fastCount = min(10, (int) ceil($ranked->count() / 2));
         $fast = $ranked->take($fastCount)->filter(fn ($i) => $i['unitsSold'] > 0)->values();
 
         $fastIds = $fast->pluck('productId')->all();
         $slow = $ranked->filter(fn ($i) => $i['stock'] > 0 && ! in_array($i['productId'], $fastIds, true))
             ->sortBy([['unitsSold', 'asc'], ['stock', 'desc']])
-            ->take(5)
+            ->take(10)
             ->values();
 
         $rows = [];
@@ -951,6 +1016,9 @@ class ReportController extends Controller
                 'forecastedDemand' => round($monthly, 1),
                 'suggestedReorder' => $suggested,
                 'confidence'       => $forecast['confidence'],
+                // Phase 9 follow-up (2026-12-04): the formula used for this product.
+                'formula'          => $forecast['methodName'] ?? SalesForecastService::FORMULA,
+                'fallback'         => ($forecast['fallback'] ?? null) !== null,
             ];
             if ($soldInPeriod !== null) {
                 $rows[array_key_last($rows)]['unitsSoldInPeriod'] = (int) ($soldInPeriod[$p->id] ?? 0)

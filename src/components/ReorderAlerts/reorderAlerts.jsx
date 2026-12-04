@@ -505,7 +505,7 @@ export default function ReorderAlerts({
               <button
                 type="button"
                 className={`ra-order-btn is-urgent ra-bulk-btn${canBulk ? ' is-ready' : ''}`}
-                onClick={() => { if (canBulk) setBulkItems(selectedAlerts); }}
+                onClick={() => { if (canBulk) setBulkItems(selectedAlerts.map((item) => ({ ...item, incoming: deliveryFor(item)?.incoming ?? 0 }))); }}
                 disabled={!canBulk}
                 title={bulkHint}
               >

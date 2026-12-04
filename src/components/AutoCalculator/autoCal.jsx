@@ -642,8 +642,17 @@ export default function AutoCalculatorDesign({
 
   const forecastLine = activeForecastContext && (() => {
     const unit = activeForecastContext.periodType;
-    const per = Number(activeForecastContext.adjustedForecast);
     const periods = activeForecastContext.annualPeriods || (unit === 'week' ? 52 : unit === 'year' ? 1 : 12);
+    /* 2026-12-04 (team): annual demand = base forecast × periods, each
+       seasonal event counted only for its own dates (server). Older saved
+       handoffs (no yearlyAdjustmentPct) keep the old explanation. */
+    if (activeForecastContext.yearlyAdjustmentPct !== undefined) {
+      const base = Number(activeForecastContext.baseForecast);
+      const pct = Number(activeForecastContext.yearlyAdjustmentPct) || 0;
+      const events = pct ? ` ${pct >= 0 ? '+' : ''}${pct}% for seasonal events on their own dates` : '';
+      return `Forecast ${fmtSmart(base)} units/${unit} × ${periods}${events} = ${fmt(activeForecastContext.annualDemand)} units/year`;
+    }
+    const per = Number(activeForecastContext.adjustedForecast);
     const seasonal = activeForecastContext.seasonalEnabled
       ? ` (includes ${activeForecastContext.adjustmentPct >= 0 ? '+' : ''}${activeForecastContext.adjustmentPct}% ${activeForecastContext.seasonalEvent})`
       : '';
@@ -995,6 +1004,12 @@ export default function AutoCalculatorDesign({
                 )}
               </p>
               {stockStatus && <p className={`eq-status is-${stockStatus.tone}`}>{stockStatus.text}</p>}
+              {/* Phase 6 follow-up (2026-12-04): the professor's PDF "Order = Maximum − Balance", shown beside the Economic Order Quantity (not used as the answer). */}
+              {selectedProduct && selectedProduct.maximumLevel != null && currentStock !== null && (
+                <p className="eq-sentence hint-text" title={`Maximum inventory ${fmt(Number(selectedProduct.maximumLevel))} − ${fmt(currentStock)} on hand (Safety Stock Policy → Maximum)`}>
+                  Up to its maximum level: <strong>{fmt(Math.max(0, Number(selectedProduct.maximumLevel) - currentStock))} unit{Math.max(0, Number(selectedProduct.maximumLevel) - currentStock) === 1 ? '' : 's'}</strong> (maximum {fmt(Number(selectedProduct.maximumLevel))} − {fmt(currentStock)} on hand).
+                </p>
+              )}
 
               <table className="eq-costs">
                 <tbody>

@@ -89,12 +89,15 @@ class EoqCalculationPersistenceTest extends TestCase
             'is_active' => true,
         ]);
 
+        // 2026-12-04 (team): annual demand = base forecast × 12, the event
+        // counted only for its own dates: 28.3 × 12 × (1 + 25% × 31 ÷ 365 days)
+        // = 339.6 × 1.0212 = 347 (was the adjusted 35.4 × 12 = 425).
         $this->actingAs($user)->postJson('/calculations', [
             'formula' => 'EOQ',
             'productId' => $product->code,
             'demandSource' => 'forecast',
             'inputs' => [
-                'annualDemand' => 425,
+                'annualDemand' => 347,
                 'orderingCost' => 500,
                 'holdingCost' => 50,
             ],
@@ -109,11 +112,13 @@ class EoqCalculationPersistenceTest extends TestCase
                 'adjustedForecast' => 35.4,
             ],
         ])->assertCreated()
-            ->assertJsonPath('recommendedOrderQuantity', 92);
+            // sqrt(2 × 347 × 500 ÷ 50) = 83.3 → 83
+            ->assertJsonPath('recommendedOrderQuantity', 83);
 
         $log = ActivityLog::where('action', 'formula.compute')->firstOrFail();
         $this->assertSame('forecast', $log->meta['demandSource']);
-        $this->assertSame(425, $log->meta['inputs']['annualDemand']);
+        $this->assertSame(347, $log->meta['inputs']['annualDemand']);
+        $this->assertEquals(2.12, $log->meta['forecast']['yearlyAdjustmentPct']);
         $this->assertSame('2026-05-01', $log->meta['forecast']['forecastPeriod']);
         $this->assertEquals(28.3, $log->meta['forecast']['baseForecast']);
         $this->assertEquals(35.4, $log->meta['forecast']['adjustedForecast']);
@@ -123,9 +128,9 @@ class EoqCalculationPersistenceTest extends TestCase
             ->assertOk()
             ->assertJsonPath('autoCalculator.rows.0.demandSource', 'forecast')
             ->assertJsonPath('autoCalculator.rows.0.productId', $product->code)
-            ->assertJsonPath('autoCalculator.rows.0.annualDemand', 425)
+            ->assertJsonPath('autoCalculator.rows.0.annualDemand', 347)
             ->assertJsonPath('autoCalculator.rows.0.forecast.forecastPeriod', '2026-05-01')
-            ->assertJsonPath('autoCalculator.rows.0.recommendedOrderQuantity', 92);
+            ->assertJsonPath('autoCalculator.rows.0.recommendedOrderQuantity', 83);
     }
 
     public function test_order_now_forecast_handoff_is_accepted_with_prorated_seasonal_demand(): void
@@ -155,8 +160,13 @@ class EoqCalculationPersistenceTest extends TestCase
         ])->assertOk()->json();
         $this->assertEquals(10, $forecast['adjustmentPct']);          // 31% × 10 ÷ 31 days
         $this->assertEquals(31.1, $forecast['adjustedForecast']);     // 28.3 × 1.10
-        $annualDemand = (int) round($forecast['adjustedForecast'] * 12); // per month × 12, once
-        $this->assertSame(373, $annualDemand);
+        // 2026-12-04 (team): the server's annual demand counts the 10-day
+        // event only for its 10 days of the year: 28.3 × 12 × (1 + 31% × 10 ÷ 365)
+        // = 339.6 × 1.0085 = 342 (not May's adjusted 31.1 × 12 = 373).
+        $annualDemand = $forecast['annualDemand'];
+        $this->assertSame(342, $annualDemand);
+        $this->assertEquals(0.85, $forecast['annualDemandDetail']['yearlyAdjustmentPct']);
+        $this->assertSame(12, $forecast['annualDemandDetail']['periodsPerYear']);
 
         $this->postJson('/calculations', [
             'formula' => 'EOQ',
@@ -174,8 +184,26 @@ class EoqCalculationPersistenceTest extends TestCase
                 'adjustedForecast' => $forecast['adjustedForecast'],
             ],
         ])->assertCreated()
-            // sqrt(2 × 373 × 500 ÷ 50) = 86.4 → 86
-            ->assertJsonPath('recommendedOrderQuantity', 86);
+            // sqrt(2 × 342 × 500 ÷ 50) = 82.7 → 83
+            ->assertJsonPath('recommendedOrderQuantity', 83);
+
+        // The old "adjusted forecast × 12" number is refused now.
+        $this->postJson('/calculations', [
+            'formula' => 'EOQ',
+            'productId' => $product->code,
+            'demandSource' => 'forecast',
+            'inputs' => ['annualDemand' => 373, 'orderingCost' => 500, 'holdingCost' => 50],
+            'forecast' => [
+                'productId' => $product->code,
+                'periodType' => 'month',
+                'forecastPeriod' => $forecast['forecastPeriod'],
+                'baseForecast' => $forecast['baseForecast'],
+                'seasonalEnabled' => $forecast['seasonalEnabled'],
+                'seasonalEvent' => implode(', ', array_column($forecast['seasonalEvents'], 'name')),
+                'adjustmentPct' => $forecast['adjustmentPct'],
+                'adjustedForecast' => $forecast['adjustedForecast'],
+            ],
+        ])->assertUnprocessable()->assertJsonValidationErrors('inputs.annualDemand');
     }
 
     public function test_forecast_eoq_rejects_stale_or_tampered_forecast_values(): void

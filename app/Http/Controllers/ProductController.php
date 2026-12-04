@@ -444,6 +444,9 @@ class ProductController extends Controller
             // Pack size / supplier minimum (Phase 8; null = none).
             'packSize'        => $p->pack_size !== null ? (int) $p->pack_size : null,
             'minOrderQty'     => $p->min_order_qty !== null ? (int) $p->min_order_qty : null,
+            // Forecast formula chosen in Forecasting (Phase 9 follow-up, 2026-12-04).
+            'forecastMethod'  => \App\Services\SalesForecastService::METHOD_NAMES[$p->forecast_method ?: 'wma']
+                ?? \App\Services\SalesForecastService::FORMULA,
             // Cost prices only for roles that may open Products (2026-11-07).
             'unitCost'        => $this->canSeeCost() ? $p->unit_cost : null,
             'image'           => $this->photos()->url($p),   // a short link, not the photo itself

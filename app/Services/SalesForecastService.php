@@ -37,6 +37,9 @@ class SalesForecastService
     /** Seasonal events per forecast period (only while preloaded). */
     private array $eventsByPeriod = [];
 
+    /** Yearly event adjustment per set of events (annual demand, 2026-12-04). */
+    private array $yearlyAdjustments = [];
+
     /**
      * "Now" on the shop's clock (Philippines), 2026-11-07. The server clock
      * is UTC, so for the first 8 hours of a new month (or week) it still
@@ -98,6 +101,7 @@ class SalesForecastService
 
         $this->preloaded = $data;
         $this->eventsByPeriod = [];
+        $this->yearlyAdjustments = [];
 
         return $this;
     }
@@ -523,6 +527,7 @@ class SalesForecastService
         // the adjusted forecast exactly from the submitted percentage.
         $adjustmentPct = round($seasonal['adjustmentPct'], 2);
         $adjustedForecast = round(max(0, $baseForecast * (1 + $adjustmentPct / 100)), 1);
+        $annual = $this->annualDemandFor($product, $baseForecast, $periodType, $forecastStart);
 
         return [
             'product' => [
@@ -553,7 +558,63 @@ class SalesForecastService
             'fallback'          => $method['fallback'] ?? null,
             'similar'           => $method['similar'] ?? null,
             'meanAbsoluteDeviation' => $history['meanAbsoluteDeviation'],
+            // Economic Order Quantity's annual demand (2026-12-04, team):
+            // base forecast × periods in a year, with each seasonal event
+            // counted only for its own dates (see annualDemandFor()).
+            'annualDemand'      => $annual['units'],
+            'annualDemandDetail' => $annual,
             'history'           => $history['rows'],
+        ];
+    }
+
+    /**
+     * Annual demand for the Economic Order Quantity (2026-12-04, team):
+     *
+     *     annual demand = base forecast × periods in a year × (1 + yearly event %)
+     *     yearly event % = Σ (event % × days it applies) ÷ 365   (seasonalAdjustment over 1 year)
+     *
+     * Seasonal events have dates, so each one counts only for its own days in
+     * the 12 months from the forecast period — before, this month's adjusted
+     * forecast × 12 counted a December sale for all 12 months.
+     * Example: base 40/month, Christmas Sale +35% on Dec 1–25 →
+     * 40 × 12 × (1 + 35 × 25 ÷ 365 %) = 480 × 1.024 = 492 (not 51.3 × 12 = 616).
+     *
+     * @return array{units: int, base: float, periodsPerYear: int, yearlyAdjustmentPct: float, from: string, to: string, events: array}
+     */
+    public function annualDemandFor(Product $product, float $baseForecast, string $periodType, Carbon $forecastStart): array
+    {
+        $periods = match ($periodType) {
+            'week' => 52,
+            'year' => 1,
+            default => 12,
+        };
+        $from = $forecastStart->copy()->startOfDay();
+        $to = $from->copy()->addYear()->subDay();
+        $key = $from->toDateString();
+        $load = fn () => SeasonalEvent::query()->overlapping($from, $to)->orderBy('start_date')->get();
+        // While preloaded, every product of a page shares one read of the year's events.
+        $yearEvents = $this->isPreloaded($product)
+            ? ($this->eventsByPeriod['year|'.$key] ??= $load())
+            : $load();
+        $events = $yearEvents->filter(fn (SeasonalEvent $event) => $event->appliesTo($product))->values();
+
+        $pct = 0.0;
+        $details = [];
+        if ($events->isNotEmpty()) {
+            $cacheKey = $key.'|'.$events->pluck('id')->implode(',');
+            $yearly = $this->yearlyAdjustments[$cacheKey] ??= $this->seasonalAdjustment($events->all(), $from, $to);
+            $pct = round($yearly['adjustmentPct'], 2);
+            $details = $yearly['events'];
+        }
+
+        return [
+            'units'               => (int) round(max(0, $baseForecast * $periods * (1 + $pct / 100))),
+            'base'                => round($baseForecast, 1),
+            'periodsPerYear'      => $periods,
+            'yearlyAdjustmentPct' => $pct,
+            'from'                => $from->toDateString(),
+            'to'                  => $to->toDateString(),
+            'events'              => $details,
         ];
     }
 
