@@ -12,6 +12,14 @@ import { orderPresets, PRESET_LABELS } from '../../utils/orderPresets';
 // Same digit limits + commas as the Economic Order Quantity calculator (2026-11-08).
 import { CommaNumberInput } from '../AutoCalculator/autoCal';
 
+/* Up to the supplier minimum, then up to whole packs (Phase 8). Empty = no change. */
+const roundToPack = (qty, packSize, minimum) => {
+  let value = Number(qty);
+  if (Number(minimum) > 0) value = Math.max(value, Number(minimum));
+  if (Number(packSize) > 1) value = Math.ceil(value / Number(packSize)) * Number(packSize);
+  return value;
+};
+
 /* ===== RESTOCK REPORT (Reorder List; was "Bulk order") =====
    The system does not buy anything. This window works out how many units to
    restock for the ticked products and produces a report (PDF) to give
@@ -94,6 +102,9 @@ export default function BulkOrder({ items, onClose, onSaved }) {
           orderingCost: item.orderingCost != null ? String(item.orderingCost) : '',
           holdingCost: item.holdingCost != null ? String(item.holdingCost) : '',
           unitPrice: lastInPrice.get(item.id) ?? null,
+          // Pack size / supplier minimum from the product (Phase 8; null = none).
+          packSize: item.packSize ?? null,
+          minOrderQty: item.minOrderQty ?? null,
         };
       }));
       if (active) {
@@ -143,7 +154,14 @@ export default function BulkOrder({ items, onClose, onSaved }) {
     const presets = orderPresets({ eoq: quantity, stock: row.stock, reorderPoint: row.reorderPoint, monthlyDemand: monthly });
     // System suggested: Economic Order Quantity, else back above the reorder point.
     const suggestion = presets.find((option) => option.key === 'eoq') || presets.find((option) => option.key === 'reorder') || null;
-    const suggestedQty = suggestion ? suggestion.qty : null;
+    /* Pack size rounding (2026-12-04, Phase 8 — PDF "Case / MOQ"): up to the
+       supplier minimum, then up to whole packs. Same rule as the server
+       (ReorderPointService::roundToPack). */
+    const rawSuggested = suggestion ? suggestion.qty : null;
+    const suggestedQty = rawSuggested === null ? null : roundToPack(rawSuggested, row.packSize, row.minOrderQty);
+    const packNote = rawSuggested !== null && suggestedQty !== rawSuggested
+      ? `${rawSuggested.toLocaleString('en-PH')} rounded to ${suggestedQty.toLocaleString('en-PH')}${Number(row.packSize) > 1 ? ` (packs of ${row.packSize})` : ''}${Number(row.minOrderQty) > 0 ? ` · supplier minimum ${row.minOrderQty}` : ''}`
+      : '';
     // Owner's quantity: typed, else the suggestion.
     const typed = String(row.ownerQty ?? '').trim();
     const ownerValid = typed === '' || (/^\d+$/.test(typed) && Number(typed) >= 1 && Number(typed) <= 9999);
@@ -155,6 +173,7 @@ export default function BulkOrder({ items, onClose, onSaved }) {
       presets,
       suggestion,
       suggestedQty,
+      packNote,
       ownerValid,
       custom: typed !== '' && listQty !== suggestedQty,
       listQty,
@@ -417,6 +436,7 @@ export default function BulkOrder({ items, onClose, onSaved }) {
                       >
                         <strong className="ra-bulk-qty">{row.suggestedQty.toLocaleString('en-PH')}</strong>
                         <small>{row.quantity !== null ? 'Economic Order Quantity' : 'No costs yet'}</small>
+                        {row.packNote && <small title={row.packNote}>{row.packNote}</small>}
                         {savedIds.has(row.id) && <small>Saved to Reports</small>}
                       </span>
                     ) : <span className="ra-muted">Fill in all 3</span>}

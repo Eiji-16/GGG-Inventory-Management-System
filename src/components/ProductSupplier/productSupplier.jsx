@@ -29,6 +29,8 @@ const emptyForm = {
   variants: [], /* ===== VARIANTS (e.g. Black / M) ===== */
   suppliers: [], /* ===== SUPPLIER LIST (add-row pattern) ===== */
   replacedByText: '', /* ===== BEING REPLACED BY (2026-12-04, Super Admin) ===== */
+  packSize: '', /* ===== PACK SIZE / SUPPLIER MINIMUM (2026-12-04, Phase 8) ===== */
+  minOrderQty: '',
   replacedByOriginal: '',
 };
 
@@ -448,6 +450,8 @@ function ProductSupplier({
         : [{ ...emptySupplier }],
       replacedByText: product.replacedBy ? `${product.replacedBy.productName} (${product.replacedBy.productId})` : '',
       replacedByOriginal: product.replacedBy?.productId || '',
+      packSize: product.packSize ?? '',
+      minOrderQty: product.minOrderQty ?? '',
     });
     setIsModalOpen(true);
   };
@@ -565,6 +569,9 @@ function ProductSupplier({
       supplierName: primary ? primary.name.trim() : null,
       supplierContact: primary ? (primary.contact || '').trim() || null : null,
       image: formData.image || null, /* data URL (upload) or pasted http(s) URL — persisted by the backend */
+      // Phase 8: empty = no rounding.
+      packSize: String(formData.packSize ?? '').trim() === '' ? null : Number(formData.packSize),
+      minOrderQty: String(formData.minOrderQty ?? '').trim() === '' ? null : Number(formData.minOrderQty),
     };
 
     /* "Being replaced by" (2026-12-04): the picked text → a product code. */
@@ -1318,6 +1325,39 @@ function ProductSupplier({
                         value={formData.unitMeasure}
                         onChange={handleFormChange}
                         placeholder="Units, Pairs, Boxes…"
+                      />
+                    </div>
+                  </div>
+
+                  {/* ===== PACK SIZE / SUPPLIER MINIMUM (2026-12-04, Phase 8) =====
+                     The Restock Report rounds its suggestion up to these. */}
+                  <div className="ps-form-row">
+                    <div className="ps-form-group">
+                      <label htmlFor="packSize">Pack size</label>
+                      <input
+                        id="packSize"
+                        name="packSize"
+                        type="number"
+                        min="1"
+                        max="9999"
+                        step="1"
+                        value={formData.packSize}
+                        onChange={handleFormChange}
+                        placeholder="e.g. 24 per case (optional)"
+                      />
+                    </div>
+                    <div className="ps-form-group">
+                      <label htmlFor="minOrderQty">Supplier minimum</label>
+                      <input
+                        id="minOrderQty"
+                        name="minOrderQty"
+                        type="number"
+                        min="1"
+                        max="9999"
+                        step="1"
+                        value={formData.minOrderQty}
+                        onChange={handleFormChange}
+                        placeholder="e.g. 50 (optional)"
                       />
                     </div>
                   </div>

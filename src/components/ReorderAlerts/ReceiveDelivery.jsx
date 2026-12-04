@@ -78,7 +78,11 @@ export default function ReceiveDelivery({ item, onClose, onReceived }) {
       try {
         const response = await fetch('/api/restock-report', { headers: { Accept: 'application/json' }, cache: 'no-store' });
         const saved = response.ok ? await response.json() : {};
-        report = saved && saved[item.id] && Number(saved[item.id].qty) > 0 ? saved[item.id] : null;
+        // Phase 7 (2026-12-04): offer what is still incoming after a partial
+        // delivery (e.g. 4 of 10), not the whole saved quantity.
+        const line = saved && saved[item.id];
+        const left = line ? Number(line.incoming ?? line.qty) : 0;
+        report = line && left > 0 ? { ...line, qty: left } : null;
       } catch {
         /* no saved report: the other two choices still work */
       }

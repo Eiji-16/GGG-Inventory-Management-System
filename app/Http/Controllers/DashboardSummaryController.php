@@ -39,7 +39,8 @@ class DashboardSummaryController extends Controller
                 'category' => $product->category,
                 'image' => $photos->url($product),
                 'stock' => $product->stock_on_hand,
-                'safetyStock' => $product->safetyStock?->safety_stock,
+                // Typed, Calculated or Days (Phase 8): the safety stock the formulas use.
+                'safetyStock' => $product->safetyStock ? $reorderPoints->safetyStock($product) : null,
                 'annualDemand' => $reorderPoints->annualDemand($product),
                 // Policy lead time, else the supplier's — the same rule the
                 // server uses for statuses, so the Dashboard matches Stock Control.

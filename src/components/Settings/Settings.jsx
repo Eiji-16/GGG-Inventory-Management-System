@@ -56,6 +56,7 @@ const validatePolicyValue = (field, value) => {
   // Overstock (2026-12-04): days between purchases 1–365, a typed maximum at least 1.
   if (field === 'orderCycleDays' && (number < 1 || number > 365)) return 'Enter 1 to 365 days.';
   if (field === 'maxPoint' && number < 1) return 'Enter 1 or more.';
+  if (field === 'safetyDays' && (number < 1 || number > 365)) return 'Enter 1 to 365 days.';
   if (number > MAX_POLICY_COUNT) return `Value cannot exceed ${MAX_POLICY_COUNT.toLocaleString()}.`;
   return '';
 };
@@ -145,9 +146,16 @@ function Settings({
     saveShowFieldHints(next);
   };
 
+  /* ===== SERVICE LEVEL (2026-12-04, Phase 8) =====
+     One setting for every product: how often the calculated safety stock
+     should cover the waiting time (90 / 95 / 97.5 / 99%). */
+  const savedServiceLevel = String(Object.values(safetyStock || {})[0]?.serviceLevel || '95');
+  const [serviceLevelDraft, setServiceLevelDraft] = useState(savedServiceLevel);
+
   useEffect(() => {
     setDraft(safetyStock);
     setPolicyInputErrors({});
+    setServiceLevelDraft(savedServiceLevel);
   }, [safetyStock]);
 
   const rows = useMemo(
@@ -157,15 +165,47 @@ function Settings({
 
   const dirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(safetyStock)
+      || serviceLevelDraft !== savedServiceLevel
       || rows.some((row) => !row.configured),
-    [draft, safetyStock, rows]
+    [draft, safetyStock, rows, serviceLevelDraft, savedServiceLevel]
   );
+
+  /* ===== SAFETY STOCK USED BY THE FORMULAS (2026-12-04, Phase 8) =====
+     Typed = the number typed; Formula = the server's calculated safety stock
+     (professor's PDF formula); Days = days of stock × daily sales. Falls back
+     to the typed number when there isn't enough data (same as the server). */
+  const effectiveSafetyFor = (row) => {
+    const typed = Number(row.safetyStock) || 0;
+    if (row.safetyMode === 'calculated') return row.calculatedSafety?.units ?? typed;
+    if (row.safetyMode === 'days') {
+      const daily = (Number(row.demandFromHistory) || 0) / 365;
+      const days = Number(row.safetyDays);
+      return days > 0 && daily > 0 ? Math.ceil(days * daily) : typed;
+    }
+    return typed;
+  };
+
+  const setSafetyMode = (row, mode) => {
+    setSaved(false);
+    setSaveError('');
+    if (mode !== 'days') {
+      setPolicyInputErrors((current) => {
+        const next = { ...current };
+        delete next[`${row.productId}:safetyDays`];
+        return next;
+      });
+    }
+    setDraft((prev) => ({
+      ...prev,
+      [row.productId]: { ...prev[row.productId], safetyMode: mode, safetyDays: mode === 'days' ? prev[row.productId].safetyDays : '' },
+    }));
+  };
 
   /* ===== LIVE REORDER POINT (same formula as the server) =====
      safety stock + (last 12 months of sales ÷ 365) × lead time, where lead
      time is the override if set, else the supplier's. */
   const previewFor = (row) => {
-    const safety = Number(row.safetyStock) || 0;
+    const safety = effectiveSafetyFor(row);
     // Override → supplier → default lead time from "Security and defaults" (2026-11-11).
     const lead = row.leadTimeDays !== '' && row.leadTimeDays != null
       ? Number(row.leadTimeDays)
@@ -190,7 +230,7 @@ function Settings({
     if (row.maxMode === 'manual') {
       return { point: row.maxPoint === '' ? null : Number(row.maxPoint), detail: 'typed by you' };
     }
-    const safety = Number(row.safetyStock) || 0;
+    const safety = effectiveSafetyFor(row);
     const lead = row.leadTimeDays !== '' && row.leadTimeDays != null
       ? Number(row.leadTimeDays)
       : (row.supplierLeadTimeDays ?? row.defaultLeadTimeDays ?? 0);
@@ -274,7 +314,7 @@ function Settings({
         statusMode: mode,
         // Start Manual from the current automatic points, so nothing jumps.
         lowPoint: mode === 'manual' ? (prev[row.productId].lowPoint === '' ? preview.point : prev[row.productId].lowPoint) : '',
-        criticalPoint: mode === 'manual' ? (prev[row.productId].criticalPoint === '' ? (Number(row.safetyStock) || 0) : prev[row.productId].criticalPoint) : '',
+        criticalPoint: mode === 'manual' ? (prev[row.productId].criticalPoint === '' ? effectiveSafetyFor(row) : prev[row.productId].criticalPoint) : '',
       },
     }));
   };
@@ -288,7 +328,7 @@ function Settings({
 
   const editRow = (productId, field, rawValue) => {
     // Digit limits (2026-11-10): lead time up to 3 digits (365), counts up to 7 (1,000,000).
-    const value = limitDigits(rawValue, { whole: field === 'leadTimeDays' || field === 'orderCycleDays' ? 3 : 7 });
+    const value = limitDigits(rawValue, { whole: field === 'leadTimeDays' || field === 'orderCycleDays' || field === 'safetyDays' ? 3 : 7 });
     const error = validatePolicyValue(field, value);
     const errorKey = `${productId}:${field}`;
     setPolicyInputErrors((current) => {
@@ -325,6 +365,8 @@ function Settings({
         maxMode: 'formula',
         maxPoint: '',
         orderCycleDays: '',
+        safetyMode: 'typed',
+        safetyDays: '',
       },
     }));
   };
@@ -335,6 +377,7 @@ function Settings({
       'safetyStock', 'leadTimeDays', 'orderCycleDays',
       ...(row.statusMode === 'manual' ? ['lowPoint', 'criticalPoint'] : []),
       ...(row.maxMode === 'manual' ? ['maxPoint'] : []),
+      ...(row.safetyMode === 'days' ? ['safetyDays'] : []),
     ];
     const invalid = rows.find((row) => (
       fieldsFor(row).some((field) => validateRequiredPolicyValue(field, row[field])) || manualError(row) || maxError(row)
@@ -358,7 +401,7 @@ function Settings({
     setSaving(true);
     setSaveError('');
     try {
-      await onUpdateSafetyStock(draft);
+      await onUpdateSafetyStock(draft, serviceLevelDraft !== savedServiceLevel ? { serviceLevel: serviceLevelDraft } : {});
       setSaved(true);
     } catch (error) {
       setSaveError(error.message || 'Could not apply the reorder policy.');
@@ -383,6 +426,7 @@ function Settings({
 
   const discardChanges = () => {
     setDraft(safetyStock);
+    setServiceLevelDraft(savedServiceLevel);
     setSaved(false);
     setSaveError('');
     setPolicyInputErrors({});
@@ -668,6 +712,23 @@ function Settings({
                 <span title="At or below safety stock (Formula)"><i className="is-critical" />Critical</span>
                 <span title="Above the maximum level"><i className="is-over" />Overstock</span>
               </div>
+              <div className="s-service-level" title="Service level for the calculated safety stock (Formula): how often the stock should last until a delivery arrives. One setting for every product.">
+                <span>Service level</span>
+                <div className="s-mode-toggle" role="radiogroup" aria-label="Service level for the calculated safety stock">
+                  {['90', '95', '97.5', '99'].map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      role="radio"
+                      aria-checked={serviceLevelDraft === level}
+                      className={serviceLevelDraft === level ? 'is-active' : ''}
+                      onClick={() => { setServiceLevelDraft(level); setSaved(false); }}
+                    >
+                      {level}%
+                    </button>
+                  ))}
+                </div>
+              </div>
               <span className="s-policy-count">{visibleRows.length} of {rows.length} products</span>
             </div>
             <p className="s-policy-hint">
@@ -701,20 +762,64 @@ function Settings({
                       <small>{[row.brand, row.model, row.supplierName || 'No supplier'].filter(Boolean).join(' · ')}</small>
                     </span>
 
-                    <div className="s-policy-input-wrap">
-                      <input
-                        type="number"
-                        min="0"
-                        max={MAX_POLICY_COUNT}
-                        step="1"
-                        value={row.safetyStock ?? ''}
-                        onChange={(e) => editRow(row.productId, 'safetyStock', e.target.value)}
-                        aria-label={`Safety stock for ${row.productName}`}
-                        aria-invalid={Boolean(inputError('safetyStock'))}
-                        aria-describedby={inputError('safetyStock') ? `s-policy-error-${row.productId}-safetyStock` : undefined}
-                        title={inputError('safetyStock')}
-                      />
-                      {inputError('safetyStock') && <small id={`s-policy-error-${row.productId}-safetyStock`} className="s-policy-input-error">{inputError('safetyStock')}</small>}
+                    {/* ===== SAFETY STOCK: Typed / Formula / Days (2026-12-04, Phase 8) ===== */}
+                    <div className="s-policy-input-wrap s-safety-cell">
+                      <div className="s-mode-toggle s-safety-toggle" role="radiogroup" aria-label={`Safety stock for ${row.productName}: typed, formula or days`}>
+                        {[['typed', 'Typed'], ['calculated', 'Formula'], ['days', 'Days']].map(([mode, label]) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            role="radio"
+                            aria-checked={(row.safetyMode || 'typed') === mode}
+                            className={(row.safetyMode || 'typed') === mode ? 'is-active' : ''}
+                            onClick={() => setSafetyMode(row, mode)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      {(row.safetyMode || 'typed') === 'typed' && (
+                        <input
+                          type="number"
+                          min="0"
+                          max={MAX_POLICY_COUNT}
+                          step="1"
+                          value={row.safetyStock ?? ''}
+                          onChange={(e) => editRow(row.productId, 'safetyStock', e.target.value)}
+                          aria-label={`Safety stock for ${row.productName}`}
+                          aria-invalid={Boolean(inputError('safetyStock'))}
+                          aria-describedby={inputError('safetyStock') ? `s-policy-error-${row.productId}-safetyStock` : undefined}
+                          title={inputError('safetyStock')}
+                        />
+                      )}
+                      {row.safetyMode === 'calculated' && (() => {
+                        const calc = row.calculatedSafety || {};
+                        const tip = calc.units != null
+                          ? `${calc.serviceLevel}% service level (Z ${calc.z}) × √(lead time ${calc.averageLeadTime} days${calc.leadTimeSpread ? ` ± ${calc.leadTimeSpread}` : ''} × daily sales spread ${calc.dailySpread}² + daily sales ${calc.averageDaily}² × lead-time spread ${calc.leadTimeSpread}²) · ${calc.months} months of sales · ${calc.deliveries} recorded deliveries`
+                          : `${calc.reason || 'Not enough data yet'} — the typed ${row.safetyStock} is used until then.`;
+                        return (
+                          <span className="s-safety-calc" title={tip}>
+                            <strong>{calc.units != null ? calc.units.toLocaleString() : (Number(row.safetyStock) || 0).toLocaleString()}</strong>
+                            <small>{calc.units != null ? `${calc.serviceLevel}% · after Apply` : 'not enough data'}</small>
+                          </span>
+                        );
+                      })()}
+                      {row.safetyMode === 'days' && (
+                        <label className="s-safety-days" title="Days of stock × average daily sales (last 12 months)">
+                          <input
+                            type="number"
+                            min="1"
+                            max="365"
+                            step="1"
+                            value={row.safetyDays ?? ''}
+                            onChange={(e) => editRow(row.productId, 'safetyDays', e.target.value)}
+                            aria-label={`Safety stock in days for ${row.productName}`}
+                            aria-invalid={Boolean(inputError('safetyDays'))}
+                          />
+                          <span>days = {effectiveSafetyFor(row).toLocaleString()}</span>
+                        </label>
+                      )}
+                      {(inputError('safetyStock') || inputError('safetyDays')) && <small id={`s-policy-error-${row.productId}-safetyStock`} className="s-policy-input-error">{inputError('safetyStock') || inputError('safetyDays')}</small>}
                     </div>
 
                     <div className="s-policy-input-wrap">
@@ -802,7 +907,7 @@ function Settings({
                            One line; when the numbers are too long they slide
                            left and back (like the Inventory Value card) instead
                            of wrapping and making the row taller. */
-                        <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(Number(row.safetyStock) || 0, preview.point)}</span></MarqueeText>
+                        <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(effectiveSafetyFor(row), preview.point)}</span></MarqueeText>
                       )}
                     </div>
 

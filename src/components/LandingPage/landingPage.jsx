@@ -100,6 +100,12 @@ function mapSafetyStockPolicies(records) {
       serverStatusMode: record.effectiveStatusMode ?? null,
       serverLowPoint: record.effectiveLowPoint ?? null,
       serverCriticalPoint: record.effectiveCriticalPoint ?? null,
+      // Phase 8 (2026-12-04): safety stock mode and the number the formulas use.
+      safetyMode: record.safetyMode || 'typed',
+      safetyDays: record.safetyDays ?? '',
+      serverSafetyStock: record.effectiveSafetyStock ?? null,
+      calculatedSafety: record.calculatedSafety || null,
+      serviceLevel: record.serviceLevel || '95',
       orderingCost: record.orderingCost ?? defaults.orderingCost ?? '',
       holdingCost: record.holdingCost ?? defaults.holdingCost ?? '',
       configured: record.configured,
@@ -842,7 +848,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
     return () => { active = false; };
   }, [policyRefreshKey]);
 
-  const saveSafetyStock = async (draft) => {
+  const saveSafetyStock = async (draft, extra = {}) => {
     const policies = Object.entries(draft).map(([productId, values]) => ({
       productId,
       safetyStock: values.safetyStock,
@@ -855,11 +861,15 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
       maxMode: values.maxMode === 'manual' ? 'manual' : 'formula',
       maxPoint: values.maxMode === 'manual' ? values.maxPoint : null,
       orderCycleDays: values.orderCycleDays === '' || values.orderCycleDays == null ? null : values.orderCycleDays,
+      // Phase 8 (2026-12-04).
+      safetyMode: ['calculated', 'days'].includes(values.safetyMode) ? values.safetyMode : 'typed',
+      safetyDays: values.safetyMode === 'days' ? values.safetyDays : null,
     }));
     const response = await apiFetch('/api/safety-stock', {
       method: 'PUT',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ policies }),
+      // serviceLevel: one setting for every product (Phase 8), sent only when changed.
+      body: JSON.stringify({ policies, ...(extra.serviceLevel ? { serviceLevel: extra.serviceLevel } : {}) }),
     });
     if (!response.ok) {
       const body = await response.json().catch(() => null);
@@ -1532,6 +1542,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                     canExport={can('forecast.export')}
                     canEditPastSales={can('forecast.past_sales')}
                     canManageEvents={can('forecast.events')}
+                    canChooseMethod={isSuperAdminRole || role === 'admin'}
                     canComputeEoq={canAccess('Auto-Calculator')}
                     handoff={activeView === 'Forecasting' ? handoff : null}
                     currentUser={user?.name || ''}

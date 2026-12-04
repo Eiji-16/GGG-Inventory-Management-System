@@ -16,6 +16,11 @@ export const policyFor = (row, policy = SAFETY_STOCK_DEFAULTS) => (
 
 /* Safety Point */
 export const safetyPointFor = (row, policy = SAFETY_STOCK_DEFAULTS) => {
+  // Phase 8 (2026-12-04): the server's safety stock (Typed, Calculated or Days) when loaded.
+  const fromServer = policyFor(row, policy).serverSafetyStock;
+  if (fromServer !== null && fromServer !== undefined && fromServer !== '' && Number.isFinite(Number(fromServer))) {
+    return Number(fromServer);
+  }
   const configuredValue = policyFor(row, policy).safetyStock;
   if (configuredValue !== null && configuredValue !== undefined && configuredValue !== '') {
     const configuredSafetyStock = Number(configuredValue);

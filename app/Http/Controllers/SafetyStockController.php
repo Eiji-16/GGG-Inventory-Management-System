@@ -75,6 +75,13 @@ class SafetyStockController extends Controller
                 'effectiveStatusMode' => $points['mode'],
                 'effectiveLowPoint' => $points['low'],
                 'effectiveCriticalPoint' => $points['critical'],
+                // Phase 8 (2026-12-04): Typed / Calculated / Days. safetyStock above
+                // stays the typed number; effectiveSafetyStock is what the formulas use.
+                'safetyMode' => $policy?->safety_mode ?? 'typed',
+                'safetyDays' => $policy?->safety_days !== null ? (float) $policy->safety_days : null,
+                'effectiveSafetyStock' => $reorderPoints->safetyStock($product),
+                'calculatedSafety' => $reorderPoints->calculatedSafetyStock($product),
+                'serviceLevel' => $reorderPoints->currentServiceLevel(),
             ];
         }));
     }
@@ -95,6 +102,10 @@ class SafetyStockController extends Controller
             'policies.*.maxMode' => ['sometimes', Rule::in(['formula', 'manual'])],
             'policies.*.maxPoint' => ['nullable', 'integer', 'min:1', 'max:1000000', 'required_if:policies.*.maxMode,manual'],
             'policies.*.orderCycleDays' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:365'],
+            // Phase 8 (2026-12-04). Left out = keep the saved values.
+            'policies.*.safetyMode' => ['sometimes', Rule::in(['typed', 'calculated', 'days'])],
+            'policies.*.safetyDays' => ['nullable', 'numeric', 'min:0.5', 'max:365', 'required_if:policies.*.safetyMode,days'],
+            'serviceLevel' => ['sometimes', Rule::in(array_keys(ReorderPointService::SERVICE_LEVELS))],
         ]);
         foreach ($data['policies'] as $index => $policy) {
             if (($policy['statusMode'] ?? 'auto') === 'manual' && (int) $policy['criticalPoint'] > (int) $policy['lowPoint']) {
@@ -117,8 +128,14 @@ class SafetyStockController extends Controller
         $hasStatusPoints = Schema::hasColumn('safety_stock', 'status_mode');
         // max_point arrives with the 2026_12_04_000001 migration (same idea).
         $hasMaxPoint = Schema::hasColumn('safety_stock', 'max_point');
+        // safety_mode / safety_days arrive with the 2026_12_04_000003 migration.
+        $hasSafetyMode = Schema::hasColumn('safety_stock', 'safety_mode');
+        if (array_key_exists('serviceLevel', $data)) {
+            \App\Models\AppSetting::put('safety_service_level', (string) $data['serviceLevel']);
+            $reorderPoints->forgetServiceLevel();
+        }
 
-        DB::transaction(function () use ($data, $hasStatusPoints, $hasMaxPoint): void {
+        DB::transaction(function () use ($data, $hasStatusPoints, $hasMaxPoint, $hasSafetyMode): void {
             foreach ($data['policies'] as $policy) {
                 if (! $hasStatusPoints) {
                     unset($policy['statusMode']);
@@ -129,6 +146,10 @@ class SafetyStockController extends Controller
                 }
                 if (array_key_exists('orderCycleDays', $policy)) {
                     $overstockValues['order_cycle_days'] = $policy['orderCycleDays'];
+                }
+                if ($hasSafetyMode && array_key_exists('safetyMode', $policy)) {
+                    $overstockValues['safety_mode'] = $policy['safetyMode'];
+                    $overstockValues['safety_days'] = $policy['safetyMode'] === 'days' ? $policy['safetyDays'] : null;
                 }
                 $product = Product::where('code', $policy['productId'])->firstOrFail();
                 $product->safetyStock()->updateOrCreate(

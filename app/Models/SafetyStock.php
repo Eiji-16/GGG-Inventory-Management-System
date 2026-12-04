@@ -28,6 +28,9 @@ class SafetyStock extends Model
         'critical_point',
         // Maximum stock level (2026-12-04): null = Formula, a number = Manual.
         'max_point',
+        // Phase 8 (2026-12-04): 'typed' | 'calculated' | 'days', and the days of stock.
+        'safety_mode',
+        'safety_days',
     ];
 
     protected $casts = [
@@ -40,6 +43,7 @@ class SafetyStock extends Model
         'low_point' => 'integer',
         'critical_point' => 'integer',
         'max_point' => 'integer',
+        'safety_days' => 'decimal:1',
     ];
 
     /** The product this policy governs. */

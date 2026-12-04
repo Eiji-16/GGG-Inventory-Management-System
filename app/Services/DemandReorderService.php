@@ -115,7 +115,8 @@ class DemandReorderService
     public function forProduct(Product $product): ?array
     {
         $stock = (int) $product->stock_on_hand;
-        $safetyStock = (int) ($product->safetyStock?->safety_stock ?? self::DEFAULT_SAFETY_STOCK);
+        // Typed, Calculated or Days (Phase 8) — the same safety stock as everywhere.
+        $safetyStock = $this->reorderPoints->safetyStock($product);
         // Same lead time as the reorder point (includes the default from Settings).
         $leadTime = $this->reorderPoints->leadTimeDays($product);
 

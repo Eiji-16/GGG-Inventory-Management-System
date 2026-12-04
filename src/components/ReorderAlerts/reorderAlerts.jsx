@@ -225,13 +225,47 @@ export default function ReorderAlerts({
     if (days === 1) return 'yesterday';
     return `${days} days ago`;
   };
+  /* ===== INCOMING STOCK (2026-12-04, Phase 7) =====
+     The server sends incoming (requested − received so far), the expected
+     delivery, Late, and whether on hand + incoming covers the reorder point.
+     The old screen math stays only as a fallback for an older server. */
   const deliveryFor = (item) => {
     const saved = savedReports[item.id];
     if (!saved?.savedAt) return null;
     const lead = Number(item.leadTimeDays);
-    const expected = Number.isFinite(lead) && lead > 0 ? addDays(saved.savedAt, lead) : null;
-    const arrived = item.lastArrival && item.lastArrival >= saved.savedAt ? item.lastArrival : null;
-    return { saved, expected, arrived, late: Boolean(!arrived && expected && expected < today) };
+    const expected = saved.expectedAt !== undefined
+      ? saved.expectedAt
+      : (Number.isFinite(lead) && lead > 0 ? addDays(saved.savedAt, lead) : null);
+    const received = Number(saved.received) || 0;
+    const incoming = saved.incoming !== undefined ? Number(saved.incoming) : Number(saved.qty) || 0;
+    const late = saved.late !== undefined ? Boolean(saved.late) : Boolean(expected && expected < today);
+    return { saved, expected, received, incoming, late, covers: Boolean(saved.coversReorderPoint) };
+  };
+
+  /* Cancel incoming stock (the delivery won't come) — system confirm window. */
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const cancelIncoming = async () => {
+    if (!cancelTarget) return;
+    setCancelBusy(true);
+    setCancelError('');
+    try {
+      const response = await apiFetch(`/api/restock-report/${encodeURIComponent(cancelTarget.id)}`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok && response.status !== 404) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.message || `Could not cancel (${response.status}).`);
+      }
+      setCancelTarget(null);
+      loadSavedReports();
+    } catch (cancelProblem) {
+      setCancelError(cancelProblem.message || 'Could not cancel the incoming stock.');
+    } finally {
+      setCancelBusy(false);
+    }
   };
 
   const openNotify = (item) => {
@@ -566,15 +600,20 @@ export default function ReorderAlerts({
                       {(() => {
                         const delivery = deliveryFor(item);
                         if (!delivery) return null;
-                        const { saved, expected, arrived, late } = delivery;
+                        const { saved, expected, received, incoming, late, covers } = delivery;
                         return (
-                          <small className="ra-report-info" title={`Owner's quantity ${saved.qty}${saved.savedBy ? ` · saved by ${saved.savedBy}` : ''}${expected ? ` · expected = requested + ${item.leadTimeDays}-day lead time` : ''}`}>
+                          <small className="ra-report-info" title={`Restock Report quantity ${saved.qty}${received ? ` · ${received} arrived so far` : ''}${saved.savedBy ? ` · saved by ${saved.savedBy}` : ''}${expected ? ` · expected delivery = requested + ${item.leadTimeDays}-day lead time` : ''}${covers ? ' · on hand + incoming is above the reorder point, so no new purchase is needed yet' : ''}`}>
                             <FileText size={10} aria-hidden="true" />
                             <span>
-                              In Restock Report · requested {reportDate(saved)}
-                              {expected ? ` · expected ${reportDate({ savedAt: expected })}` : ''}
-                              {arrived ? ` · arrived ${reportDate({ savedAt: arrived })}` : ' · not arrived yet'}
+                              Incoming {incoming.toLocaleString()}{received > 0 ? ` of ${Number(saved.qty).toLocaleString()} (${received.toLocaleString()} arrived)` : ''} · requested {reportDate(saved)}
+                              {expected ? ` · expected delivery ${reportDate({ savedAt: expected })}` : ''}
                               {late && <span className="ra-late">Late</span>}
+                              {covers && <span className="ra-covered">Covers the reorder point</span>}
+                              {canOpenCalculator && (
+                                <button type="button" className="ra-cancel-incoming" onClick={() => { setCancelError(''); setCancelTarget({ ...item, incoming }); }} title="The delivery won't come: stop showing this incoming stock">
+                                  Cancel incoming
+                                </button>
+                              )}
                             </span>
                           </small>
                         );
@@ -628,7 +667,7 @@ export default function ReorderAlerts({
                           {requestsByProduct[item.id]?.some((request) => request.mine) ? (
                             <span className="ra-notified"><Check size={12} aria-hidden="true" /> Requested</span>
                           ) : savedReports[item.id] ? (
-                            <span className="ra-notified ra-waiting" title="This product is in a saved Restock Report. The label goes away when the delivery is recorded."><FileText size={12} aria-hidden="true" /> Waiting for delivery</span>
+                            <span className="ra-notified ra-waiting" title="This product has incoming stock (a saved Restock Report). The label goes away when the whole delivery is recorded."><FileText size={12} aria-hidden="true" /> Incoming</span>
                           ) : (
                             <button type="button" className="ra-order-btn" onClick={() => openNotify(item)} aria-label={`Request restock: ${item.name}`} title="Ask the Admins to restock this product (email + notification)">
                               <BellRing size={13} aria-hidden="true" /> <span className="ra-btn-label">Request</span>
@@ -665,6 +704,23 @@ export default function ReorderAlerts({
                 <button type="submit" className="ra-order-btn is-urgent" disabled={notifyBusy}>{notifyBusy ? 'Sending…' : 'Send request'}</button>
               </div>
             </form>
+          </div>,
+          document.body,
+        )}
+        {cancelTarget && createPortal(
+          <div className="ra-modal-overlay" onClick={() => !cancelBusy && setCancelTarget(null)}>
+            <div className="ra-modal" onClick={(event) => event.stopPropagation()} role="alertdialog" aria-modal="true" aria-labelledby="ra-cancel-title">
+              <h3 id="ra-cancel-title">Cancel incoming stock: {cancelTarget.name}?</h3>
+              <p className="ra-modal-sub">
+                {Number(cancelTarget.incoming || 0).toLocaleString()} unit{Number(cancelTarget.incoming) === 1 ? '' : 's'} not delivered yet will stop showing as incoming.
+                Use this when the delivery won't come. Units already received stay in stock.
+              </p>
+              <PageToast message={cancelError} type="error" onShown={() => setCancelError('')} />
+              <div className="ra-modal-actions">
+                <button type="button" className="ra-order-btn" onClick={() => setCancelTarget(null)} disabled={cancelBusy}>Keep it</button>
+                <button type="button" className="ra-order-btn is-urgent" onClick={cancelIncoming} disabled={cancelBusy}>{cancelBusy ? 'Cancelling…' : 'Cancel incoming'}</button>
+              </div>
+            </div>
           </div>,
           document.body,
         )}

@@ -12,6 +12,7 @@ import AutoCalculator from '../AutoCalculator/autoCal';
 import CustomSelect from './CustomSelect';
 import ProductSearchPicker from './ProductSearchPicker';
 import EventRangeCalendar, { formatEventDate } from './EventRangeCalendar';
+import ForecastMethods from './ForecastMethods';
 
 const FORECAST_METHOD = 'Weighted Moving Average';
 const FORECAST_METHOD_NOTE = 'Uses the three most recent completed periods with weights 1, 2 and 3; the newest period receives the greatest weight.';
@@ -259,6 +260,8 @@ export default function DemandForecastDesign({
   canEditPastSales = true,
   canManageEvents = true,
   canComputeEoq = true,
+  // Phase 9 (2026-12-04): Admin / Super Admin can choose a product's forecast method.
+  canChooseMethod = false,
   /* Economic Order Quantity tab (the calculator lives here now, 2026-11-03).
      handoff = "Order Now" (Reorder List) / Stock Control shortcut: opens this
      tab with that product already selected. */
@@ -511,7 +514,7 @@ export default function DemandForecastDesign({
     ['Forecast method', FORECAST_METHOD],
     ['Sales data source', 'Stock Out transactions (Stock Movement Tracking)'],
     ['Forecast period', formatPeriod(forecast.forecastPeriod, selectedPeriodType)],
-    [`Weighted moving average forecast (units/${periodUnit})`, Number(forecast.baseForecast).toFixed(1)],
+    [`${forecast.methodName || FORECAST_METHOD} forecast (units/${periodUnit})`, Number(forecast.baseForecast).toFixed(1)],
     ['Seasonal events', forecast.seasonalEnabled ? forecast.seasonalEvents.map((item) => `${item.name} (${formatSigned(item.adjustmentPct, 0)}% on ${item.appliedDays ?? item.overlapDays}/${forecast.periodDays} days → ${formatSigned(item.contributionPct ?? item.adjustmentPct, 2)}%)`).join(', ') : 'None'],
     ['Seasonal adjustment', `${effectivePct}%`],
     [`Adjusted forecast (units/${periodUnit})`, Number(adjustedDemand).toFixed(1)],
@@ -520,7 +523,7 @@ export default function DemandForecastDesign({
     ['Mean absolute deviation', forecast.meanAbsoluteDeviation ?? '—'],
   ];
   const exportSummary = () => [
-    { label: 'Weighted moving average forecast', value: `${Number(forecast.baseForecast).toFixed(1)} units/${periodUnit}` },
+    { label: `${forecast.methodName || FORECAST_METHOD} forecast`, value: `${Number(forecast.baseForecast).toFixed(1)} units/${periodUnit}` },
     { label: 'Adjusted forecast', value: `${Number(adjustedDemand).toFixed(1)} units/${periodUnit}` },
     { label: 'Annual estimate', value: `${annualDemand} units` },
     { label: 'History periods', value: dataPoints },
@@ -792,6 +795,16 @@ export default function DemandForecastDesign({
                   disabled={loadingProducts}
                   onChange={(value) => chooseProduct(String(value))}
                 />
+                {/* ===== FORMULA DROPDOWN (2026-12-04, Phase 9) — monthly forecasts ===== */}
+                {selectedPeriodType === 'month' && productId && (
+                  <ForecastMethods
+                    key={`${productId}-${refreshKey}-${catalogRevision}`}
+                    productId={productId}
+                    products={products}
+                    canChoose={canChooseMethod}
+                    onChanged={() => setRefreshKey((key) => key + 1)}
+                  />
+                )}
                 <div className="f-field">
                   <label>Forecast by</label>
                   <div className="fx-segmented" role="tablist" aria-label="Forecast period">
@@ -879,7 +892,21 @@ export default function DemandForecastDesign({
                       {weightedRows.length > 0 && <span className="fx-legend-hint">×1 ×2 ×3 = weights · hover a bar for details</span>}
                     </div>
                     {/* How the forecast was computed (the key part of the old table). */}
-                    {forecast && weightedRows.length > 0 && (
+                    {/* Phase 9: another formula (or the no-sales fallback) explains itself here. */}
+                    {forecast && (forecast.method && forecast.method !== 'wma' || forecast.fallback) && (
+                      <p className="fx-calc-strip">
+                        <span className="fx-calc-label">{forecast.fallback ? 'Same months last year' : forecast.methodName}</span>
+                        <span>
+                          {forecast.fallback
+                            ? <>{forecast.fallback.note} ({(forecast.fallback.units || []).map((u, i) => `${u ?? 0}×${i + 1}`).join(' + ')}) ÷ 6 = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>
+                            : forecast.method === 'similar' && forecast.similar
+                              ? <>{forecast.similar.productName}’s forecast {Number(forecast.similar.base).toFixed(1)} × {forecast.similar.factorPct}% = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>
+                              : <>{({ smoothing: '0.3 × latest month + 0.7 × previous forecast', regression: 'straight trend line through all months', seasonal: 'last 12 months’ average × this month’s season factor' })[forecast.method]} = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>}
+                          {forecast.seasonalEnabled ? <> → <strong className="fx-calc-adj">{Number(adjustedDemand).toFixed(1)}</strong> with {formatSigned(effectivePct, 1)}% seasonal</> : null}
+                        </span>
+                      </p>
+                    )}
+                    {forecast && (!forecast.method || forecast.method === 'wma') && !forecast.fallback && weightedRows.length > 0 && (
                       <p className="fx-calc-strip">
                         <span className="fx-calc-label">{FORECAST_METHOD}</span>
                         <span>

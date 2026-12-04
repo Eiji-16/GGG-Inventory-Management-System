@@ -1586,6 +1586,29 @@
     line-height: 1.35;
 }
 .ra-product-note.is-replaced { color: var(--info-color, #60a5fa); }
+/* Incoming stock (2026-12-04, Phase 7). */
+.ra-covered {
+    display: inline-flex;
+    margin-left: 6px;
+    padding: 0 6px;
+    color: var(--accent-high);
+    font-size: 10px;
+    font-weight: 700;
+    background: var(--accent-high-soft);
+    border-radius: 999px;
+}
+.ra-cancel-incoming {
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 10px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.ra-cancel-incoming:hover { color: var(--accent-low); }
 .ra-product-note > svg { flex: none; }
 .ra-late {
     display: inline-flex;

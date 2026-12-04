@@ -71,6 +71,9 @@ Route::middleware(['web', 'auth', 'active'])->group(function (): void {
     // forecast, so the calculator box is enough for that one request.
     Route::post('/forecasts', [ForecastController::class, 'store'])->middleware('feature:forecast.view|calculator.use');
     Route::get('/forecasts/history', [ForecastController::class, 'history'])->middleware('feature:forecast.view');
+    // Forecast methods (2026-12-04, Phase 9): compare for anyone with Forecasting; choose = Admin / Super Admin.
+    Route::get('/forecasts/methods', [ForecastController::class, 'methods'])->middleware('feature:forecast.view');
+    Route::put('/forecasts/methods/{code}', [ForecastController::class, 'saveMethod'])->middleware('role:super_admin,admin');
     Route::get('/seasonal-events', [SeasonalEventController::class, 'index'])->middleware('feature:forecast.view');
     Route::post('/seasonal-events/suggest', [SeasonalEventController::class, 'suggest'])->middleware('feature:forecast.events');
     Route::post('/seasonal-events', [SeasonalEventController::class, 'store'])->middleware('feature:forecast.events');
@@ -86,6 +89,8 @@ Route::middleware(['web', 'auth', 'active'])->group(function (): void {
     Route::get('/stock-movements/{stockMovement}/proof', [StockMovementController::class, 'proof'])->middleware('feature:stock.view|reorder.receive');
     Route::get('/restock-report', [StockMovementController::class, 'restockReport'])->middleware('feature:reorder.view');
     Route::post('/restock-report', [StockMovementController::class, 'saveRestockReport'])->middleware('feature:calculator.use');
+    // Cancel a product's incoming stock (2026-12-04, Phase 7): same roles that save the report.
+    Route::delete('/restock-report/{code}', [StockMovementController::class, 'cancelIncoming'])->middleware('feature:calculator.use');
 
     // Restock requests (Staff "Notify" in Reorder Alerts).
     Route::get('/restock-requests', [RestockRequestController::class, 'index'])->middleware('feature:reorder.notify|reorder.requests');

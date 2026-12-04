@@ -100,6 +100,9 @@ class ProductController extends Controller
             'brand'           => ['nullable', 'string', 'max:255'],
             'model'           => ['nullable', 'string', 'max:255'],
             'unitMeasure'     => ['nullable', 'string', 'max:255'],
+            // Pack size / supplier minimum for rounding suggestions (Phase 8; empty = none).
+            'packSize'        => ['nullable', 'integer', 'min:1', 'max:9999'],
+            'minOrderQty'     => ['nullable', 'integer', 'min:1', 'max:9999'],
             'image'           => ['nullable', 'string', 'max:5000000'],  // data URL or http(s) URL
             'supplierName'    => ['nullable', 'string', 'max:255'],
             'supplierContact' => ['nullable', 'string', 'max:255'],
@@ -136,7 +139,10 @@ class ProductController extends Controller
             'supplier_id'   => $supplier?->id,
             'stock_on_hand' => $data['stock'] ?? 0,                  // ← ADDED
             'unit_cost'     => $data['unitCost'] ?? null,
-        ]);
+        ] + (Product::hasPackColumns() ? [
+            'pack_size'     => $data['packSize'] ?? null,
+            'min_order_qty' => $data['minOrderQty'] ?? null,
+        ] : []));
 
         \App\Models\ActivityLog::record('product.create', "Added product — {$product->name}", 'boxes', ['product' => $product->name]);
 
@@ -154,6 +160,9 @@ class ProductController extends Controller
             'brand'           => ['nullable', 'string', 'max:255'],
             'model'           => ['nullable', 'string', 'max:255'],
             'unitMeasure'     => ['nullable', 'string', 'max:255'],
+            // Pack size / supplier minimum for rounding suggestions (Phase 8; empty = none).
+            'packSize'        => ['nullable', 'integer', 'min:1', 'max:9999'],
+            'minOrderQty'     => ['nullable', 'integer', 'min:1', 'max:9999'],
             'image'           => ['nullable', 'string', 'max:5000000'],  // data URL or http(s) URL
             'supplierName'    => ['nullable', 'string', 'max:255'],
             'supplierContact' => ['nullable', 'string', 'max:255'],
@@ -213,6 +222,14 @@ class ProductController extends Controller
         }
         if (array_key_exists('unitCost', $data)) {
             $changes['unit_cost'] = $data['unitCost'];
+        }
+        // Phase 8: left out = keep; sent empty = clear.
+        if (Product::hasPackColumns()) {
+            foreach (['packSize' => 'pack_size', 'minOrderQty' => 'min_order_qty'] as $field => $column) {
+                if (array_key_exists($field, $data)) {
+                    $changes[$column] = $data[$field] === '' ? null : $data[$field];
+                }
+            }
         }
         $product->update($changes);
 
@@ -424,6 +441,9 @@ class ProductController extends Controller
             'brand'           => $p->brand,
             'model'           => $p->model,
             'unitMeasure'     => $p->unit_measure,
+            // Pack size / supplier minimum (Phase 8; null = none).
+            'packSize'        => $p->pack_size !== null ? (int) $p->pack_size : null,
+            'minOrderQty'     => $p->min_order_qty !== null ? (int) $p->min_order_qty : null,
             // Cost prices only for roles that may open Products (2026-11-07).
             'unitCost'        => $this->canSeeCost() ? $p->unit_cost : null,
             'image'           => $this->photos()->url($p),   // a short link, not the photo itself

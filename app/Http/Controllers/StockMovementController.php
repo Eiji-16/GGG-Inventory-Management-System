@@ -77,12 +77,12 @@ class StockMovementController extends Controller
         // product is answered, so close it.
         if ($movement->movement_type === 'in' && ! $movement->is_adjustment) {
             \App\Models\RestockRequest::closeForProduct($movement->product_id, $request->user()?->id);
-            // The delivery arrived, so the product is no longer "In Restock
-            // Report, waiting for delivery" (Reorder List). Received already
-            // did this; a Stock In from Stock Control now does it too.
+            // The delivery arrived: it counts toward the product's incoming
+            // stock (saved Restock Report). Received comes through here too.
+            // Phase 7 (2026-12-04): a partial delivery keeps the rest incoming.
             $code = Product::whereKey($movement->product_id)->value('code');
             if ($code) {
-                \App\Models\AppSetting::query()->whereKey(self::restockReportKey($code))->delete();
+                self::recordDelivery($code, (int) $request->input('qty'));
             }
         }
         $this->recordMovementActivity(
@@ -172,10 +172,9 @@ class StockMovementController extends Controller
             );
         }
 
+        // The incoming stock was already updated by store() above (Phase 7:
+        // partial deliveries keep the rest incoming), so nothing more here.
         $product = Product::where('code', $request->input('productId'))->first();
-        if ($product) {
-            \App\Models\AppSetting::query()->whereKey(self::restockReportKey($product->code))->delete();
-        }
         ActivityLog::record('stock.received', "Received {$request->input('qty')} × ".($product?->name ?? 'a product').($path ? ' (proof photo attached)' : ''), 'boxes', [
             'productId' => $product?->code,
             'product' => $product?->name,
@@ -260,7 +259,61 @@ class StockMovementController extends Controller
         return 'restock_report.'.$code;
     }
 
-    /** GET /api/restock-report — { "P-001": { qty, suggested, savedAt, savedBy } } */
+    /*
+     * ===== INCOMING STOCK (2026-12-04, Phase 7 — professor's PDF: Balance =
+     * On hand + On order) =====
+     * A saved Restock Report line IS the product's incoming stock: requested
+     * qty, units received so far, expected delivery = saved date + lead time.
+     * Every Stock In (Received or Stock Control, not corrections) counts
+     * toward it; a partial delivery keeps the rest incoming; when everything
+     * arrived the line closes and the real lead time is kept in the activity
+     * log (for the calculated safety stock later). The purchase itself still
+     * happens outside the system.
+     */
+    public static function recordDelivery(string $code, int $qty): void
+    {
+        $key = self::restockReportKey($code);
+        $row = \App\Models\AppSetting::query()->whereKey($key)->first();
+        if ($row === null || $qty <= 0) {
+            return;
+        }
+        $value = json_decode((string) $row->value, true);
+        if (! is_array($value)) {
+            $row->delete();
+
+            return;
+        }
+        $requested = max(0, (int) ($value['qty'] ?? 0));
+        $received = max(0, (int) ($value['received'] ?? 0)) + $qty;
+        $today = \App\Services\SalesForecastService::shopNow()->toDateString();
+
+        if ($received >= $requested) {
+            $row->delete();
+            $savedAt = (string) ($value['savedAt'] ?? '');
+            $leadTime = $savedAt !== '' ? (int) \Illuminate\Support\Carbon::parse($savedAt)->diffInDays(\Illuminate\Support\Carbon::parse($today), true) : null;
+            $name = Product::where('code', $code)->value('name') ?? $code;
+            ActivityLog::record('restock.arrived', "Incoming stock fully arrived — {$name} ({$received} of {$requested})".($leadTime !== null ? ", {$leadTime} days after the Restock Report" : ''), 'boxes', [
+                'productId' => $code,
+                'requested' => $requested,
+                'received' => $received,
+                'savedAt' => $savedAt ?: null,
+                'arrivedAt' => $today,
+                // Real lead time (requested → arrived), for a calculated safety stock later.
+                'leadTimeDays' => $leadTime,
+            ]);
+
+            return;
+        }
+
+        $value['received'] = $received;
+        $value['lastDeliveryAt'] = $today;
+        \App\Models\AppSetting::put($key, json_encode($value));
+    }
+
+    /**
+     * GET /api/restock-report — per product code:
+     * { qty, suggested, savedAt, savedBy, received, incoming, expectedAt, late, coversReorderPoint }
+     */
     public function restockReport(): JsonResponse
     {
         $rows = \App\Models\AppSetting::query()->where('key', 'like', 'restock_report.%')->get(['key', 'value']);
@@ -272,7 +325,59 @@ class StockMovementController extends Controller
             }
         }
 
+        // Worked out here only (Phase 5 rule): incoming units, expected
+        // delivery, Late, and whether on hand + incoming is above the
+        // product's Low point (PDF: buy only when the balance is below it).
+        if ($saved !== []) {
+            $products = Product::with(['safetyStock', 'supplier'])->withoutPhoto()->whereIn('code', array_keys($saved))->get()->keyBy('code');
+            $levels = app(\App\Services\ReorderPointService::class)->preload($products->values());
+            $today = \App\Services\SalesForecastService::shopNow()->toDateString();
+            foreach ($saved as $code => &$value) {
+                $requested = max(0, (int) ($value['qty'] ?? 0));
+                $received = max(0, (int) ($value['received'] ?? 0));
+                $incoming = max(0, $requested - $received);
+                $product = $products->get($code);
+                $leadTime = $product ? $levels->leadTimeDays($product) : null;
+                $expectedAt = isset($value['savedAt']) && $leadTime !== null
+                    ? \Illuminate\Support\Carbon::parse($value['savedAt'])->addDays($leadTime)->toDateString()
+                    : null;
+                $value['received'] = $received;
+                $value['incoming'] = $incoming;
+                $value['expectedAt'] = $expectedAt;
+                $value['late'] = $expectedAt !== null && $incoming > 0 && $today > $expectedAt;
+                $value['balance'] = $product ? (int) $product->stock_on_hand + $incoming : null;
+                $value['coversReorderPoint'] = $product
+                    ? ((int) $product->stock_on_hand + $incoming) > $levels->statusPoints($product)['low']
+                    : false;
+            }
+            unset($value);
+        }
+
         return response()->json($saved)->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * DELETE /api/restock-report/{code} — cancel a product's incoming stock
+     * (2026-12-04, Phase 7): the delivery won't come, so it stops showing.
+     */
+    public function cancelIncoming(string $code): JsonResponse
+    {
+        $key = self::restockReportKey($code);
+        $row = \App\Models\AppSetting::query()->whereKey($key)->first();
+        if ($row === null) {
+            return response()->json(['message' => 'This product has no incoming stock.'], 404);
+        }
+        $value = json_decode((string) $row->value, true) ?: [];
+        $row->delete();
+        $name = Product::where('code', $code)->value('name') ?? $code;
+        $left = max(0, (int) ($value['qty'] ?? 0) - (int) ($value['received'] ?? 0));
+        ActivityLog::record('restock.cancel', "Cancelled incoming stock — {$name} ({$left} not delivered)", 'boxes', [
+            'productId' => $code,
+            'requested' => (int) ($value['qty'] ?? 0),
+            'received' => (int) ($value['received'] ?? 0),
+        ]);
+
+        return response()->json(['cancelled' => true]);
     }
 
     /** POST /api/restock-report — items: [{ productId, qty, suggested }] */

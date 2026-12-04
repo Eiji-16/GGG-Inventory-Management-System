@@ -143,9 +143,176 @@ class ReorderPointService
         return $leadTime === null ? null : (int) $leadTime;
     }
 
+    /**
+     * Safety stock used by every formula (2026-12-04, Phase 8):
+     *   typed      (default) — the number typed in the Safety Stock Policy
+     *   calculated — the professor's PDF formula (calculatedSafetyStock)
+     *   days       — days of stock × average daily sales
+     * Calculated / Days fall back to the typed number when there isn't
+     * enough data yet (calculatedSafetyStock / dailyDemand say why).
+     */
     public function safetyStock(Product $product): int
     {
+        $typed = $this->typedSafetyStock($product);
+        $mode = $product->safetyStock?->safety_mode ?? 'typed';
+        if ($mode === 'calculated') {
+            return $this->calculatedSafetyStock($product)['units'] ?? $typed;
+        }
+        if ($mode === 'days') {
+            $days = (float) ($product->safetyStock?->safety_days ?? 0);
+            $daily = $this->dailyDemand($product);
+
+            return $days > 0 && $daily > 0 ? (int) ceil($days * $daily) : $typed;
+        }
+
+        return $typed;
+    }
+
+    /** The safety stock typed in the policy (or the default 3). */
+    public function typedSafetyStock(Product $product): int
+    {
         return (int) ($product->safetyStock?->safety_stock ?? self::DEFAULT_SAFETY_STOCK);
+    }
+
+    /* ===== CALCULATED SAFETY STOCK (2026-12-04, Phase 8 — professor's PDF) =====
+       Safety stock = Z × √( average lead time × (spread of daily sales)²
+                           + (average daily sales)² × (spread of lead time)² )
+       Z comes from the service level in Settings (90% → 1.28, 95% → 1.65,
+       97.5% → 1.96, 99% → 2.33). Daily sales = each completed month's units ÷
+       its days (last 12 months, at least 3); spread = standard deviation.
+       Lead time: real deliveries (requested → fully arrived, Phase 7) when
+       there are 2 or more, else the product's lead time with no spread. */
+    public const SERVICE_LEVELS = ['90' => 1.28, '95' => 1.65, '97.5' => 1.96, '99' => 2.33];
+    public const DEFAULT_SERVICE_LEVEL = '95';
+
+    /** The service level from Settings (one for all products). */
+    public static function serviceLevel(): string
+    {
+        $value = (string) \App\Models\AppSetting::get('safety_service_level', self::DEFAULT_SERVICE_LEVEL);
+
+        return array_key_exists($value, self::SERVICE_LEVELS) ? $value : self::DEFAULT_SERVICE_LEVEL;
+    }
+
+    /** The service level, read once per service (forgetServiceLevel() after saving a new one). */
+    private ?string $serviceLevelMemo = null;
+
+    public function currentServiceLevel(): string
+    {
+        return $this->serviceLevelMemo ??= self::serviceLevel();
+    }
+
+    public function forgetServiceLevel(): void
+    {
+        $this->serviceLevelMemo = null;
+        $this->calculatedCache = [];
+    }
+
+    /** Real lead times per product code, from the activity log (read once). */
+    private ?array $leadTimeHistory = null;
+
+    /** @return array<int, int> real lead times (days) of this product's past deliveries */
+    public function realLeadTimes(Product $product): array
+    {
+        if ($this->leadTimeHistory === null) {
+            $this->leadTimeHistory = [];
+            \App\Models\ActivityLog::query()->where('action', 'restock.arrived')->get(['meta'])
+                ->each(function ($log): void {
+                    $meta = $log->meta ?? [];
+                    if (isset($meta['productId'], $meta['leadTimeDays']) && $meta['leadTimeDays'] !== null) {
+                        $this->leadTimeHistory[(string) $meta['productId']][] = (int) $meta['leadTimeDays'];
+                    }
+                });
+        }
+
+        return $this->leadTimeHistory[(string) $product->code] ?? [];
+    }
+
+    /**
+     * @return array{units: int|null, serviceLevel: string, z: float, months: int,
+     *   averageDaily: float|null, dailySpread: float|null, averageLeadTime: float|null,
+     *   leadTimeSpread: float|null, deliveries: int, reason: string|null}
+     */
+    /** Worked-out results per product (statusFor() etc. ask several times per request). */
+    private array $calculatedCache = [];
+
+    public function calculatedSafetyStock(Product $product): array
+    {
+        $key = $product->id.'|'.$this->currentServiceLevel().'|'.($this->leadTimeDays($product) ?? '-');
+
+        return $this->calculatedCache[$key] ??= $this->workOutCalculatedSafetyStock($product);
+    }
+
+    private function workOutCalculatedSafetyStock(Product $product): array
+    {
+        $level = $this->currentServiceLevel();
+        $z = self::SERVICE_LEVELS[$level];
+        $result = ['units' => null, 'serviceLevel' => $level, 'z' => $z, 'months' => 0, 'averageDaily' => null,
+            'dailySpread' => null, 'averageLeadTime' => null, 'leadTimeSpread' => null, 'deliveries' => 0, 'reason' => null];
+
+        $forecasts = $this->forecasts ?? app(SalesForecastService::class);
+        $series = array_slice($forecasts->salesSeries($product, 'month'), -12);
+        $daily = array_map(fn (array $row) => (float) $row['unitsSold'] / Carbon::parse($row['periodDate'])->daysInMonth, $series);
+        $result['months'] = count($daily);
+        if (count($daily) < 3) {
+            $result['reason'] = 'Needs at least 3 completed months of sales.';
+
+            return $result;
+        }
+
+        $real = $this->realLeadTimes($product);
+        $result['deliveries'] = count($real);
+        if (count($real) >= 2) {
+            [$leadAverage, $leadSpread] = self::meanAndSpread($real);
+        } else {
+            $leadAverage = $this->leadTimeDays($product);
+            $leadSpread = 0.0;
+            if ($leadAverage === null) {
+                $result['reason'] = 'Needs a lead time (policy, supplier or Settings default).';
+
+                return $result;
+            }
+        }
+        [$dailyAverage, $dailySpread] = self::meanAndSpread($daily);
+
+        $units = $z * sqrt(($leadAverage * $dailySpread ** 2) + ($dailyAverage ** 2 * $leadSpread ** 2));
+        $result['units'] = (int) ceil(round($units, 6));
+        $result['averageDaily'] = round($dailyAverage, 2);
+        $result['dailySpread'] = round($dailySpread, 2);
+        $result['averageLeadTime'] = round((float) $leadAverage, 1);
+        $result['leadTimeSpread'] = round($leadSpread, 1);
+
+        return $result;
+    }
+
+    /** Average and standard deviation (sample, n − 1) of a list of numbers. */
+    public static function meanAndSpread(array $values): array
+    {
+        $count = count($values);
+        if ($count === 0) {
+            return [0.0, 0.0];
+        }
+        $mean = array_sum($values) / $count;
+        if ($count < 2) {
+            return [$mean, 0.0];
+        }
+        $squares = array_sum(array_map(fn ($value) => ($value - $mean) ** 2, $values));
+
+        return [$mean, sqrt($squares / ($count - 1))];
+    }
+
+    /* ===== PACK SIZE ROUNDING (2026-12-04, Phase 8 — PDF "Case / MOQ") =====
+       A suggested quantity is raised to the supplier minimum, then rounded UP
+       to whole packs. Empty pack size / minimum = no change. */
+    public static function roundToPack(int $qty, ?int $packSize, ?int $minimum): int
+    {
+        if ($minimum !== null && $minimum > 0) {
+            $qty = max($qty, $minimum);
+        }
+        if ($packSize !== null && $packSize > 1) {
+            $qty = (int) (ceil($qty / $packSize) * $packSize);
+        }
+
+        return $qty;
     }
 
     /**

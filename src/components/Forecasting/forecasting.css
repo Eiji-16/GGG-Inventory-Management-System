@@ -3909,3 +3909,42 @@
     white-space: nowrap;
     overflow-wrap: normal;
 }
+
+/* ===== FORMULA DROPDOWN (2026-12-04, Phase 9) — beside the product search ===== */
+.fm-field { position: relative; }
+.fm-trigger { display: inline-flex; align-items: center; gap: 8px; min-width: 210px; height: 36px; padding: 0 12px; border: 1px solid var(--border-color); border-radius: 10px; background: transparent; color: var(--text-primary); font: inherit; font-size: 12.5px; cursor: pointer; }
+.fm-trigger:disabled { opacity: 0.6; cursor: default; }
+.fm-trigger > span:first-child { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fm-caret { color: var(--text-muted); font-size: 10px; }
+.fm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-high); }
+.fm-menu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; display: grid; gap: 4px; width: min(460px, 92vw); max-height: 70vh; overflow: auto; padding: 10px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-card); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+.fm-note { margin: 0 0 4px; padding: 7px 9px; border-radius: 8px; background: color-mix(in srgb, var(--info-color, #60a5fa) 9%, transparent); color: var(--text-primary); font-size: 11.5px; }
+.fm-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 2px 2px 6px; border-bottom: 1px solid var(--hairline, var(--border-color)); margin-bottom: 2px; }
+.fm-pill { display: inline-flex; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
+.fm-pill.is-good { color: var(--accent-high); background: var(--accent-high-soft); }
+.fm-pill.is-warn { color: var(--accent-med); background: var(--accent-med-soft); }
+.fm-pill.is-info { color: var(--info-color, #60a5fa); background: var(--info-soft, rgba(96, 165, 250, 0.14)); }
+.fm-pill.is-muted { color: var(--text-muted); background: var(--overlay-medium, rgba(127, 127, 127, 0.15)); }
+.fm-why { flex-basis: 100%; color: var(--text-muted); font-size: 11px; }
+.fm-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; width: 100%; padding: 8px 9px; border: 1px solid transparent; border-radius: 9px; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.fm-option:hover:not(:disabled) { background: var(--overlay-soft, rgba(127, 127, 127, 0.08)); }
+.fm-option.is-on { border-color: var(--background-icon-active-color); }
+.fm-option:disabled { cursor: default; }
+.fm-option.is-off { opacity: 0.55; }
+.fm-option-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; }
+.fm-option-name em { font-style: normal; font-size: 10px; font-weight: 700; color: var(--icon-active-color); background: var(--background-icon-active-color); padding: 0 6px; border-radius: 999px; }
+.fm-option-name em.is-best { color: var(--accent-high); background: var(--accent-high-soft); }
+.fm-option-name em.is-suggested { color: var(--info-color, #60a5fa); background: var(--info-soft, rgba(96, 165, 250, 0.14)); }
+.fm-option-name em.is-muted { color: var(--text-muted); background: none; padding: 0; }
+.fm-option-how { grid-column: 1; color: var(--text-muted); font-size: 11px; }
+.fm-option-nums { grid-column: 2; grid-row: 1 / span 2; display: grid; justify-items: end; align-content: center; color: var(--text-muted); font-size: 10.5px; }
+.fm-option-nums b { color: var(--text-primary); font-size: 15px; }
+.fm-similar { display: grid; gap: 5px; padding: 8px 9px; border-top: 1px solid var(--hairline, var(--border-color)); }
+.fm-similar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; }
+.fm-similar-row select, .fm-similar-row input { padding: 4px 7px; border: 1px solid var(--border-color); border-radius: 8px; background: transparent; color: var(--text-primary); font: inherit; font-size: 12px; }
+.fm-similar-row select { max-width: 220px; }
+.fm-similar-row input { width: 64px; }
+.fm-btn { padding: 3px 11px; border: 1px solid var(--border-color); border-radius: 999px; background: none; color: var(--text-primary); font: inherit; font-size: 11px; cursor: pointer; }
+.fm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.fm-cap { margin: 4px 2px 0; color: var(--text-muted); font-size: 10.5px; }
+@media (max-width: 640px) { .fm-trigger { min-width: 0; width: 100%; } .fm-field { flex: 1 1 100%; } }
