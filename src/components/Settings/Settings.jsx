@@ -5,19 +5,15 @@ import { PageToast } from '../../utils/toast';
 import {
   Sun,
   Moon,
-  ShieldCheck,
-  Lock,
   ChevronDown,
   RotateCcw,
   Check,
   Info,
   Search,
-  Type,
   PenLine,
 } from 'lucide-react';
 import './settings.css';
 import { readShowFieldHints, saveShowFieldHints } from '../../fieldHints';
-import { FONT_SIZES, readFontSize, saveFontSize } from '../../fontSize';
 import {
   SAFETY_STOCK_DEFAULTS,
   DEFAULT_SAFETY_STOCK,
@@ -79,9 +75,8 @@ function Settings({
   canChangeCurrency: canChangeCurrencyProp,
   isSuperAdmin: isSuperAdminProp,
   // 2026-12-04 (team): 'policy' = the Stock Policy tab (only the Safety
-  // Stock Policy, full width); onOpenStockPolicy = Settings shows a link card.
+  // Stock Policy, full width). Settings itself no longer shows the policy.
   mode = 'settings',
-  onOpenStockPolicy = null,
 }) {
   const policyPage = mode === 'policy';
   const isSuperAdmin = isSuperAdminProp ?? role === 'Super Admin';
@@ -139,11 +134,6 @@ function Settings({
   const [currencySaved, setCurrencySaved] = useState(false);
   const [showFieldHints, setShowFieldHints] = useState(readShowFieldHints);
 
-  const [fontSize, setFontSize] = useState(readFontSize);
-  const chooseFontSize = (value) => {
-    setFontSize(value);
-    saveFontSize(value);
-  };
 
   const toggleFieldHints = () => {
     const next = !showFieldHints;
@@ -470,73 +460,101 @@ function Settings({
   /* Product search inside the policy card (display only; saving still sends
      every product's draft). */
   const policyQueryText = policyQuery.trim().toLowerCase();
-  const visibleRows = policyQueryText
-    ? rows.filter((row) => [
-      row.productId,
-      row.productName,
-      row.category,
-      row.brand,
-      row.model,
-      row.supplierName,
-    ].some((field) => String(field || '').toLowerCase().includes(policyQueryText)))
-    : rows;
+  /* ===== STOCK POLICY REDESIGN (2026-12-04, team: "organized, professional,
+     clean and easy to understand") =====
+     Summary tiles, an always-visible search, filter chips, an "Edited" mark
+     on changed rows and a footer that says how many products changed. The
+     save logic below is unchanged. */
+  const [policyFilter, setPolicyFilter] = useState('all');
+  const [showPolicyHelp, setShowPolicyHelp] = useState(false);
+  const isRowChanged = (row) => JSON.stringify(draft[row.productId]) !== JSON.stringify(safetyStock?.[row.productId]);
+  const changedCount = rows.filter(isRowChanged).length;
+  const policyCounts = {
+    all: rows.length,
+    manualStatus: rows.filter((row) => row.statusMode === 'manual').length,
+    manualMax: rows.filter((row) => row.maxMode === 'manual').length,
+    safetyFormula: rows.filter((row) => row.safetyMode === 'calculated' || row.safetyMode === 'days').length,
+    changed: changedCount,
+  };
+  const matchesFilter = (row) => (
+    policyFilter === 'manualStatus' ? row.statusMode === 'manual'
+      : policyFilter === 'manualMax' ? row.maxMode === 'manual'
+        : policyFilter === 'safetyFormula' ? (row.safetyMode === 'calculated' || row.safetyMode === 'days')
+          : policyFilter === 'changed' ? isRowChanged(row)
+            : true
+  );
+  const visibleRows = rows.filter((row) => matchesFilter(row) && (!policyQueryText || [
+    row.productId,
+    row.productName,
+    row.category,
+    row.brand,
+    row.model,
+    row.supplierName,
+  ].some((field) => String(field || '').toLowerCase().includes(policyQueryText))));
 
   /* ===== SAFETY STOCK POLICY (the card; also the whole Stock Policy tab) ===== */
   const policySection = (
     <section className={`s-card s-policy${advancedOpen ? ' is-open' : ''}${isSuperAdmin ? '' : ' is-locked'}${policyPage ? ' is-page' : ''}`} aria-labelledby="s-policy-title">
-      <header className="s-card-head">
-        <div className="s-card-head-main">
-          <span className={`s-pref-icon${isSuperAdmin ? ' is-accent' : ''}`} aria-hidden="true">
-            {isSuperAdmin ? <ShieldCheck size={15} /> : <Lock size={15} />}
-          </span>
-          <div className="s-card-titles">
-            <h2 className="s-card-title" id="s-policy-title">
-              Safety Stock Policy
-              <span className="s-restricted-badge"><Lock size={9} /> Super Admin</span>
-            </h2>
-            <span className={`s-card-sub${isSuperAdmin ? ' hint-text' : ''}`}>
-              {isSuperAdmin
-                ? 'Safety stock and lead time set every product’s reorder point and status'
-                : 'Locked. Ask a Super Admin to change safety stock.'}
-            </span>
-          </div>
+      {/* Summary: what is set how, at a glance. */}
+      <div className="sp-summary" aria-label="Stock policy summary">
+        <div className="sp-tile">
+          <span className="sp-tile-label">Products</span>
+          <strong className="sp-tile-value">{rows.length.toLocaleString()}</strong>
+          <span className="sp-tile-sub">with a stock policy</span>
         </div>
-        {!policyPage && (
-        <button
-          type="button"
-          className="s-ghost-btn s-roles-toggle"
-          onClick={() => setAdvancedOpen((open) => !open)}
-          aria-expanded={advancedOpen}
-          aria-controls="s-policy-body"
-        >
-          {advancedOpen ? 'Hide' : 'Manage'} <ChevronDown size={13} className={advancedOpen ? 's-roles-chevron is-open' : 's-roles-chevron'} />
-        </button>
-        )}
-      </header>
+        <div className="sp-tile">
+          <span className="sp-tile-label">Status levels</span>
+          <strong className="sp-tile-value">{(rows.length - policyCounts.manualStatus).toLocaleString()} <small>Formula</small></strong>
+          <span className="sp-tile-sub">{policyCounts.manualStatus.toLocaleString()} set by hand (Manual)</span>
+        </div>
+        <div className="sp-tile">
+          <span className="sp-tile-label">Maximum level</span>
+          <strong className="sp-tile-value">{(rows.length - policyCounts.manualMax).toLocaleString()} <small>Formula</small></strong>
+          <span className="sp-tile-sub">{policyCounts.manualMax.toLocaleString()} typed by hand (Manual)</span>
+        </div>
+        <div className="sp-tile">
+          <span className="sp-tile-label">Safety stock</span>
+          <strong className="sp-tile-value">{(rows.length - policyCounts.safetyFormula).toLocaleString()} <small>Typed</small></strong>
+          <span className="sp-tile-sub">{policyCounts.safetyFormula.toLocaleString()} worked out (Formula or Days)</span>
+        </div>
+      </div>
 
       {advancedOpen && (
         <div className="s-policy-body" id="s-policy-body">
-          {/* Toolbar: search + legend */}
-          <div className="s-policy-toolbar">
-            <div className="s-search xs-search">
-              <Search size={13} aria-hidden="true" />
+          {/* Toolbar: search, filters, service level */}
+          <div className="sp-toolbar">
+            <label className="sp-search">
+              <Search size={14} aria-hidden="true" />
               <input
                 autoComplete="off"
                 type="search"
-                placeholder="Search product, model, brand, category, or supplier…"
+                placeholder="Search product, brand, model, category or supplier"
                 value={policyQuery}
                 onChange={(e) => setPolicyQuery(e.target.value)}
-                aria-label="Search products in the safety stock policy"
+                aria-label="Search products in the stock policy"
               />
+            </label>
+            <div className="sp-chips" role="group" aria-label="Show">
+              {[
+                ['all', 'All'],
+                ['manualStatus', 'Manual status levels'],
+                ['manualMax', 'Manual maximum'],
+                ['safetyFormula', 'Safety stock by formula'],
+                ['changed', 'Edited'],
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`sp-chip${policyFilter === key ? ' is-on' : ''}`}
+                  aria-pressed={policyFilter === key}
+                  onClick={() => setPolicyFilter(key)}
+                >
+                  {label} <span className="sp-chip-count">{policyCounts[key === 'all' ? 'all' : key].toLocaleString()}</span>
+                </button>
+              ))}
             </div>
-            <div className="s-band-legend" aria-label="How stock status is decided">
-              <span title="Above the Low point"><i className="is-healthy" />Healthy</span>
-              <span title="At or below the reorder point (Formula) — time to order"><i className="is-low" />Low</span>
-              <span title="At or below safety stock (Formula)"><i className="is-critical" />Critical</span>
-              <span title="Above the maximum level"><i className="is-over" />Overstock</span>
-            </div>
-            <div className="s-service-level" title="Service level for the calculated safety stock (Formula): how often the stock should last until a delivery arrives. One setting for every product.">
-              <span>Service level</span>
+            <div className="sp-service" title="Used only by safety stock set to Formula: how often the stock should last until a delivery arrives. One setting for every product.">
+              <span className="sp-service-label">Service level</span>
               <div className="s-mode-toggle" role="radiogroup" aria-label="Service level for the calculated safety stock">
                 {['90', '95', '97.5', '99'].map((level) => (
                   <button
@@ -552,23 +570,40 @@ function Settings({
                 ))}
               </div>
             </div>
-            <span className="s-policy-count">{visibleRows.length} of {rows.length} products</span>
           </div>
-          <p className="s-policy-hint">
-            Reorder point updates as you type. Leave lead time blank to use the supplier’s.
-            <strong> Formula</strong>: Low at the reorder point, Critical at safety stock. <strong>Manual</strong>: set your own.
-            {' '}<strong>Maximum</strong>: above it the product shows as Overstock (Formula = safety stock + daily sales × (lead time + days between purchases)).
-          </p>
+
+          {/* How it works: short, and hidden until asked. */}
+          <div className={`sp-help${showPolicyHelp ? ' is-open' : ''}`}>
+            <button type="button" className="sp-help-toggle" onClick={() => setShowPolicyHelp((open) => !open)} aria-expanded={showPolicyHelp}>
+              <Info size={13} aria-hidden="true" /> How the numbers work
+              <ChevronDown size={13} className={`sp-help-chevron${showPolicyHelp ? ' is-open' : ''}`} aria-hidden="true" />
+              <span className="sp-legend" aria-label="Stock status colours">
+                <span><i className="is-healthy" />Healthy</span>
+                <span><i className="is-low" />Low</span>
+                <span><i className="is-critical" />Critical</span>
+                <span><i className="is-over" />Overstock</span>
+              </span>
+            </button>
+            {showPolicyHelp && (
+              <dl className="sp-help-list">
+                <div><dt>Safety stock</dt><dd>Extra units kept for late deliveries or a busy week. <b>Typed</b> = your number · <b>Formula</b> = worked out from past sales and the service level · <b>Days</b> = days of sales.</dd></div>
+                <div><dt>Lead time</dt><dd>Days from ordering to arrival. Leave it blank to use the supplier’s lead time.</dd></div>
+                <div><dt>Reorder point</dt><dd>Safety stock + daily sales × lead time. At or below it the product is <b>Low</b> and appears in the Reorder List.</dd></div>
+                <div><dt>Status levels</dt><dd><b>Formula</b>: Low at the reorder point, Critical at safety stock. <b>Manual</b>: type your own Low and Critical numbers.</dd></div>
+                <div><dt>Maximum</dt><dd>Safety stock + daily sales × (lead time + days between purchases), or a number you type. Above it the product shows as <b>Overstock</b>.</dd></div>
+              </dl>
+            )}
+          </div>
 
           {/* Scrollable list (header row stays visible) */}
           <div className="s-policy-scroll" role="table" aria-label="Safety stock policy by product">
             <div className="s-policy-head" role="row">
-              <span role="columnheader">Product</span>
-              <span role="columnheader">Safety Stock</span>
-              <span role="columnheader">Lead Time (days)</span>
-              <span role="columnheader">Reorder Point</span>
-              <span role="columnheader">Status Points</span>
-              <span role="columnheader">Maximum</span>
+              <span role="columnheader">Product<small>{visibleRows.length} of {rows.length}</small></span>
+              <span role="columnheader">Safety stock<small>extra units kept</small></span>
+              <span role="columnheader">Lead time<small>days</small></span>
+              <span role="columnheader">Reorder point<small>Low starts here</small></span>
+              <span role="columnheader">Status levels<small>Low · Critical</small></span>
+              <span role="columnheader">Maximum<small>Overstock above</small></span>
               <span role="columnheader" aria-label="Reset" />
             </div>
 
@@ -579,9 +614,9 @@ function Settings({
               const preview = previewFor(row);
               const inputError = (field) => policyInputErrors[`${row.productId}:${field}`];
               return (
-                <div className="s-policy-row" key={row.productId} role="row">
+                <div className={`s-policy-row${isRowChanged(row) ? ' is-changed' : ''}`} key={row.productId} role="row">
                   <span className="s-policy-product" title={[row.productName, row.brand, row.model].filter(Boolean).join(' · ')}>
-                    <strong>{row.productName}</strong>
+                    <strong>{row.productName}{isRowChanged(row) && <em className="sp-edited">Edited</em>}</strong>
                     <small>{[row.brand, row.model, row.supplierName || 'No supplier'].filter(Boolean).join(' · ')}</small>
                   </span>
 
@@ -813,7 +848,7 @@ function Settings({
               <div className="s-policy-empty">No products are available in the catalog.</div>
             )}
             {!policyLoading && rows.length > 0 && visibleRows.length === 0 && (
-              <div className="s-policy-empty">No products match “{policyQuery}”.</div>
+              <div className="s-policy-empty">{policyQueryText ? `No products match “${policyQuery}”.` : 'No products in this filter.'}</div>
             )}
           </div>
 
@@ -821,7 +856,13 @@ function Settings({
           <footer className="s-policy-footer">
             <span className="s-policy-footer-status">
               <PageToast message={saveError} type="error" onShown={() => setSaveError('')} />
-              {!saveError && dirty && <span className="s-unsaved"><i aria-hidden="true" /> Unsaved changes</span>}
+              {!saveError && dirty && (
+                <span className="s-unsaved">
+                  <i aria-hidden="true" /> {changedCount > 0 ? `${changedCount} product${changedCount === 1 ? '' : 's'} changed` : 'Unsaved changes'}
+                  {serviceLevelDraft !== savedServiceLevel ? ` · service level ${serviceLevelDraft}%` : ''} — not applied yet
+                </span>
+              )}
+              {!saveError && !dirty && !saved && <span className="sp-footer-hint">Edit any number, then Apply Policy. Changes update every page.</span>}
               {!saveError && saved && !dirty && <span className="s-saved-flag"><Check size={12} /> Policy applied</span>}
             </span>
             <button
@@ -984,29 +1025,7 @@ function Settings({
           </div>
         )}
 
-        {/* Font size: three presets, saved in this browser (src/fontSize.js). */}
-        <div className="s-pref-row">
-          <span className="s-pref-icon" aria-hidden="true"><Type size={15} /></span>
-          <div className="s-pref-text">
-            <span className="s-pref-title" id="s-font-title">Font size</span>
-            <span className="s-pref-desc hint-text">Size of all text and screens in this browser.</span>
-          </div>
-          <div className="s-size-seg" role="radiogroup" aria-labelledby="s-font-title">
-            {FONT_SIZES.map((size) => (
-              <button
-                key={size.value}
-                type="button"
-                role="radio"
-                aria-checked={fontSize === size.value}
-                className={`s-size-btn s-size-btn-${size.value}${fontSize === size.value ? ' is-active' : ''}`}
-                onClick={() => chooseFontSize(size.value)}
-              >
-                <span className="s-size-glyph" aria-hidden="true">A</span>
-                {size.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Font size removed 2026-12-04 (team): everyone uses the normal size. */}
 
         {/* Field descriptions */}
         <div className="s-pref-row">
@@ -1040,26 +1059,7 @@ function Settings({
       {/* ===== DATA & SYSTEM: backup, import, reset (Super Admin only) ===== */}
       <SystemData />
 
-      {/* ===== SAFETY STOCK POLICY: its own tab now (2026-12-04, team) ===== */}
-      {onOpenStockPolicy ? (
-        <section className="s-card s-policy s-policy-moved" aria-labelledby="s-policy-title">
-          <header className="s-card-head">
-            <div className="s-card-head-main">
-              <span className="s-pref-icon is-accent" aria-hidden="true"><ShieldCheck size={15} /></span>
-              <div className="s-card-titles">
-                <h2 className="s-card-title" id="s-policy-title">
-                  Safety Stock Policy
-                  <span className="s-restricted-badge"><Lock size={9} /> Super Admin</span>
-                </h2>
-                <span className="s-card-sub hint-text">Moved to its own tab: Planning → Stock Policy (more room for every column)</span>
-              </div>
-            </div>
-            <button type="button" className="s-ghost-btn s-roles-toggle" onClick={onOpenStockPolicy}>
-              Open Stock Policy <ChevronDown size={13} className="s-roles-chevron s-policy-go" />
-            </button>
-          </header>
-        </section>
-      ) : policySection}
+      {/* Safety Stock Policy: its own tab, Planning → Stock Policy (2026-12-04, team). */}
       </div>
       )}
     </div>

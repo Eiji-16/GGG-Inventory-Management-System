@@ -21,13 +21,16 @@ export const DEFAULT_FONT_SIZE = 'medium';
 
 const isValid = (value) => FONT_SIZES.some((size) => size.value === value);
 
+/* 2026-12-04 (team): the Font size choice was removed from Settings, so
+   everyone uses Medium. An old saved Small / Large is forgotten here, so
+   nobody stays stuck at a size they can no longer change. */
 export function readFontSize() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return isValid(saved) ? saved : DEFAULT_FONT_SIZE;
+    localStorage.removeItem(STORAGE_KEY);
   } catch {
-    return DEFAULT_FONT_SIZE;
+    /* storage blocked — nothing saved anyway */
   }
+  return DEFAULT_FONT_SIZE;
 }
 
 export function applyFontSize(value) {

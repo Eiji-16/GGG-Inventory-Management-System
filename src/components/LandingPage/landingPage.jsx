@@ -1609,7 +1609,6 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                     policyError={policyError}
                     canChangeCurrency={can('settings.currency')}
                     isSuperAdmin={isSuperAdminRole}
-                    onOpenStockPolicy={isSuperAdminRole ? () => handleNavigate('Stock-Policy') : null}
                   />
                 </div>
               )}

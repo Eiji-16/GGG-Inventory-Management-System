@@ -1491,22 +1491,307 @@
     }
 }
 
-/* ===== STOCK POLICY TAB (2026-12-04, team) =====
-   The Safety Stock Policy in its own tab (Planning → Stock Policy, Super
-   Admin): the same card, full width, open, filling the page height. The
-   Product column gets more room, so names, the Maximum column and the notes
-   are no longer cut. Settings keeps a small card that opens this tab. */
-.s-container.s-policy-page { max-width: none; padding-top: 2px; }
-.s-policy.is-page { max-height: calc(calc(100dvh / var(--ui-zoom, 1)) - 104px); }
+/* ===== STOCK POLICY TAB — REDESIGN (2026-12-04, team: "organized,
+   professional, clean, easy to understand") =====
+   Planning → Stock Policy (Super Admin). Summary tiles → toolbar (search,
+   filters, service level) → "How the numbers work" (closed by default) →
+   the table (each column has a one-line caption; every cell: switch on top,
+   value, one muted helper line) → footer with the changes count. Theme
+   colours only, thin borders, no coloured stripes. */
+.s-container.s-policy-page { max-width: none; padding: 2px 0 10px; font-size: 12.5px; }
+.s-policy.is-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: calc(calc(100dvh / var(--ui-zoom, 1)) - 104px);
+    padding: 16px 18px 14px;
+    border-radius: 12px;
+}
+.s-policy.is-page .s-policy-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: 0; margin: 0; padding: 0; border: 0; }
+
+/* Summary tiles */
+.sp-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.sp-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 10px 14px;
+    background: var(--overlay-soft, rgba(127, 127, 127, 0.06));
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+}
+.sp-tile-label { color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.sp-tile-value { font-size: 20px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.sp-tile-value small { color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
+.sp-tile-sub { overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Toolbar */
+.sp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.sp-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 1 320px;
+    min-width: 220px;
+    height: 34px;
+    padding: 0 11px;
+    color: var(--text-muted);
+    background: var(--bg-input, transparent);
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.sp-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.sp-search input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; color: var(--text-primary); font: inherit; font-size: 12.5px; background: none; border: 0; outline: none; }
+.sp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-chip {
+    display: inline-flex;
+    flex: none;
+    white-space: nowrap;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.sp-chip:hover { color: var(--text-primary); }
+.sp-chip.is-on { color: var(--text-primary); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 55%, var(--border-color)); }
+.sp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sp-chip-count { min-width: 18px; padding: 0 5px; font-size: 10.5px; line-height: 16px; text-align: center; background: var(--overlay-medium, rgba(127, 127, 127, 0.15)); border-radius: 999px; font-variant-numeric: tabular-nums; }
+.sp-service { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.sp-service-label { color: var(--text-muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+
+/* How the numbers work */
+.sp-help { border: 1px solid var(--border-color); border-radius: 10px; }
+.sp-help-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 8px 12px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+}
+.sp-help-toggle:hover { background: var(--overlay-soft); }
+.sp-help-chevron { transition: transform 0.2s ease; }
+.sp-help-chevron.is-open { transform: rotate(180deg); }
+.sp-legend { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto; color: var(--text-muted); font-size: 11.5px; font-weight: 500; }
+.sp-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sp-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.sp-legend i.is-healthy { background: var(--accent-high, #3fbf8a); }
+.sp-legend i.is-low { background: var(--accent-med, #e0a33a); }
+.sp-legend i.is-critical { background: var(--accent-low, #e05d4b); }
+.sp-legend i.is-over { background: var(--info-color, #60a5fa); }
+.sp-help-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 22px; margin: 0; padding: 4px 14px 12px 32px; }
+.sp-help-list div { min-width: 0; }
+.sp-help-list dt { font-size: 11.5px; font-weight: 700; }
+.sp-help-list dd { margin: 2px 0 0; color: var(--text-muted); font-size: 11.5px; line-height: 1.45; }
+.sp-help-list b { color: var(--text-primary); font-weight: 600; }
+
+/* Table */
+.s-policy.is-page .s-policy-scroll { border-radius: 10px; }
 @media (min-width: 641px) {
     .s-policy.is-page .s-policy-head,
     .s-policy.is-page .s-policy-row {
-        grid-template-columns: minmax(200px, 2fr) minmax(160px, 1.1fr) minmax(100px, 0.7fr) minmax(110px, 0.8fr) minmax(190px, 1.4fr) minmax(190px, 1.4fr) 44px;
-        min-width: 1000px;
+        grid-template-columns: minmax(220px, 2fr) minmax(170px, 1.15fr) minmax(120px, 0.75fr) minmax(130px, 0.8fr) minmax(200px, 1.35fr) minmax(200px, 1.35fr) 44px;
+        min-width: 1080px;
+        align-items: start;
+        gap: 14px;
+        padding: 12px 16px;
     }
 }
-@media (max-width: 640px) {
-    .s-policy.is-page { max-height: none; }
+.s-policy.is-page .s-policy-head { padding-top: 9px; padding-bottom: 9px; font-size: 10px; letter-spacing: 0.05em; }
+.s-policy.is-page .s-policy-head > span { display: flex; flex-direction: column; gap: 2px; }
+.s-policy.is-page .s-policy-head small { color: var(--text-muted); font-size: 10.5px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: 0.85; }
+.s-policy.is-page .s-policy-row { transition: background-color 0.15s ease; }
+.s-policy.is-page .s-policy-row:nth-of-type(even) { background: color-mix(in srgb, var(--overlay-soft, rgba(127, 127, 127, 0.06)) 60%, transparent); }
+.s-policy.is-page .s-policy-row:hover { background: var(--overlay-soft); }
+.s-policy.is-page .s-policy-row.is-changed { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.s-policy.is-page .s-policy-product { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-top: 2px; }
+.s-policy.is-page .s-policy-product strong { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; line-height: 1.35; white-space: normal; }
+.s-policy.is-page .s-policy-product small { color: var(--text-muted); font-size: 11px; }
+.sp-edited {
+    flex: none;
+    padding: 0 7px;
+    color: var(--accent);
+    font-size: 10px;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 17px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border-radius: 999px;
 }
-.s-policy-moved .s-card-head { margin-bottom: 0; }
-.s-policy-go { transform: rotate(-90deg); }
+/* Every cell: the switch on top, then the value, then one muted line. */
+.s-policy.is-page .s-policy-input-wrap,
+.s-policy.is-page .s-policy-status,
+.s-policy.is-page .s-policy-max,
+.s-policy.is-page .s-policy-point { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.s-policy.is-page .s-mode-toggle { background: var(--overlay-soft, transparent); }
+.s-policy.is-page .s-mode-toggle button { padding: 3px 10px; font-size: 10.5px; }
+.s-policy.is-page .s-policy-row input { height: 30px; border-radius: 8px; }
+.s-policy.is-page .s-safety-cell > input,
+.s-policy.is-page .s-policy-input-wrap > input { width: 100%; max-width: 130px; }
+.s-policy.is-page .s-policy-point { padding-top: 2px; }
+.s-policy.is-page .s-policy-point strong { display: block; width: 100%; font-size: 18px; line-height: 1.15; }
+.s-policy.is-page .s-policy-point,
+.s-policy.is-page .s-policy-status { align-items: stretch; }
+.s-policy.is-page .s-policy-status > .s-mode-toggle,
+.s-policy.is-page .s-policy-status > .s-manual-points { align-self: flex-start; }
+.s-policy.is-page .s-policy-point small,
+.s-policy.is-page .s-max-detail { color: var(--text-muted); font-size: 10.5px; }
+.s-policy.is-page .s-max-line strong { font-size: 16px; }
+.s-policy.is-page .s-policy-row > .s-icon-btn { margin-top: 2px; }
+
+/* Footer */
+.s-policy.is-page .s-policy-footer { padding-top: 10px; border-top: 1px solid var(--border-color); }
+.sp-footer-hint { color: var(--text-muted); font-size: 11.5px; }
+
+/* Narrower laptops: two summary tiles per row, the service level on its own line. */
+@media (max-width: 1100px) {
+    .sp-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sp-service { margin-left: 0; }
+}
+@media (max-width: 640px) {
+    .s-policy.is-page { max-height: none; padding: 12px; }
+    .sp-summary { gap: 8px; }
+    .sp-tile { padding: 9px 11px; }
+    .sp-tile-value { font-size: 17px; }
+    .sp-search { flex: 1 1 100%; }
+    .sp-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .sp-legend { display: none; }
+}
+
+/* ===== STOCK POLICY — COMPACT (2026-12-04, team: "less dead space") =====
+   Slim summary bar, tighter toolbar, and each table cell on fewer lines
+   (switch and value side by side), so more products fit on the screen. */
+.s-policy.is-page { gap: 8px; padding: 12px 14px 10px; }
+.s-policy.is-page .s-policy-body { gap: 8px; }
+.sp-summary { gap: 8px; }
+.sp-tile { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 7px 12px; border-radius: 9px; }
+.sp-tile-label { font-size: 11px; }
+.sp-tile-value { font-size: 16px; }
+.sp-tile-value small { font-size: 11px; }
+.sp-tile-sub { flex-basis: 100%; font-size: 10.5px; }
+.sp-toolbar { gap: 6px 10px; }
+.sp-search { height: 30px; }
+.sp-chip { height: 28px; padding: 0 10px; font-size: 11px; }
+.sp-help { border: 0; }
+.sp-help-toggle { padding: 2px 4px; font-size: 11.5px; color: var(--text-muted); }
+.sp-help-toggle:hover { color: var(--text-primary); background: none; }
+.sp-help.is-open { border: 1px solid var(--border-color); }
+.sp-help.is-open .sp-help-toggle { padding: 7px 12px; }
+
+@media (min-width: 641px) {
+    .s-policy.is-page .s-policy-head,
+    .s-policy.is-page .s-policy-row {
+        grid-template-columns: minmax(200px, 1.8fr) minmax(190px, 1.25fr) minmax(96px, 0.6fr) minmax(110px, 0.7fr) minmax(210px, 1.4fr) minmax(220px, 1.45fr) 36px;
+        min-width: 1040px;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 14px;
+    }
+    .s-policy.is-page .s-policy-head { padding-top: 7px; padding-bottom: 7px; }
+    /* Switch and value on one line. */
+    .s-policy.is-page .s-safety-cell,
+    .s-policy.is-page .s-policy-max { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .s-policy.is-page .s-safety-cell > input { width: 70px; max-width: 70px; }
+    .s-policy.is-page .s-safety-cell > .s-policy-input-error,
+    .s-policy.is-page .s-policy-max > small { flex-basis: 100%; }
+    .s-policy.is-page .s-policy-status { gap: 4px; }
+    .s-policy.is-page .s-manual-points { flex-direction: row; flex-wrap: wrap; gap: 4px 8px; }
+    .s-policy.is-page .s-manual-points label { grid-template-columns: auto 52px; }
+    .s-policy.is-page .s-policy-point { gap: 0; padding-top: 0; }
+}
+.s-policy.is-page .s-policy-product { gap: 1px; padding-top: 0; }
+.s-policy.is-page .s-policy-product strong { font-size: 12px; }
+.s-policy.is-page .s-policy-product small { font-size: 10.5px; }
+.s-policy.is-page .s-policy-input-wrap,
+.s-policy.is-page .s-policy-max { gap: 4px; }
+.s-policy.is-page .s-policy-row input { height: 28px; }
+.s-policy.is-page .s-mode-toggle button { padding: 2px 9px; }
+.s-policy.is-page .s-policy-point strong { font-size: 16px; }
+.s-policy.is-page .s-max-line strong { font-size: 15px; }
+.s-policy.is-page .s-policy-row > .s-icon-btn { margin-top: 0; }
+.s-policy.is-page .s-policy-footer { padding-top: 8px; }
+@media (max-width: 1100px) {
+    .sp-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .sp-tile-sub { display: none; }
+}
+@media (max-width: 640px) {
+    .sp-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 641px) {
+    .s-policy.is-page .s-policy-head,
+    .s-policy.is-page .s-policy-row {
+        grid-template-columns: minmax(170px, 1.35fr) minmax(232px, 1.25fr) minmax(92px, 0.5fr) minmax(88px, 0.5fr) minmax(232px, 1.35fr) minmax(272px, 1.5fr) 34px;
+        min-width: 1150px;
+    }
+    /* The formula behind the maximum shows on hover (it was a 3rd line). */
+    .s-policy.is-page .s-policy-max > small.s-max-detail { display: none; }
+}
+@media (min-width: 641px) {
+    .s-policy.is-page .s-policy-head,
+    .s-policy.is-page .s-policy-row {
+        grid-template-columns: minmax(170px, 1.35fr) minmax(236px, 1.25fr) minmax(108px, 0.55fr) minmax(84px, 0.45fr) minmax(232px, 1.35fr) minmax(272px, 1.5fr) 34px;
+    }
+    .s-policy.is-page .s-safety-cell > input { width: 64px; max-width: 64px; }
+    .s-policy.is-page .s-safety-toggle button { padding: 2px 8px; }
+    .s-policy.is-page .s-policy-input-wrap > input::placeholder { font-size: 11px; }
+}
+@media (min-width: 641px) {
+    .s-policy.is-page .s-policy-head,
+    .s-policy.is-page .s-policy-row {
+        grid-template-columns: minmax(170px, 1.3fr) minmax(236px, 1.25fr) minmax(104px, 0.5fr) minmax(104px, 0.5fr) minmax(232px, 1.35fr) minmax(272px, 1.5fr) 34px;
+    }
+    .s-policy.is-page .s-policy-head > span { white-space: nowrap; }
+}
+
+/* ===== STOCK POLICY — TWO-LINE GRID (2026-12-04 21:00, team) =====
+   Every switch sits on the TOP line of the row (Safety stock, Status levels,
+   Maximum), and every value or input sits on the SECOND line, so all columns
+   line up like a grid. Columns without a switch (Lead time, Reorder point)
+   start on the second line too. */
+@media (min-width: 641px) {
+    .s-policy.is-page { --sp-switch-h: 26px; }
+    .s-policy.is-page .s-policy-row { align-items: start; padding-top: 10px; padding-bottom: 10px; }
+    .s-policy.is-page .s-mode-toggle { box-sizing: border-box; height: var(--sp-switch-h); align-items: center; }
+    .s-policy.is-page .s-safety-cell,
+    .s-policy.is-page .s-policy-max { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 6px; }
+    .s-policy.is-page .s-policy-status { gap: 6px; }
+    .s-policy.is-page .s-safety-cell > input { width: 96px; max-width: 96px; }
+    /* No switch: start on the value line. */
+    .s-policy.is-page .s-policy-row > .s-policy-input-wrap:not(.s-safety-cell),
+    .s-policy.is-page .s-policy-row > .s-policy-point { padding-top: calc(var(--sp-switch-h) + 6px); }
+    .s-policy.is-page .s-policy-point strong { line-height: 28px; }
+    .s-policy.is-page .s-policy-product { padding-top: 3px; }
+    .s-policy.is-page .s-policy-row > .s-icon-btn { margin-top: 0; }
+    .s-policy.is-page .s-max-line { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+    .s-policy.is-page .s-max-line > span { color: var(--text-muted); font-size: 11px; }
+    .s-policy.is-page .s-max-line input { width: 96px; }
+    .s-policy.is-page .s-max-cycle { display: inline-flex; align-items: center; gap: 6px; }
+    .s-policy.is-page .s-max-cycle input { width: 58px; }
+    .s-policy.is-page .s-safety-calc,
+    .s-policy.is-page .s-safety-days { min-height: 28px; }
+    /* Columns: switches need ~180px, values fit under them. */
+    .s-policy.is-page .s-policy-head,
+    .s-policy.is-page .s-policy-row {
+        grid-template-columns: minmax(190px, 1.5fr) minmax(170px, 1fr) minmax(110px, 0.6fr) minmax(104px, 0.55fr) minmax(250px, 1.4fr) minmax(210px, 1.2fr) 34px;
+        min-width: 1100px;
+    }
+}
