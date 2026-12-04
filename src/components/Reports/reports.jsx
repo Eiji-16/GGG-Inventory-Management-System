@@ -2,7 +2,7 @@ import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useId } from '
 import { PageToast } from '../../utils/toast';
 import { createPortal } from 'react-dom';
 import {
-  X, ChevronRight, ChevronDown, Search, Package, Wallet, CalendarDays,
+  X, ChevronRight, ChevronDown, Search, Package, Wallet,
   ShoppingBag, TrendingUp, Calculator, Hourglass, ArrowUpDown,
 } from 'lucide-react';
 import './reports.css';
@@ -14,21 +14,22 @@ import MarqueeText from '../../utils/marqueeText';
 import CustomSelect from '../Forecasting/CustomSelect';
 import { usePagedRows, RowsFooter } from '../RowsPicker/RowsPicker';
 import ExportMenu from '../ExportMenu/ExportMenu';
-import ExportRangeModal from '../ExportMenu/ExportRangeModal';
 import {
-  SCREEN_PERIOD_CHOICES, formatPeriodDate, loadPeriodChoice, periodFileTag, periodLabel,
+  SCREEN_PERIOD_CHOICES, formatPeriodDate, periodFileTag, periodLabel,
   periodQuery, rangeForChoice, shopTodayKey,
 } from '../../utils/exportPeriod';
 
 /* ===== REPORTS & ANALYTICS: ONE OVERALL REPORT =====
    One page, no tabs. Reworked 2026-12-04 (approved mockup
    Reports-rework-mockup.html) on a 12-column grid:
-     header : period chip ("Last 8 weeks") + Export report
+     header : Export report (Excel or PDF → choose the dates)
      row 1  : Inventory Value (4) · Products · Units Sold · Forecast This Month · Aging Stock (2 each)
      row 2  : Stock In vs Stock Out chart (8) | Stock Health + Needs Reorder (4)
      row 3  : tabbed table (7) | Fast & Slow Moving (5)
-   The whole screen follows the chosen period (/api/reports?from=&to=), so
-   every card, chart and table shows the same dates. Every card still opens
+   The whole screen shows the last 8 weeks (/api/reports?from=&to=), so
+   every card, chart and table shows the same dates. The dates of a file are
+   chosen inside the export (Export ▾ → Excel / PDF → time period window),
+   like every other export in the system (2026-12-04, team). Every card still opens
    its full report in a pop-up with all of its rows and its own Export ▾.
    Role Access (Settings) still decides which reports a role can see: the
    server leaves hidden ones out of /api/reports, so their cards don't show. */
@@ -132,10 +133,13 @@ const clickableProps = (onOpen, label) => (onOpen ? {
    the card only; they don't open the report. */
 const stopOpen = (handler) => (event) => { event.stopPropagation(); handler?.(event); };
 
-/* ===== SCREEN PERIOD (2026-12-04, team: "Last 8 weeks, all follow it") ===== */
-const SCREEN_PERIOD_KEY = 'reports-screen';
-const SCREEN_FALLBACK = 'last-8-weeks';
-const SCREEN_PERIOD_NOTE = 'Every card, chart and table on this page uses this period. Stock, value and status use the stock on its last day; the forecast always looks at this month.';
+/* ===== SCREEN PERIOD (2026-12-04) =====
+   The screen always shows the last 8 weeks (no period chip: the team moved
+   the dates into the export window). Exports from this page open their
+   time period window with "Last 8 weeks" first, so the file can match the
+   screen, and every other choice is still there. */
+const SCREEN_CHOICE = 'last-8-weeks';
+const EXPORT_PERIOD_PROPS = { periodChoices: SCREEN_PERIOD_CHOICES, periodFallback: SCREEN_CHOICE };
 
 /* Short words for card subtitles: "last 8 weeks", "this month", "all records",
    or the dates for a custom period. */
@@ -145,9 +149,9 @@ function periodWords(choice, range) {
   return periodLabel(range);
 }
 
-/* Dates for the period chip: "Oct 12 – Dec 4, 2026" (year once when both
-   days are in the same year), "From Mar 3, 2025" for all records. */
-function chipDates({ from, to }, allRecords = false) {
+/* Short dates: "Oct 12 – Dec 4, 2026" (year once when both days are in the
+   same year), "From Mar 3, 2025" for all records. */
+function shortDates({ from, to }, allRecords = false) {
   if (!from || !to) return '';
   if (allRecords) return `From ${formatPeriodDate(from)}`;
   if (from === to) return formatPeriodDate(to);
@@ -534,14 +538,14 @@ function StockMovementChart({ rows, type: chosenType, grouping }) {
   );
 }
 
-function MovementCard({ rows, grouping, loading, onOpen, periodText, span }) {
+function MovementCard({ rows, grouping, loading, onOpen, periodText, dates, span }) {
   const [type, setType] = useState('area');
   const totalIn = sumBy(rows, 'in');
   const totalOut = sumBy(rows, 'out');
   const net = totalIn - totalOut;
   return (
     <div className={`rr-card rr-cell rr-movement${onOpen ? ' rr-clickable' : ''}`} style={{ '--span': span }} {...clickableProps(onOpen, 'Stock Movement report')}>
-      <CardHead title="Stock In vs Stock Out" note={`${periodText} · ${grouping === 'month' ? 'by month' : 'by week'}`} onOpen={onOpen} openLabel="View report">
+      <CardHead title="Stock In vs Stock Out" note={`${periodText}${dates ? ` · ${dates}` : ''}`} onOpen={onOpen} openLabel="View report">
         <MiniToggle value={type} onChange={setType} label="Chart type" options={[{ value: 'area', label: 'Area' }, { value: 'bar', label: 'Bar' }]} />
       </CardHead>
       {rows.length === 0 ? (
@@ -1137,6 +1141,7 @@ function SectionExport({ section, className = 'r-export-btn' }) {
       periodNote={PERIOD_NOTE[section.key] || DEFAULT_PERIOD_NOTE}
       pdfInNewTab
       onExport={exportForPeriod}
+      {...EXPORT_PERIOD_PROPS}
     />
   );
 }
@@ -1395,21 +1400,14 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
   // on one line with no empty space under them.
   const fillGridToBottom = useFillToBottom();
 
-  /* ===== SCREEN PERIOD (2026-12-04) =====
-     Default "Last 8 weeks"; the choice is remembered in this browser. Quick
-     choices are worked out from today each time, so "Last 8 weeks" moves on
-     by itself. */
-  const [periodChoice, setPeriodChoice] = useState(() => loadPeriodChoice(SCREEN_PERIOD_KEY, { choices: SCREEN_PERIOD_CHOICES, fallback: SCREEN_FALLBACK }));
-  const [pickingPeriod, setPickingPeriod] = useState(false);
+  /* ===== SCREEN PERIOD: the last 8 weeks =====
+     Worked out from today each time, so it moves on by itself. */
   const today = shopTodayKey();
-  const range = periodChoice.choice === 'custom' && periodChoice.to
-    ? { from: periodChoice.from || '', to: periodChoice.to }
-    : rangeForChoice(periodChoice.choice, today);
+  const range = rangeForChoice(SCREEN_CHOICE, today);
   const rangeKey = `${range.from}|${range.to}`;
-  const choiceLabel = SCREEN_PERIOD_CHOICES.find((item) => item.key === periodChoice.choice)?.label || 'Custom dates';
-  const periodText = periodWords(periodChoice.choice, range);
+  const periodText = periodWords(SCREEN_CHOICE, range);
 
-  /* Header buttons (period chip + Export report) sit in the page's top bar,
+  /* The Export report button sits in the page's top bar,
      beside the title, on wide laptops — like the approved mockup. The top
      bar has an empty spot for them (landingPage.jsx: #page-header-actions).
      Narrower screens: a row above the cards. */
@@ -1486,36 +1484,21 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
     );
   }
 
-  const headerActions = (
-    <>
-      <button
-        type="button"
-        className={`rr-chip${loading && report ? ' is-loading' : ''}`}
-        onClick={() => setPickingPeriod(true)}
-        aria-haspopup="dialog"
-        title={`Showing ${periodLabel(shownPeriod || range)}. Click to choose the period this page shows.`}
-      >
-        <CalendarDays size={14} aria-hidden="true" />
-        <span>{choiceLabel}</span>
-        <small className="rr-chip-dates">{chipDates(shownPeriod || range, Boolean(shownPeriod?.allRecords))}</small>
-        <ChevronDown size={13} className="rr-chip-caret" aria-hidden="true" />
-      </button>
-      {canExport && (
-        <ExportMenu
-          className="rr-export-btn"
-          label="Export report"
-          periodKey="report-full"
-          reportName="Overall Inventory Report"
-          periodNote="Each report uses the period: records inside it, and the stock on its last day."
-          pdfInNewTab
-          disabled={firstLoad}
-          title="Export report: every report in one Excel or PDF file"
-          onExport={exportFullForPeriod}
-        />
-      )}
-    </>
-  );
-  const inTopBar = Boolean(wide && headerSlot && isActive);
+  const headerActions = canExport ? (
+    <ExportMenu
+      className="rr-export-btn"
+      label="Export report"
+      periodKey="report-full"
+      reportName="Overall Inventory Report"
+      periodNote="Each report uses the period: records inside it, and the stock on its last day."
+      pdfInNewTab
+      disabled={firstLoad}
+      title="Export report: every report in one Excel or PDF file (you choose the dates next)"
+      onExport={exportFullForPeriod}
+      {...EXPORT_PERIOD_PROPS}
+    />
+  ) : null;
+  const inTopBar = Boolean(wide && headerSlot && isActive && headerActions);
 
   /* Which parts this role can see decides the widths (12-column grid). */
   const kpis = report?.stockSummary?.kpis;
@@ -1542,12 +1525,12 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
 
   return (
     <div className="r-root r-overall rr-page">
-      {/* ===== HEADER: period chip · Export report =====
+      {/* ===== HEADER: Export report =====
            (The Back button and the title are in the page's top bar.) */}
       {inTopBar ? createPortal(headerActions, headerSlot) : (
         <div className="rr-toolbar">
           <p className="rr-dates" aria-live="polite">
-            <span>{periodLabel(shownPeriod || range)}</span>
+            <span>Last 8 weeks · {periodLabel(shownPeriod || range)}</span>
           </p>
           {headerActions}
         </div>
@@ -1588,6 +1571,7 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
               loading={firstLoad}
               onOpen={opener('stockMovement')}
               periodText={periodText}
+              dates={shortDates(shownPeriod || range)}
               span={hasSide ? 8 : 12}
             />
           )}
@@ -1626,25 +1610,6 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
         </div>
       )}
       <PageToast message={exportError} type="error" onShown={() => setExportError('')} />
-
-      {pickingPeriod && (
-        <ExportRangeModal
-          periodKey={SCREEN_PERIOD_KEY}
-          reportName="Reports & Analytics"
-          title="Show the period"
-          confirmLabel="Show"
-          choices={SCREEN_PERIOD_CHOICES}
-          fallbackChoice={SCREEN_FALLBACK}
-          note={SCREEN_PERIOD_NOTE}
-          busy={false}
-          error=""
-          onCancel={() => setPickingPeriod(false)}
-          onDownload={(chosen) => {
-            setPeriodChoice(chosen.choice === 'custom' ? chosen : { choice: chosen.choice });
-            setPickingPeriod(false);
-          }}
-        />
-      )}
 
       {openSection && (
         <ReportModal section={openSection} canExport={canExport} onClose={() => setOpenKey(null)} />

@@ -390,6 +390,20 @@ class AuthController extends Controller
         };
         \App\Models\ActivityLog::record('login', $viaTwoFactor ? $how : 'Signed in', 'login', [], $user->id);
 
+        // One active sign-in per account (2026-12-04, panel revision 1.7).
+        $signedOut = $this->signOutOtherDevices($request, $user);
+        if ($signedOut > 0) {
+            \App\Models\ActivityLog::record(
+                'login.other_device',
+                $signedOut === 1
+                    ? 'Signed in on a new device; the other device was signed out'
+                    : "Signed in on a new device; {$signedOut} other devices were signed out",
+                'shield',
+                ['devices' => $signedOut],
+                $user->id,
+            );
+        }
+
         if ($remember && $method !== 'trusted') {
             $this->rememberDevice($request, $user);
         }
@@ -398,6 +412,42 @@ class AuthController extends Controller
             'user' => $this->userPayload($user),
             'csrfToken' => csrf_token(),
         ]);
+    }
+
+    /* ===== ONE ACTIVE SIGN-IN PER ACCOUNT (2026-12-04, panel revision 1.7) =====
+       For security, when an account signs in on a new device the older
+       device is signed out, even if the person wanted to stay signed in on
+       both. Every successful sign-in comes through completeLogin (password,
+       authenticator code, email code, remembered device), so this is the
+       one place it happens, for every role.
+       How: the account's other sessions are removed from the sessions table
+       (SESSION_DRIVER=database). Each removed session that was still in use
+       gets a short note (App\Support\AccountSignout), so that browser's next
+       request answers "signed out because your account signed in on another
+       device" and the screen shows the pop-up. Old, expired sessions are
+       removed too, but they are not counted and get no note.
+       auth_version is NOT raised: the "Remember this device" cookie uses
+       it, so raising it would make every remembered device ask for the
+       code again. "Remember this device" only skips the code; it never
+       keeps an older device signed in. Returns how many devices that were
+       still in use were signed out. */
+    private function signOutOtherDevices(Request $request, User $user): int
+    {
+        if (config('session.driver') !== 'database') {
+            return 0;
+        }
+        $current = $request->session()->getId();   // this device (new id after regenerate)
+        $others = DB::table(config('session.table', 'sessions'))
+            ->where('user_id', $user->id)
+            ->where('id', '!=', $current);
+        $activeSince = now()->subMinutes((int) config('session.lifetime', 120))->timestamp;
+        $stillInUse = (clone $others)->where('last_activity', '>=', $activeSince)->pluck('id');
+        foreach ($stillInUse as $sessionId) {
+            \App\Support\AccountSignout::remember((string) $sessionId, \App\Support\AccountSignout::SIGNED_IN_ELSEWHERE);
+        }
+        $others->delete();
+
+        return $stillInUse->count();
     }
 
     /* ===== REMEMBER THIS DEVICE (2026-11-12) =====

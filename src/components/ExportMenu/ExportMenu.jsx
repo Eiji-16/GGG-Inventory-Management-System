@@ -18,7 +18,10 @@ import './exportMenu.css';
               (pdfInNewTab), opened during the click so pop-up blockers
               allow it; null otherwise.
    Errors thrown by onExport show inside the period window, or as a
-   bottom-right pop-up when there is no window. */
+   bottom-right pop-up when there is no window.
+   periodChoices / periodFallback (2026-12-04): a page can give the window
+   its own quick choices and first choice (Reports & Analytics: "Last 8
+   weeks" first, the period its screen shows). Others keep the defaults. */
 
 const FORMATS = [
   { key: 'excel', label: 'Excel file', hint: 'Spreadsheet (.xlsx)', Icon: FileSpreadsheet },
@@ -45,6 +48,8 @@ export default function ExportMenu({
   className = '',
   title = 'Export as an Excel or PDF file',
   children = null,
+  periodChoices = undefined,
+  periodFallback = undefined,
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -196,6 +201,8 @@ export default function ExportMenu({
           reportName={reportName}
           periodKey={periodKey}
           note={periodNote}
+          choices={periodChoices}
+          fallbackChoice={periodFallback}
           busy={busy}
           error={rangeError}
           onCancel={() => { if (!busy) setRangeFormat(null); }}

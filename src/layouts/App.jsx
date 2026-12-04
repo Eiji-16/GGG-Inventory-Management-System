@@ -169,7 +169,9 @@ function MainApp() {
     function showSignedOutNotice(code) {
         // 2026-11-16: also when the password was changed on another device, or
         // a Super Admin reset two-step sign-in for this account.
-        if (!['account_deactivated', 'account_deleted', 'account_password_changed', 'account_two_factor_reset'].includes(code)) return;
+        // 2026-12-04 (panel revision 1.7): also when the account signed in on
+        // another device (only one device can be signed in at a time).
+        if (!['account_deactivated', 'account_deleted', 'account_password_changed', 'account_two_factor_reset', 'account_signed_in_elsewhere'].includes(code)) return;
         setDeactivationCountdown(5);
         setDeactivationNotice(code);
     }
@@ -293,6 +295,7 @@ function MainApp() {
                                 account_deleted: 'ACCOUNT DELETED',
                                 account_password_changed: 'PASSWORD CHANGED',
                                 account_two_factor_reset: 'SIGN-IN SECURITY',
+                                account_signed_in_elsewhere: 'SIGNED IN ON ANOTHER DEVICE',
                             }[deactivationNotice] || 'ACCOUNT DEACTIVATED'}
                         </p>
                         <h1 id="app-deactivation-title">You’ve been signed out</h1>
@@ -301,8 +304,11 @@ function MainApp() {
                                 account_deleted: 'Your account has been deleted by a Super Admin, so this session has ended and the account can no longer be used.',
                                 account_password_changed: 'The password of this account was changed on another device, so this session has ended. Sign in with the new password.',
                                 account_two_factor_reset: 'A Super Admin reset two-step sign-in for this account, so this session has ended. Sign in again and connect your authenticator app.',
+                                account_signed_in_elsewhere: 'You were signed out because your account signed in on another device. For security, only one device can be signed in at a time.',
                             }[deactivationNotice] || 'Your account has been deactivated by a Super Admin, so this session has ended.'}
-                            {' '}Please contact the Super Admin if you think this is a mistake.
+                            {deactivationNotice === 'account_signed_in_elsewhere'
+                                ? ' If this wasn’t you, sign in again and change your password right away.'
+                                : ' Please contact the Super Admin if you think this is a mistake.'}
                         </p>
                         <button
                             className="app-error-retry app-deactivation-ok"
