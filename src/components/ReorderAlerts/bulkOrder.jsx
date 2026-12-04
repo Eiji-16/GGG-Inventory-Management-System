@@ -104,6 +104,8 @@ export default function BulkOrder({ items, onClose, onSaved }) {
           unitPrice: lastInPrice.get(item.id) ?? null,
           // Pack size / supplier minimum from the product (Phase 8; null = none).
           packSize: item.packSize ?? null,
+          // Phase 6 maximum level (server) for the PDF's "Order = Maximum − Balance".
+          maximumLevel: item.maximumLevel ?? null,
           minOrderQty: item.minOrderQty ?? null,
         };
       }));
@@ -436,6 +438,12 @@ export default function BulkOrder({ items, onClose, onSaved }) {
                       >
                         <strong className="ra-bulk-qty">{row.suggestedQty.toLocaleString('en-PH')}</strong>
                         <small>{row.quantity !== null ? 'Economic Order Quantity' : 'No costs yet'}</small>
+                        {/* Polish 2026-12-04: the PDF's other answer, shown beside it (not used as the suggestion). */}
+                        {row.maximumLevel != null && (
+                          <small title={`Professor's PDF: Order = Maximum inventory (${row.maximumLevel}) − Balance (${Number(row.stock) || 0} on hand)`}>
+                            Up to maximum: {Math.max(0, Number(row.maximumLevel) - (Number(row.stock) || 0)).toLocaleString('en-PH')}
+                          </small>
+                        )}
                         {row.packNote && <small title={row.packNote}>{row.packNote}</small>}
                         {savedIds.has(row.id) && <small>Saved to Reports</small>}
                       </span>

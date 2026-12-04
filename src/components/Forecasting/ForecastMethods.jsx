@@ -34,6 +34,7 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
   const [error, setError] = useState('');
   const [similarId, setSimilarId] = useState('');
   const [factor, setFactor] = useState('100');
+  const [similarQuery, setSimilarQuery] = useState('');   // polish 2026-12-04: filter the long product list
   const boxRef = useRef(null);
 
   useEffect(() => {
@@ -156,9 +157,22 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
             <div className="fm-similar">
               <span className="fm-option-name">Similar product × % <em className="is-muted">new products</em>{data.chosen === 'similar' && <em>In use</em>}</span>
               <div className="fm-similar-row">
+                <input
+                  type="search"
+                  className="fm-similar-search"
+                  value={similarQuery}
+                  onChange={(e) => setSimilarQuery(e.target.value)}
+                  placeholder="Search products…"
+                  aria-label="Search the similar product list"
+                  disabled={!canChoose}
+                />
                 <select value={similarId} onChange={(e) => setSimilarId(e.target.value)} disabled={!canChoose} aria-label="Similar product">
                   <option value="">Choose a similar product…</option>
-                  {products.filter((p) => p.id !== productId).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}
+                  {products
+                    .filter((p) => p.id !== productId)
+                    .filter((p) => !similarQuery.trim() || `${p.name} ${p.id} ${p.category || ''}`.toLowerCase().includes(similarQuery.trim().toLowerCase()) || p.id === similarId)
+                    .slice(0, 200)
+                    .map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}
                 </select>
                 <span>×</span>
                 <input type="number" min="1" max="1000" step="1" value={factor} onChange={(e) => setFactor(e.target.value)} disabled={!canChoose} aria-label="Factor in percent" />

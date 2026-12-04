@@ -993,6 +993,9 @@ export default function DemandForecastDesign({
                 {forecast && canComputeEoq && (
                   <p className="fx-handoff">
                     Opens the Economic Order Quantity tab with {annualDemand.toLocaleString()} units/year as annual demand.
+                    {' '}<span title="The forecast answers 'how many will we SELL in a month'. The Economic Order Quantity answers 'how many should we BUY each time we restock' (it usually covers more than one month, so the two numbers are not the same).">
+                      Forecast = units sold per month · Economic Order Quantity = units bought per purchase, so they are different numbers.
+                    </span>
                   </p>
                 )}
               </section>

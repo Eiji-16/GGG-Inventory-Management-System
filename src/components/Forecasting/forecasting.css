@@ -3944,6 +3944,7 @@
 .fm-similar-row select, .fm-similar-row input { padding: 4px 7px; border: 1px solid var(--border-color); border-radius: 8px; background: transparent; color: var(--text-primary); font: inherit; font-size: 12px; }
 .fm-similar-row select { max-width: 220px; }
 .fm-similar-row input { width: 64px; }
+.fm-similar-row input.fm-similar-search { width: 150px; }
 .fm-btn { padding: 3px 11px; border: 1px solid var(--border-color); border-radius: 999px; background: none; color: var(--text-primary); font: inherit; font-size: 11px; cursor: pointer; }
 .fm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .fm-cap { margin: 4px 2px 0; color: var(--text-muted); font-size: 10.5px; }
