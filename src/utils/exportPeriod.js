@@ -53,15 +53,30 @@ export const PERIOD_CHOICES = [
   { key: 'custom', label: 'Custom dates' },
 ];
 
+/* Reports & Analytics screen period (2026-12-04): the same choices plus
+   "Last 8 weeks" (the screen's default — the same 8 Monday-start weeks the
+   Stock In vs Stock Out chart always showed). */
+export const SCREEN_PERIOD_CHOICES = [
+  { key: 'last-8-weeks', label: 'Last 8 weeks' },
+  ...PERIOD_CHOICES,
+];
+
 /**
  * The dates of a quick choice. "Last 3 months" = this month and the 2
  * before it (same idea as the system's "last 12 months"). "All records"
  * has no start date: the server starts at the oldest record.
+ * "Last 8 weeks" = this week (Monday start) and the 7 weeks before it.
  * @returns {{ from: string, to: string }}
  */
 export function rangeForChoice(choice, today = shopTodayKey()) {
-  const { year, month } = partsOf(today);
+  const { year, month, day } = partsOf(today);
   switch (choice) {
+    case 'last-8-weeks': {
+      const date = new Date(Date.UTC(year, month - 1, day));
+      const sinceMonday = (date.getUTCDay() + 6) % 7;
+      date.setUTCDate(date.getUTCDate() - sinceMonday - 7 * 7);
+      return { from: keyOf(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()), to: today };
+    }
     case 'this-month': return { from: keyOf(year, month, 1), to: today };
     case 'last-month': {
       const from = monthStartBefore(year, month, 1);
@@ -108,12 +123,14 @@ export function periodQuery({ from, to }) {
 /* ===== REMEMBER THE LAST CHOICE (per report, this browser) ===== */
 const storageKey = (key) => `ggg-export-period:${key}`;
 
-export function loadPeriodChoice(key) {
+/* choices / fallback (2026-12-04): the Reports screen uses its own list
+   (with "Last 8 weeks") and opens on "Last 8 weeks". Exports are unchanged. */
+export function loadPeriodChoice(key, { choices = PERIOD_CHOICES, fallback = 'this-month' } = {}) {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey(key)) || 'null');
-    if (saved && PERIOD_CHOICES.some((choice) => choice.key === saved.choice)) return saved;
+    if (saved && choices.some((choice) => choice.key === saved.choice)) return saved;
   } catch { /* nothing saved */ }
-  return { choice: 'this-month' };
+  return { choice: fallback };
 }
 
 export function savePeriodChoice(key, value) {

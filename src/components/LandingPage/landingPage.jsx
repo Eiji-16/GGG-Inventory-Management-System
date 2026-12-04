@@ -1282,6 +1282,10 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
 
             {/* ===== NOTIFICATION BUTTON ===== */}
             <div className = "top-navbar-right-side">
+              {/* ===== PAGE HEADER BUTTONS (2026-12-04) =====
+                  Empty spot a page can fill with its own header buttons, beside
+                  the title (Reports & Analytics: period chip + Export report). */}
+              <div id="page-header-actions" className="page-header-actions" />
               {can('notifications.view') && (
               <div className="notif-wrapper" ref={notifRef}>
                 <button

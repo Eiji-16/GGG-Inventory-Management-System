@@ -163,6 +163,8 @@
     gap: 6px;
     margin-top: 14px;
 }
+/* 9 choices (Reports screen: "Last 8 weeks" + the 8 export choices): 3 per row. */
+.xr-choices.is-threes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .xr-choice {
     min-height: 34px;
     padding: 6px 8px;

@@ -19,13 +19,30 @@ import {
    - Custom dates use the system's own calendar (like Seasonal Adjustments);
      days after today (shop time) cannot be picked.
    - The last choice is remembered for this report in this browser.
-   Download sends { from, to, choice } to the Export menu. */
-export default function ExportRangeModal({ format, reportName, periodKey, note, busy, error, onCancel, onDownload }) {
+   Download sends { from, to, choice } to the Export menu.
+   2026-12-04 (Reports rework): the same window also picks the period the
+   Reports & Analytics screen shows — no file type, its own title, its own
+   choices ("Last 8 weeks" first) and a "Show" button. */
+export default function ExportRangeModal({
+  format = null,
+  reportName,
+  periodKey,
+  note,
+  busy,
+  error,
+  onCancel,
+  onDownload,
+  title = 'Choose the time period',
+  confirmLabel = 'Download',
+  choices = PERIOD_CHOICES,
+  fallbackChoice = 'this-month',
+}) {
   const today = shopTodayKey();
-  const [choice, setChoice] = useState(() => loadPeriodChoice(periodKey).choice);
+  const saved = () => loadPeriodChoice(periodKey, { choices, fallback: fallbackChoice });
+  const [choice, setChoice] = useState(() => saved().choice);
   const [custom, setCustom] = useState(() => {
-    const saved = loadPeriodChoice(periodKey);
-    return saved.choice === 'custom' && saved.to ? { from: saved.from || '', to: saved.to } : rangeForChoice('this-month', today);
+    const last = saved();
+    return last.choice === 'custom' && last.to ? { from: last.from || '', to: last.to } : rangeForChoice('this-month', today);
   });
   const [picking, setPicking] = useState(null);   // 'start' | 'end' while the calendar is open
   const dateRowRef = useRef(null);
@@ -79,9 +96,9 @@ export default function ExportRangeModal({ format, reportName, periodKey, note, 
       >
         <div className="xr-head">
           <div>
-            <h3 id="xr-title">Choose the time period</h3>
+            <h3 id="xr-title">{title}</h3>
             <p className="xr-what">
-              <span className={`xr-format is-${format}`}><FormatIcon size={13} aria-hidden="true" /> {format === 'pdf' ? 'PDF file' : 'Excel file'}</span>
+              {format && <span className={`xr-format is-${format}`}><FormatIcon size={13} aria-hidden="true" /> {format === 'pdf' ? 'PDF file' : 'Excel file'}</span>}
               {reportName && <span className="xr-report">{reportName}</span>}
             </p>
           </div>
@@ -92,8 +109,8 @@ export default function ExportRangeModal({ format, reportName, periodKey, note, 
 
         {note && <p className="xr-note">{note}</p>}
 
-        <div className="xr-choices" role="radiogroup" aria-label="Time period">
-          {PERIOD_CHOICES.map(({ key, label }) => (
+        <div className={`xr-choices${choices.length % 3 === 0 && choices.length % 4 !== 0 ? ' is-threes' : ''}`} role="radiogroup" aria-label="Time period">
+          {choices.map(({ key, label }) => (
             <button
               key={key}
               type="button"
@@ -160,7 +177,7 @@ export default function ExportRangeModal({ format, reportName, periodKey, note, 
         <div className="xr-actions">
           <button type="button" className="xr-btn xr-btn-ghost" onClick={onCancel} disabled={busy}>Cancel</button>
           <button ref={downloadRef} type="button" className="xr-btn xr-btn-primary" onClick={download} disabled={busy || Boolean(problem)}>
-            {busy ? 'Preparing…' : 'Download'}
+            {busy ? 'Preparing…' : confirmLabel}
           </button>
         </div>
       </div>

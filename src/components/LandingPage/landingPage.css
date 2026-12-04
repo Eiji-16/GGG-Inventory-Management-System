@@ -1014,6 +1014,17 @@ body {
 
 }
 
+/* Page header buttons (2026-12-04): a page can put its own buttons here,
+   before the bell (Reports & Analytics: period chip + Export report).
+   Hidden while empty, so other pages look the same as before. */
+.page-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: auto;
+}
+.page-header-actions:empty { display: none; }
+
 /* Hamburger + drawer close button are hidden on desktop, shown on mobile.
    Uses !important + higher specificity so the base `.sidebar-item button`
    display:flex rule can't force the close button visible on desktop. */

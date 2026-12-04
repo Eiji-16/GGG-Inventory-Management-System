@@ -1,28 +1,35 @@
-import { Fragment, useState, useEffect, useLayoutEffect, useMemo } from 'react';
+import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useId } from 'react';
 import { PageToast } from '../../utils/toast';
 import { createPortal } from 'react-dom';
 import {
-  X, ChevronRight, ChevronDown, Download, Search, ArrowUpRight, Package, Wallet,
-  ShoppingBag, TrendingUp, Calculator, Hourglass, ShieldCheck, ArrowUpDown,
+  X, ChevronRight, ChevronDown, Search, Package, Wallet, CalendarDays,
+  ShoppingBag, TrendingUp, Calculator, Hourglass, ArrowUpDown,
 } from 'lucide-react';
 import './reports.css';
 import exportReportWorkbook, { printReportPdf } from '../../utils/exportReportWorkbook';
 import { useCurrency } from '../../CurrencyContext';
 import useFillToBottom from '../../utils/fillToBottom';
-import { CountUp, CountUpText } from '../../utils/countUp';
+import { CountUpText } from '../../utils/countUp';
 import MarqueeText from '../../utils/marqueeText';
 import CustomSelect from '../Forecasting/CustomSelect';
 import { usePagedRows, RowsFooter } from '../RowsPicker/RowsPicker';
 import ExportMenu from '../ExportMenu/ExportMenu';
-import { formatPeriodDate, periodFileTag, periodLabel, periodQuery } from '../../utils/exportPeriod';
+import ExportRangeModal from '../ExportMenu/ExportRangeModal';
+import {
+  SCREEN_PERIOD_CHOICES, formatPeriodDate, loadPeriodChoice, periodFileTag, periodLabel,
+  periodQuery, rangeForChoice, shopTodayKey,
+} from '../../utils/exportPeriod';
 
 /* ===== REPORTS & ANALYTICS: ONE OVERALL REPORT =====
-   One page, no tabs. It shows the overall picture of the system's data:
-     - 8 summary cards (two rows of four), and
-     - 2 charts: weekly Stock In vs Stock Out, and fast vs slow moving products.
-   Every card and chart can be clicked: it opens that specific report in a
-   pop-up with all of its rows and its own Export PDF / Export Excel.
-   "Export full report" puts every report into one file.
+   One page, no tabs. Reworked 2026-12-04 (approved mockup
+   Reports-rework-mockup.html) on a 12-column grid:
+     header : period chip ("Last 8 weeks") + Export report
+     row 1  : Inventory Value (4) · Products · Units Sold · Forecast This Month · Aging Stock (2 each)
+     row 2  : Stock In vs Stock Out chart (8) | Stock Health + Needs Reorder (4)
+     row 3  : tabbed table (7) | Fast & Slow Moving (5)
+   The whole screen follows the chosen period (/api/reports?from=&to=), so
+   every card, chart and table shows the same dates. Every card still opens
+   its full report in a pop-up with all of its rows and its own Export ▾.
    Role Access (Settings) still decides which reports a role can see: the
    server leaves hidden ones out of /api/reports, so their cards don't show. */
 
@@ -92,9 +99,12 @@ const compareCells = (a, b, dir = 1) => {
   if (typeof bv === 'number') return 1;
   return String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: 'base' }) * dir;
 };
-const Badge = ({ label }) => (
-  <span className={`r-badge ${BADGE[label] || 'r-badge-warn'}`}><span className="r-dot" />{label}</span>
+const Badge = ({ label, text }) => (
+  <span className={`r-badge ${BADGE[label] || 'r-badge-warn'}`}><span className="r-dot" />{text || label}</span>
 );
+/* Shorter status words for the small table on the page (2026-12-04), so the
+   badge fits its column. The pop-up and the exports keep the full words. */
+const SHORT_BADGE = { 'No Stock Records': 'No records' };
 
 /* Shared empty/loading row. */
 const EmptyRow = ({ cols, text }) => (
@@ -103,48 +113,8 @@ const EmptyRow = ({ cols, text }) => (
 
 const sumBy = (rows, key) => rows.reduce((total, row) => total + (Number(row[key]) || 0), 0);
 
-/* Hover data for one week (bar and line chart). */
-const weekTip = (r) => `Week of ${r.period}\nStock In: +${Number(r.in).toLocaleString()}\nStock Out: −${Number(r.out).toLocaleString()}\nNet change: ${r.in - r.out >= 0 ? '+' : '−'}${Math.abs(r.in - r.out).toLocaleString()}`;
-
-/* ===== CHART: weekly Stock In vs Stock Out (Bar / Line) ===== */
-function MovementLineChart({ rows, maxVal }) {
-  const width = 600;
-  const height = 200;
-  const pad = { top: 12, right: 12, bottom: 24, left: 12 };
-  const innerW = width - pad.left - pad.right;
-  const innerH = height - pad.top - pad.bottom;
-  const x = (i) => pad.left + (rows.length === 1 ? innerW / 2 : (i / (rows.length - 1)) * innerW);
-  const y = (v) => pad.top + innerH - (v / maxVal) * innerH;
-  const path = (key) => rows.map((r, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(r[key]).toFixed(1)}`).join(' ');
-
-  return (
-    <svg className="r-line-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Weekly stock in and stock out line chart">
-      <line x1={pad.left} x2={width - pad.right} y1={pad.top + innerH} y2={pad.top + innerH} className="r-line-axis" />
-      <path d={path('in')} className="r-line r-line-in" pathLength="1" />
-      <path d={path('out')} className="r-line r-line-out" pathLength="1" />
-      {rows.map((r, i) => {
-        // A full-height hover strip per week: shows that week's numbers.
-        const step = rows.length > 1 ? innerW / (rows.length - 1) : innerW;
-        return (
-          <g key={r.weekStart || i} className="r-line-week">
-            <rect
-              className="r-line-hit"
-              x={x(i) - step / 2}
-              y={pad.top}
-              width={step}
-              height={innerH}
-              data-tip={weekTip(r)}
-            />
-            <line className="r-line-guide" x1={x(i)} x2={x(i)} y1={pad.top} y2={pad.top + innerH} />
-            <circle cx={x(i)} cy={y(r.in)} r="3.5" className="r-line-dot r-line-in" />
-            <circle cx={x(i)} cy={y(r.out)} r="3.5" className="r-line-dot r-line-out" />
-            <text x={x(i)} y={height - 6} textAnchor="middle" className="r-line-label">{r.period}</text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
+/* Hover data for one week / month of the Stock In vs Stock Out chart. */
+const weekTip = (r, grouping) => `${grouping === 'month' ? r.period : `Week of ${r.period}`}\nStock In: +${Number(r.in).toLocaleString()}\nStock Out: −${Number(r.out).toLocaleString()}\nNet change: ${r.in - r.out >= 0 ? '+' : '−'}${Math.abs(r.in - r.out).toLocaleString()}`;
 
 /* A card or chart that opens its report when clicked (or Enter / Space). */
 const clickableProps = (onOpen, label) => (onOpen ? {
@@ -158,152 +128,686 @@ const clickableProps = (onOpen, label) => (onOpen ? {
   },
 } : {});
 
-const OpenHint = () => (
-  <span className="r-open-hint" aria-hidden="true">View report <ChevronRight size={12} /></span>
-);
+/* Buttons inside a clickable card (Area / Bar, Fast / Slow, tabs) change
+   the card only; they don't open the report. */
+const stopOpen = (handler) => (event) => { event.stopPropagation(); handler?.(event); };
 
-/* ===== BORDER ALONG THE CUT-OUT CORNER (2026-12-03) =====
-   The card's 0.5px border is drawn by the browser as exactly one screen
-   pixel. This line is made the same: one screen pixel wide, sitting on the
-   same pixel row as the card's border, so it joins the card's border with
-   no faint or doubled line (works with any screen scaling and font size). */
-function CornerOutline() {
-  const [hair, setHair] = useState(1);
+/* ===== SCREEN PERIOD (2026-12-04, team: "Last 8 weeks, all follow it") ===== */
+const SCREEN_PERIOD_KEY = 'reports-screen';
+const SCREEN_FALLBACK = 'last-8-weeks';
+const SCREEN_PERIOD_NOTE = 'Every card, chart and table on this page uses this period. Stock, value and status use the stock on its last day; the forecast always looks at this month.';
+
+/* Short words for card subtitles: "last 8 weeks", "this month", "all records",
+   or the dates for a custom period. */
+function periodWords(choice, range) {
+  const quick = SCREEN_PERIOD_CHOICES.find((item) => item.key === choice && item.key !== 'custom');
+  if (quick) return quick.label.charAt(0).toLowerCase() + quick.label.slice(1);
+  return periodLabel(range);
+}
+
+/* Dates for the period chip: "Oct 12 – Dec 4, 2026" (year once when both
+   days are in the same year), "From Mar 3, 2025" for all records. */
+function chipDates({ from, to }, allRecords = false) {
+  if (!from || !to) return '';
+  if (allRecords) return `From ${formatPeriodDate(from)}`;
+  if (from === to) return formatPeriodDate(to);
+  const sameYear = from.slice(0, 4) === to.slice(0, 4);
+  return sameYear
+    ? `${formatPeriodDate(from).replace(/, \d{4}$/, '')} – ${formatPeriodDate(to)}`
+    : `${formatPeriodDate(from)} – ${formatPeriodDate(to)}`;
+}
+
+/* "2026-10-20" → "2026-10-19". */
+function dayBefore(key) {
+  const [year, month, day] = String(key).split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day - 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+}
+
+/* "Oct 13, 2026" → "Oct 13" (chart labels; the hover box keeps the year). */
+const shortLabel = (text) => String(text || '').replace(/, \d{4}$/, '');
+
+/* 1200 → "1.2k" for the chart's side numbers. */
+function shortNumber(n) {
+  const abs = Math.abs(n);
+  if (abs >= 1e6) return `${+(n / 1e6).toFixed(1)}M`;
+  if (abs >= 1e4) return `${Math.round(n / 1e3)}k`;
+  if (abs >= 1e3) return `${+(n / 1e3).toFixed(1)}k`;
+  return String(Math.round(n));
+}
+
+/* Round chart top: 4–5 lines with whole-number steps (1, 2, 2.5, 5 × 10ⁿ). */
+function niceScale(max) {
+  if (!(max > 0)) return { top: 4, step: 1 };
+  const raw = max / 4;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = Math.max(1, [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw));
+  return { top: step * Math.ceil(max / step), step };
+}
+
+/* Smooth line through the points that never swings past them (so it never
+   dips below zero between two weeks). Monotone cubic, Fritsch–Carlson. */
+function smoothPath(points) {
+  const n = points.length;
+  if (n === 0) return '';
+  if (n === 1) return `M${points[0].x},${points[0].y}`;
+  const dx = [];
+  const slope = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    dx[i] = points[i + 1].x - points[i].x || 1;
+    slope[i] = (points[i + 1].y - points[i].y) / dx[i];
+  }
+  const tangent = [slope[0]];
+  for (let i = 1; i < n - 1; i += 1) tangent[i] = slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2;
+  tangent[n - 1] = slope[n - 2];
+  for (let i = 0; i < n - 1; i += 1) {
+    if (slope[i] === 0) { tangent[i] = 0; tangent[i + 1] = 0; continue; }
+    const a = tangent[i] / slope[i];
+    const b = tangent[i + 1] / slope[i];
+    const s = a * a + b * b;
+    if (s > 9) {
+      const t = 3 / Math.sqrt(s);
+      tangent[i] = t * a * slope[i];
+      tangent[i + 1] = t * b * slope[i];
+    }
+  }
+  let d = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+  for (let i = 0; i < n - 1; i += 1) {
+    const third = dx[i] / 3;
+    d += ` C${(points[i].x + third).toFixed(1)},${(points[i].y + tangent[i] * third).toFixed(1)} ${(points[i + 1].x - third).toFixed(1)},${(points[i + 1].y - tangent[i + 1] * third).toFixed(1)} ${points[i + 1].x.toFixed(1)},${points[i + 1].y.toFixed(1)}`;
+  }
+  return d;
+}
+
+/* ===== SIZE OF A BOX =====
+   Charts are drawn at their real size (no stretching), so lines, dots and
+   text stay crisp at every screen size. clientWidth/Height are page pixels
+   (Settings → font size zoom already taken out). */
+function useBoxSize() {
+  const [node, setNode] = useState(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
-    const update = () => {
-      const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-      setHair(1 / ((window.devicePixelRatio || 1) * zoom));
-    };
+    if (!node) return undefined;
+    const measure = () => setSize((old) => (
+      old.width === node.clientWidth && old.height === node.clientHeight
+        ? old
+        : { width: node.clientWidth, height: node.clientHeight }
+    ));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node]);
+  return [setNode, size];
+}
+
+/* Wide laptop layout (the page fills the screen): lists show as many rows as
+   fit their card. Narrower screens: the page scrolls and lists show a fixed
+   number of rows. Same width as the CSS (reports.css: REPORTS REWORK). */
+const FILL_MEDIA = '(min-width: 1181px)';
+function useWideLayout() {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(FILL_MEDIA).matches));
+  useEffect(() => {
+    const query = window.matchMedia?.(FILL_MEDIA);
+    if (!query) return undefined;
+    const update = () => setWide(query.matches);
     update();
-    window.addEventListener('resize', update);
-    const watch = new MutationObserver(update);
-    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
-    return () => { window.removeEventListener('resize', update); watch.disconnect(); };
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
   }, []);
+  return wide;
+}
+function useFitCount(rowHeight, { min = 1, max = 20, fallback = 6, reserve = 0 } = {}) {
+  const [ref, size] = useBoxSize();
+  const wide = useWideLayout();
+  const count = wide && size.height > 0
+    ? Math.max(min, Math.min(max, Math.floor((size.height - reserve) / rowHeight)))
+    : fallback;
+  return [ref, count];
+}
+
+/* Card title row: title, small note, extra controls, "View ›". */
+function CardHead({ title, note, children, onOpen, openLabel = 'View' }) {
   return (
-    <svg className="r-corner-outline" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" focusable="false" shapeRendering="geometricPrecision">
-      <path
-        d="M0 0A8 8 0 0 0 8 8H22A14 14 0 0 1 36 22V36A8 8 0 0 0 44 44"
-        transform={`translate(${hair / 2} ${-hair / 2})`}
-        style={{ strokeWidth: hair }}
-      />
-    </svg>
+    <div className="rr-card-head">
+      <h3>{title}</h3>
+      {note ? <small className="rr-card-note">{note}</small> : null}
+      <span className="rr-sp" />
+      {children}
+      {onOpen && <span className="rr-open" aria-hidden="true">{openLabel} <ChevronRight size={12} /></span>}
+    </div>
   );
 }
 
-function MovementChartCard({ rows, loading, onOpen, notched = false }) {
-  const [chartType, setChartType] = useState('bar');
-  const maxVal = Math.max(1, ...rows.map((r) => Math.max(r.in, r.out)));
-  // The Bar / Line switch changes the chart only; it doesn't open the report.
-  const pick = (type) => (event) => { event.stopPropagation(); setChartType(type); };
+/* Two-option switch inside a card (Area / Bar, Fast / Slow). */
+function MiniToggle({ value, options, onChange, label }) {
   return (
-    <div className={`r-chart-card r-overall-chart r-clickable r-feature-card${notched ? ' r-has-corner-notch' : ''}`} {...clickableProps(onOpen, 'Stock Movement report')}>
-      <div className="r-chart-card-head">
-        <h3>Stock In vs Stock Out — last {rows.length || 8} weeks</h3>
-        <div className="r-chart-head-right">
-          <div className="r-toggle-group">
-            <button type="button" className={chartType === 'bar' ? 'active' : ''} onClick={pick('bar')}>Bar</button>
-            <button type="button" className={chartType === 'line' ? 'active' : ''} onClick={pick('line')}>Line</button>
-          </div>
-          {onOpen && <OpenHint />}
+    <div className="rr-toggle" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          className={value === option.value ? 'is-on' : undefined}
+          aria-pressed={value === option.value}
+          onClick={stopOpen(() => onChange(option.value))}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ===== KPI CARDS ===== */
+function KpiCard({ card, loading, onOpen, span, reportTitle }) {
+  return (
+    <div
+      className={`rr-card rr-kpi rr-tone-${card.tone}${onOpen ? ' rr-clickable' : ''}`}
+      style={{ '--span': span }}
+      title={onOpen ? `Click to open the ${reportTitle || 'report'}` : undefined}
+      {...clickableProps(onOpen, reportTitle || card.label)}
+    >
+      <div className="rr-kpi-top">
+        <span className="rr-ico" aria-hidden="true"><card.Icon size={14} strokeWidth={2} /></span>
+        <span className="rr-kpi-label">{card.label}</span>
+      </div>
+      <div className="rr-kpi-value"><MarqueeText>{loading ? '…' : <CountUpText text={card.value} />}</MarqueeText></div>
+      <div className="rr-kpi-sub" title={card.sub}>{card.sub}</div>
+    </div>
+  );
+}
+
+/* Inventory Value: the value at the end of each week (or month) of the
+   period, worked out from the Stock Summary of the period:
+     value at the start = stock at the start × unit cost (priced products)
+     then every stock entry (Stock In, Stock Out, corrections) × unit cost.
+   The last point equals the card's value. Unit cost = the latest Stock In
+   price up to the period's last day, so the change shows stock going up or
+   down, not price changes. */
+function buildValueTrend(report) {
+  const summary = report?.stockSummary;
+  const period = report?.period;
+  if (!summary || !period || !Array.isArray(summary.entries)) return { points: [], change: null };
+  const keyOf = (row) => row.productId ?? row.product;
+  const cost = new Map();
+  let value = 0;
+  (summary.rows || []).forEach((row) => {
+    if (row.unitCost == null) return;
+    const unitCost = Number(row.unitCost) || 0;
+    cost.set(keyOf(row), unitCost);
+    value += (Number(row.openingStock) || 0) * unitCost;
+  });
+  const startValue = value;
+  const buckets = report.stockMovement?.rows || [];
+  const grouping = report.stockMovement?.grouping;
+  const ends = buckets.length
+    ? buckets.map((bucket, index) => (buckets[index + 1] ? dayBefore(buckets[index + 1].weekStart) : period.to))
+    : [period.to];
+  const entries = [...summary.entries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const points = [{ label: `Start of the period · ${formatPeriodDate(period.from)}`, value: startValue }];
+  let next = 0;
+  ends.forEach((end, index) => {
+    while (next < entries.length && entries[next].date <= end) {
+      const unitCost = cost.get(keyOf(entries[next]));
+      if (unitCost != null) value += unitCost * (Number(entries[next].change) || 0);
+      next += 1;
+    }
+    const bucket = buckets[index];
+    points.push({
+      label: bucket ? (grouping === 'month' ? `End of ${bucket.period}` : `End of the week of ${bucket.period}`) : formatPeriodDate(end),
+      value,
+    });
+  });
+  const endValue = Number(summary.kpis?.inventoryValue ?? value);
+  return { points, change: startValue > 0 ? ((endValue - startValue) / startValue) * 100 : null, startValue };
+}
+
+function ValueSparkline({ points, formatCurrency }) {
+  const gradientId = `rr-spark-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const [boxRef, { width, height }] = useBoxSize();
+  const n = points.length;
+  const values = points.map((p) => p.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min;
+  const up = n < 2 || values[n - 1] >= values[0];
+  const x = (i) => 2 + (n > 1 ? (i / (n - 1)) * (width - 4) : (width - 4) / 2);
+  const y = (v) => (span ? 5 + (1 - (v - min) / span) * (height - 10) : height / 2);
+  const coords = points.map((p, i) => ({ x: x(i), y: y(p.value) }));
+  const line = smoothPath(coords);
+  const step = n > 1 ? (width - 4) / (n - 1) : width;
+  return (
+    <div className={`rr-spark ${up ? 'is-up' : 'is-down'}`} ref={boxRef} aria-hidden={n < 2 ? 'true' : undefined}>
+      {n >= 2 && width > 0 && height > 0 && (
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Inventory value through the period">
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" className="rr-spark-stop" stopOpacity="0.32" />
+              <stop offset="1" className="rr-spark-stop" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={`${line} L${coords[n - 1].x.toFixed(1)},${height} L${coords[0].x.toFixed(1)},${height} Z`} fill={`url(#${gradientId})`} />
+          <path d={line} className="rr-spark-line" />
+          {points.map((p, i) => (
+            <g key={p.label} className="rr-spark-point">
+              <rect x={coords[i].x - step / 2} y="0" width={step} height={height} className="rr-hit" data-tip={`${p.label}\nInventory value: ${formatCurrency(p.value)}`} />
+              <circle cx={coords[i].x} cy={coords[i].y} r="3" />
+            </g>
+          ))}
+        </svg>
+      )}
+    </div>
+  );
+}
+
+function InventoryValueCard({ kpis, trend, loading, onOpen, span, formatCurrency, period }) {
+  const change = trend.change;
+  const changeText = change == null ? '' : `${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(1)}%`;
+  return (
+    <div
+      className={`rr-card rr-kpi rr-hero rr-tone-good${onOpen ? ' rr-clickable' : ''}`}
+      style={{ '--span': span }}
+      title={onOpen ? 'Click to open the Stock Summary' : undefined}
+      {...clickableProps(onOpen, 'Stock Summary')}
+    >
+      <div className="rr-hero-main">
+        <div className="rr-kpi-top">
+          <span className="rr-ico" aria-hidden="true"><Wallet size={14} strokeWidth={2} /></span>
+          <span className="rr-kpi-label">Inventory Value</span>
+        </div>
+        {/* The change badge sits right after the number (inside the same
+            sliding box, so a very long value still never pushes it out). */}
+        <div className="rr-kpi-value rr-hero-value">
+          <MarqueeText>
+            {loading ? '…' : <CountUpText text={formatCurrency(kpis.inventoryValue)} />}
+            {!loading && change != null && (
+              <span
+                className={`rr-badge ${change >= 0 ? 'is-up' : 'is-down'}`}
+                data-tip={`${changeText} since ${formatPeriodDate(period?.from)}\nValue at the start: ${formatCurrency(trend.startValue)}\nSame prices at the start and the end, so this shows stock going up or down.`}
+              >
+                {changeText}
+              </span>
+            )}
+          </MarqueeText>
+        </div>
+        <div className="rr-kpi-sub">
+          at latest Stock In price{kpis.unpricedProducts ? ` · ${kpis.unpricedProducts} without a price` : ''}
         </div>
       </div>
-      {rows.length === 0 ? (
-        <div className={`r-chart-placeholder${loading ? ' ui-loading' : ''}`}>{loading ? 'Loading…' : 'No movement data yet.'}</div>
-      ) : chartType === 'line' ? (
-        <MovementLineChart key="line" rows={rows} maxVal={maxVal} />
-      ) : (
-        <div className="r-mini-chart" key="bar">
-          {rows.map((r, i) => (
-            <div className="r-mini-col" key={r.weekStart || i} data-tip={weekTip(r)}>
-              <div className="r-mini-bars">
-                <span className="r-mini-bar r-mini-in" style={{ height: `${(r.in / maxVal) * 100}%` }} />
-                <span className="r-mini-bar r-mini-out" style={{ height: `${(r.out / maxVal) * 100}%` }} />
-              </div>
-              <span className="r-mini-label">{r.period}</span>
-            </div>
+      <ValueSparkline points={loading ? [] : trend.points} formatCurrency={formatCurrency} />
+    </div>
+  );
+}
+
+/* ===== CHART: Stock In vs Stock Out (Area / Bar), drawn in plain SVG ===== */
+function StockMovementChart({ rows, type: chosenType, grouping }) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  // A period with one week (or month) only is drawn as bars: an area needs
+  // at least two points.
+  const type = rows.length < 2 ? 'bar' : chosenType;
+  const [boxRef, { width, height }] = useBoxSize();
+  const n = rows.length;
+  const pad = { top: 10, right: 8, bottom: 22, left: 36 };
+  const innerW = Math.max(1, width - pad.left - pad.right);
+  const innerH = Math.max(1, height - pad.top - pad.bottom);
+  const base = pad.top + innerH;
+  const { top, step } = niceScale(Math.max(0, ...rows.map((r) => Math.max(Number(r.in) || 0, Number(r.out) || 0))));
+  const ticks = [];
+  for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v);
+  const y = (v) => base - ((Number(v) || 0) / top) * innerH;
+  const band = innerW / Math.max(1, n);
+  const x = type === 'bar'
+    ? (i) => pad.left + band * (i + 0.5)
+    : (i) => pad.left + (n > 1 ? (i / (n - 1)) * innerW : innerW / 2);
+  const hitWidth = type === 'bar' || n < 2 ? band : innerW / (n - 1);
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(innerW / 64))));
+  const anchor = (i) => {
+    if (type === 'bar' || n < 2) return 'middle';
+    if (i === 0) return 'start';
+    if (i === n - 1) return 'end';
+    return 'middle';
+  };
+  const inPoints = rows.map((r, i) => ({ x: x(i), y: y(r.in) }));
+  const outPoints = rows.map((r, i) => ({ x: x(i), y: y(r.out) }));
+  const inLine = smoothPath(inPoints);
+  const outLine = smoothPath(outPoints);
+  const close = n > 1 ? ` L${x(n - 1).toFixed(1)},${base} L${x(0).toFixed(1)},${base} Z` : '';
+  const barWidth = Math.max(3, Math.min(18, band * 0.3));
+  const barGap = Math.min(4, band * 0.06);
+
+  return (
+    <div className="rr-plot" ref={boxRef}>
+      {width > 0 && height > 0 && (
+        <svg className={`rr-chart is-${type}${n === 1 ? ' is-single' : ''}`} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Stock In and Stock Out chart">
+          <defs>
+            <linearGradient id={`${id}-in`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" className="rr-stop-in" stopOpacity="0.38" />
+              <stop offset="1" className="rr-stop-in" stopOpacity="0.02" />
+            </linearGradient>
+            <linearGradient id={`${id}-out`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" className="rr-stop-out" stopOpacity="0.32" />
+              <stop offset="1" className="rr-stop-out" stopOpacity="0.02" />
+            </linearGradient>
+          </defs>
+          {ticks.map((v) => (
+            <g key={v} className="rr-grid-line">
+              <line x1={pad.left} x2={width - pad.right} y1={y(v)} y2={y(v)} />
+              <text x={pad.left - 8} y={y(v)} dy="0.32em" textAnchor="end">{shortNumber(v)}</text>
+            </g>
           ))}
-        </div>
+          {type === 'area' && n > 1 && (
+            <>
+              <path d={`${inLine}${close}`} fill={`url(#${id}-in)`} className="rr-area" />
+              <path d={`${outLine}${close}`} fill={`url(#${id}-out)`} className="rr-area" />
+              <path d={inLine} className="rr-line is-in" />
+              <path d={outLine} className="rr-line is-out" />
+            </>
+          )}
+          {rows.map((r, i) => {
+            const inH = base - y(r.in);
+            const outH = base - y(r.out);
+            return (
+              <g key={r.weekStart || i} className="rr-week">
+                <rect className="rr-hit" x={x(i) - hitWidth / 2} y={pad.top} width={hitWidth} height={innerH} data-tip={weekTip(r, grouping)} />
+                {type === 'bar' ? (
+                  <>
+                    <rect className="rr-bar is-in" x={x(i) - barGap / 2 - barWidth} y={base - (r.in > 0 ? Math.max(2, inH) : 0)} width={barWidth} height={r.in > 0 ? Math.max(2, inH) : 0} rx={Math.min(3, barWidth / 2)} />
+                    <rect className="rr-bar is-out" x={x(i) + barGap / 2} y={base - (r.out > 0 ? Math.max(2, outH) : 0)} width={barWidth} height={r.out > 0 ? Math.max(2, outH) : 0} rx={Math.min(3, barWidth / 2)} />
+                  </>
+                ) : (
+                  <>
+                    <line className="rr-guide" x1={x(i)} x2={x(i)} y1={pad.top} y2={base} />
+                    <circle className="rr-dot is-in" cx={x(i)} cy={y(r.in)} r={n > 1 ? 3 : 4} />
+                    <circle className="rr-dot is-out" cx={x(i)} cy={y(r.out)} r={n > 1 ? 3 : 4} />
+                  </>
+                )}
+                {i % every === 0 && (
+                  <text className="rr-x-label" x={x(i)} y={height - 6} textAnchor={anchor(i)}>{shortLabel(r.period)}</text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
       )}
-      <div className="r-chart-legend">
-        <span><i className="r-legend-swatch r-mini-in" /> Stock In</span>
-        <span><i className="r-legend-swatch r-mini-out" /> Stock Out</span>
+    </div>
+  );
+}
+
+function MovementCard({ rows, grouping, loading, onOpen, periodText, span }) {
+  const [type, setType] = useState('area');
+  const totalIn = sumBy(rows, 'in');
+  const totalOut = sumBy(rows, 'out');
+  const net = totalIn - totalOut;
+  return (
+    <div className={`rr-card rr-cell rr-movement${onOpen ? ' rr-clickable' : ''}`} style={{ '--span': span }} {...clickableProps(onOpen, 'Stock Movement report')}>
+      <CardHead title="Stock In vs Stock Out" note={`${periodText} · ${grouping === 'month' ? 'by month' : 'by week'}`} onOpen={onOpen} openLabel="View report">
+        <MiniToggle value={type} onChange={setType} label="Chart type" options={[{ value: 'area', label: 'Area' }, { value: 'bar', label: 'Bar' }]} />
+      </CardHead>
+      {rows.length === 0 ? (
+        <div className={`rr-empty rr-plot${loading ? ' ui-loading' : ''}`}>{loading ? 'Loading…' : 'No stock movement in this period.'}</div>
+      ) : (
+        <StockMovementChart key={type} rows={rows} type={type} grouping={grouping} />
+      )}
+      <div className="rr-legend">
+        <span><b className="is-in" />Stock In · {totalIn.toLocaleString()}</span>
+        <span><b className="is-out" />Stock Out · {totalOut.toLocaleString()}</span>
+        <span>Net change <strong className={net >= 0 ? 'is-up' : 'is-down'}>{net >= 0 ? '+' : '−'}{Math.abs(net).toLocaleString()}</strong></span>
       </div>
     </div>
   );
 }
 
-/* ===== CHART: fast vs slow moving products (horizontal bars) ===== */
-function MovementBars({ title, items, tone, emptyText, onOpen }) {
-  const max = Math.max(1, ...items.map((item) => item.unitsSold));
+/* ===== CARD: Stock Health (donut + counts) ===== */
+const HEALTH_PARTS = [
+  { key: 'good', status: 'In Stock', label: 'In stock' },
+  { key: 'warn', status: 'Low Stock', label: 'Low' },
+  { key: 'crit', status: 'Critical', label: 'Critical' },
+  { key: 'bad', status: 'Out of Stock', label: 'Out' },
+  { key: 'none', status: 'No Stock Records', label: 'No records', optional: true },
+];
+const RING = 15.9155;   // circle with a length of 100, so a share in % is its length
+
+function StockHealthCard({ rows, loading, onOpen, endDay }) {
+  const total = rows.length;
+  const parts = HEALTH_PARTS.map((part) => ({ ...part, value: rows.filter((r) => r.status === part.status).length }));
+  const healthy = total ? Math.round((parts[0].value / total) * 100) : 0;
+  const shown = parts.filter((p) => p.value > 0);
+  const gap = shown.length > 1 ? 1.2 : 0;
+  let start = 0;
+  const segments = shown.map((part) => {
+    const share = (part.value / total) * 100;
+    const segment = { ...part, start: start + gap / 2, length: Math.max(0.6, share - gap) };
+    start += share;
+    return segment;
+  });
+  const tip = (p) => `${p.label}\n${p.value.toLocaleString()} of ${total.toLocaleString()} products (${total ? Math.round((p.value / total) * 100) : 0}%)`;
   return (
-    <div className="r-chart-card r-fs-card r-overall-chart r-clickable" {...clickableProps(onOpen, 'Fast & Slow Moving Products report')}>
-      <div className="r-chart-card-head"><h3>{title}</h3>{onOpen && <OpenHint />}</div>
-      {items.length === 0 ? (
-        <div className="r-fs-empty">{emptyText}</div>
-      ) : (
-        <ul className="r-fs-list">
-          {items.map((item) => (
-            <li
-              key={item.productId || item.product}
-              className="r-fs-row"
-              data-tip={`${item.product}\n${Number(item.unitsSold).toLocaleString()} units sold${item.category && item.category !== '—' ? `\n${item.category}` : ''}${item.stock != null ? `\n${Number(item.stock).toLocaleString()} in stock now` : ''}`}
-            >
-              <span className="r-fs-name">{item.product}</span>
-              <span className="r-fs-track">
-                <span className={`r-fs-bar r-fs-${tone}`} style={{ width: `${Math.max(2, (item.unitsSold / max) * 100)}%` }} />
-              </span>
-              <span className="r-fs-value">{item.unitsSold}</span>
+    <div className={`rr-card rr-health${onOpen ? ' rr-clickable' : ''}`} {...clickableProps(onOpen, 'Stock Health report')}>
+      <CardHead title="Stock Health" note={endDay ? `on ${endDay}` : ''} onOpen={onOpen} />
+      <div className="rr-health-body">
+        <svg className="rr-donut" viewBox="0 0 42 42" role="img" aria-label={`${healthy}% of products in stock`}>
+          <circle className="rr-donut-track" cx="21" cy="21" r={RING} />
+          {!loading && segments.map((s) => (
+            <circle
+              key={s.key}
+              className={`rr-donut-seg is-${s.key}`}
+              cx="21"
+              cy="21"
+              r={RING}
+              strokeDasharray={`${s.length} ${100 - s.length}`}
+              strokeDashoffset={-s.start}
+              transform="rotate(-90 21 21)"
+              data-tip={tip(s)}
+            />
+          ))}
+          <text className="rr-donut-value" x="21" y="21.6" textAnchor="middle">{loading ? '…' : `${healthy}%`}</text>
+          <text className="rr-donut-sub" x="21" y="27.4" textAnchor="middle">in stock</text>
+        </svg>
+        <ul className="rr-health-list">
+          {parts.filter((p) => !p.optional || p.value > 0).map((p) => (
+            <li key={p.key} data-tip={tip(p)}>
+              <i className={`is-${p.key}`} />
+              <em>{p.label}</em>
+              <b>{loading ? '…' : p.value.toLocaleString()}</b>
             </li>
           ))}
         </ul>
-      )}
+      </div>
     </div>
   );
 }
 
-/* ===== CHART: products that need reordering (most urgent first) =====
-   Each bar = current stock compared with the reorder point (full bar = at the
-   reorder point). Colour follows the urgency: red = out of stock / critical,
-   amber = low. Opens the Reorder Point Report. */
+/* ===== CARD: products that need reordering (most urgent first) =====
+   Each bar = current stock compared with the reorder point (full bar = at
+   the reorder point). Red = out of stock, orange = critical, amber = low. */
 const URGENCY_ORDER = { 'Out of Stock': 0, Critical: 1, Low: 2 };
-function ReorderBars({ rows, emptyText, onOpen }) {
-  const items = [...rows]
+const URGENCY_TONE = { 'Out of Stock': 'bad', Critical: 'crit', Low: 'warn' };
+
+function NeedsReorderCard({ rows, loading, onOpen, endDay }) {
+  const [listRef, fit] = useFitCount(26, { min: 2, max: 10, fallback: 5 });
+  const items = useMemo(() => [...rows]
     .sort((a, b) => (URGENCY_ORDER[a.urgency] ?? 3) - (URGENCY_ORDER[b.urgency] ?? 3)
-      || (Number(a.currentStock) / Math.max(1, Number(a.reorderPoint))) - (Number(b.currentStock) / Math.max(1, Number(b.reorderPoint))))
-    .slice(0, 6);   // 6 rows fill the card (was 5)
+      || (Number(a.currentStock) / Math.max(1, Number(a.reorderPoint))) - (Number(b.currentStock) / Math.max(1, Number(b.reorderPoint)))), [rows]);
+  const shown = items.slice(0, fit);
   return (
-    <div className="r-chart-card r-fs-card r-overall-chart r-clickable" {...clickableProps(onOpen, 'Reorder Point Report')}>
-      <div className="r-chart-card-head">
-        <h3>Needs Reorder{rows.length ? ` (${rows.length})` : ''}</h3>
-        {onOpen && <OpenHint />}
+    <div className={`rr-card rr-reorder${onOpen ? ' rr-clickable' : ''}`} {...clickableProps(onOpen, 'Reorder Point Report')}>
+      <CardHead title="Needs Reorder" note={loading ? '' : `${rows.length.toLocaleString()} product${rows.length === 1 ? '' : 's'}${endDay ? ` on ${endDay}` : ''}`} onOpen={onOpen} />
+      <div className="rr-rows" ref={listRef}>
+        {shown.length === 0 ? (
+          <p className="rr-empty-line">{loading ? 'Loading…' : 'All products are above their reorder point.'}</p>
+        ) : shown.map((item) => {
+          const point = Math.max(1, Number(item.reorderPoint) || 0);
+          const stock = Math.max(0, Number(item.currentStock) || 0);
+          const more = Number(item.reorderPoint) - stock + 1;
+          return (
+            <div
+              key={item.productId || item.product}
+              className="rr-bar-row"
+              data-tip={`${item.product}\n${item.urgency}\n${stock} in stock · reorder point ${item.reorderPoint}${item.criticalPoint != null ? ` · critical at ${item.criticalPoint}` : ''}${more > 0 ? `\nNeeds ${more} more to get back above the reorder point` : ''}`}
+            >
+              <span className="rr-bar-name">{item.product}</span>
+              <span className="rr-track"><b className={`is-${URGENCY_TONE[item.urgency] || 'warn'}`} style={{ width: `${Math.max(3, Math.min(100, (stock / point) * 100))}%` }} /></span>
+              <em className="rr-bar-value">{stock} / {item.reorderPoint}</em>
+            </div>
+          );
+        })}
       </div>
-      {items.length === 0 ? (
-        <div className="r-fs-empty">{emptyText}</div>
-      ) : (
-        <ul className="r-fs-list">
-          {items.map((item) => {
-            const point = Math.max(1, Number(item.reorderPoint) || 0);
-            const stock = Math.max(0, Number(item.currentStock) || 0);
-            const tone = item.urgency === 'Low' ? 'warn' : 'slow';
-            return (
-              <li
-                key={item.productId || item.product}
-                className="r-fs-row r-reorder-row"
-                data-tip={`${item.product}\n${item.urgency}\n${stock} in stock · reorder point ${item.reorderPoint}${item.criticalPoint != null ? ` · critical at ${item.criticalPoint}` : ''}${Number(item.reorderPoint) - stock + 1 > 0 ? `\nNeeds ${Number(item.reorderPoint) - stock + 1} more to get back above the reorder point` : ''}`}
-              >
-                <span className="r-fs-name">{item.product}</span>
-                <span className="r-fs-track">
-                  <span className={`r-fs-bar r-fs-${tone}`} style={{ width: `${Math.max(2, Math.min(100, (stock / point) * 100))}%` }} />
-                </span>
-                <span className="r-fs-value r-reorder-value">{stock} / {item.reorderPoint}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
     </div>
   );
+}
+
+/* ===== CARD: Fast & Slow Moving (bars, switch Fast / Slow) ===== */
+function MoversCard({ fastSlow, loading, onOpen, periodText, span }) {
+  const [side, setSide] = useState('fast');
+  const [listRef, fit] = useFitCount(30, { min: 3, max: 10, fallback: 5 });
+  const items = (side === 'fast' ? fastSlow.fast : fastSlow.slow) || [];
+  const shown = items.slice(0, fit);
+  const max = Math.max(1, ...shown.map((item) => Number(item.unitsSold) || 0));
+  return (
+    <div className={`rr-card rr-cell rr-movers${onOpen ? ' rr-clickable' : ''}`} style={{ '--span': span }} {...clickableProps(onOpen, 'Fast & Slow Moving Products report')}>
+      <CardHead title="Fast & Slow Moving" note={periodText}>
+        <MiniToggle value={side} onChange={setSide} label="Fast or slow moving" options={[{ value: 'fast', label: 'Fast' }, { value: 'slow', label: 'Slow' }]} />
+      </CardHead>
+      <div className="rr-rows" ref={listRef}>
+        {shown.length === 0 ? (
+          <p className="rr-empty-line">{loading ? 'Loading…' : side === 'fast' ? 'No sales in this period.' : 'No slow-moving products in stock.'}</p>
+        ) : shown.map((item) => (
+          <div
+            key={item.productId || item.product}
+            className="rr-bar-row rr-mover-row"
+            data-tip={`${item.product}\n${Number(item.unitsSold).toLocaleString()} units sold${item.category && item.category !== '—' ? `\n${item.category}` : ''}${item.stock != null ? `\n${Number(item.stock).toLocaleString()} in stock` : ''}`}
+          >
+            <span className="rr-bar-name">{item.product}</span>
+            <span className="rr-track"><b className={side === 'fast' ? 'is-accent' : 'is-bad'} style={{ width: `${Math.max(3, ((Number(item.unitsSold) || 0) / max) * 100)}%` }} /></span>
+            <strong className="rr-bar-value">{Number(item.unitsSold).toLocaleString()}</strong>
+          </div>
+        ))}
+      </div>
+      <div className="rr-foot">
+        <span>Units sold · Stock Out + Past Sales</span>
+        {onOpen && <span className="rr-open">View report <ChevronRight size={12} /></span>}
+      </div>
+    </div>
+  );
+}
+
+/* ===== CARD: tabbed table (first rows of four reports) =====
+   Stock Summary · Inventory Aging · By Category · Order Quantity
+   Calculations. "Open the full report" opens the pop-up with every row. */
+function buildTableTabs(report, sectionByKey, formatCurrency, isToday) {
+  const tabs = [];
+  const summaryRows = report?.stockSummary?.rows || [];
+  if (report?.stockSummary) {
+    const rows = [...summaryRows].sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || String(a.product).localeCompare(String(b.product)));
+    tabs.push({
+      key: 'stockSummary',
+      label: 'Stock Summary',
+      reportKey: 'stockSummary',
+      note: 'highest value first',
+      headers: ['Product', 'Category', isToday ? 'Stock' : 'Stock at End', 'Value', 'Status'],
+      rows: rows.map((r) => [r.product, r.category, Number(r.stock).toLocaleString(), r.value != null ? formatCurrency(r.value) : '—', r.status]),
+    });
+  }
+  if (report?.inventoryAging) {
+    const categoryOf = new Map(summaryRows.map((r) => [r.productId ?? r.product, r.category]));
+    tabs.push({
+      key: 'inventoryAging',
+      label: 'Inventory Aging',
+      reportKey: 'inventoryAging',
+      note: 'oldest first',
+      headers: ['Product', 'Category', 'Days in Stock', 'Stock', 'Status'],
+      rows: (report.inventoryAging.rows || []).map((r) => [
+        r.product,
+        categoryOf.get(r.productId ?? r.product) || '—',
+        r.daysInStock == null ? '—' : `${r.daysInStock}${r.ageEstimated ? ' (est.)' : ''}`,
+        Number(r.stock).toLocaleString(),
+        r.status,
+      ]),
+    });
+  }
+  const category = sectionByKey.get('categoryBreakdown');
+  if (category) {
+    tabs.push({ key: 'categoryBreakdown', label: 'By Category', reportKey: 'categoryBreakdown', note: 'most products first', headers: category.headers, rows: category.rows });
+  }
+  const calculations = sectionByKey.get('autoCalculator');
+  if (calculations) {
+    const pick = [0, 7, 4, 5, 6];   // Product, Date Computed, Annual Demand, Result, Computed By
+    tabs.push({
+      key: 'autoCalculator',
+      label: 'Order Quantity Calculations',
+      reportKey: 'autoCalculator',
+      note: 'newest first',
+      headers: pick.map((i) => calculations.headers[i]),
+      rows: calculations.rows.map((row) => pick.map((i) => row[i])),
+    });
+  }
+  return tabs;
+}
+
+function TableCard({ tabs, activeKey, onPick, sectionByKey, onOpenReport, canExport, loading, span }) {
+  const [bodyRef, fit] = useFitCount(37, { min: 3, max: 14, fallback: 6, reserve: 36 });
+  const tab = tabs.find((item) => item.key === activeKey) || tabs[0];
+  const section = sectionByKey.get(tab.reportKey);
+  const shown = tab.rows.slice(0, fit);
+  return (
+    <div className="rr-card rr-cell rr-table-card" style={{ '--span': span }}>
+      <div className="rr-tabs" role="tablist" aria-label="Report tables">
+        {tabs.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={item.key === tab.key}
+            className={item.key === tab.key ? 'is-on' : undefined}
+            onClick={() => onPick(item.key)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className="rr-table-body" ref={bodyRef} role="tabpanel">
+        <table className="rr-table">
+          <thead>
+            <tr>{tab.headers.map((header) => <th key={header} title={header}>{header}</th>)}</tr>
+          </thead>
+          <tbody>
+            {shown.length === 0 ? (
+              <tr><td colSpan={tab.headers.length} className="rr-table-empty">{loading ? 'Loading…' : (section?.emptyText || 'No rows in this period.')}</td></tr>
+            ) : shown.map((row, rowIndex) => (
+              <tr key={`${row[0]}-${rowIndex}`}>
+                {row.map((cell, cellIndex) => (
+                  <td key={cellIndex} title={typeof cell === 'string' && !BADGE[cell] ? cell : undefined}>
+                    {BADGE[cell] ? <Badge label={cell} text={SHORT_BADGE[cell]} /> : <span className="rr-cell-text">{cell}</span>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="rr-foot">
+        <span>
+          {tab.rows.length ? `Showing ${shown.length.toLocaleString()} of ${tab.rows.length.toLocaleString()} · ${tab.note}` : 'No rows'}
+        </span>
+        <span className="rr-foot-actions">
+          {section && (
+            <button type="button" className="rr-link" onClick={() => onOpenReport(tab.reportKey)}>
+              Open the full report <ChevronRight size={12} />
+            </button>
+          )}
+          {canExport && section && <SectionExport section={section} className="rr-mini-export" />}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/* KPI widths on the 12-column grid. All five cards: 4 / 2 / 2 / 2 / 2 (the
+   approved mockup). When Role Access hides some, the rest share the row. */
+function kpiSpans(hasHero, count) {
+  if (hasHero) return ({ 4: [4, 2, 2, 2, 2], 3: [6, 2, 2, 2], 2: [4, 4, 4], 1: [6, 6], 0: [12] })[count] || [4, ...Array(count).fill(2)];
+  return Array(count).fill(({ 4: 3, 3: 4, 2: 6, 1: 12 })[count] || 3);
 }
 
 /* ===== SECTIONS (the same rows go on screen and into the export) ===== */
@@ -484,8 +988,11 @@ function buildSections(report, formatCurrency) {
   return sections;
 }
 
-/* ===== SUMMARY CARDS (two rows of four; each opens a report) ===== */
-function buildCards(report, formatCurrency) {
+/* ===== SUMMARY CARDS (each opens a report) =====
+   2026-12-04: the screen shows Products, Units Sold, Forecast This Month and
+   Aging Stock beside the big Inventory Value card; the export summary still
+   uses the first five. periodText = the screen's period ("last 8 weeks"). */
+function buildCards(report, formatCurrency, periodText = '') {
   const cards = [];
   const kpis = report?.stockSummary?.kpis;
   if (kpis) {
@@ -504,11 +1011,11 @@ function buildCards(report, formatCurrency) {
   }
   if (report?.topMoving) {
     const rows = report.topMoving.rows || [];
-    cards.push({ key: 'sold', report: 'topMoving', Icon: ShoppingBag, tone: 'violet', label: 'Units Sold', value: sumBy(rows, 'unitsSold').toLocaleString(), sub: `last 12 months · ${rows.length} product${rows.length === 1 ? '' : 's'}` });
+    cards.push({ key: 'sold', report: 'topMoving', Icon: ShoppingBag, tone: 'violet', label: 'Units Sold', value: sumBy(rows, 'unitsSold').toLocaleString(), sub: `${periodText || 'last 12 months'} · ${rows.length.toLocaleString()} product${rows.length === 1 ? '' : 's'}` });
   }
   if (report?.demandForecast) {
     const rows = report.demandForecast.rows || [];
-    cards.push({ key: 'forecast', report: 'demandForecast', Icon: TrendingUp, tone: 'blue', label: 'Forecast This Month', value: Math.round(sumBy(rows, 'forecastedDemand')).toLocaleString(), sub: `units across ${rows.length} product${rows.length === 1 ? '' : 's'}` });
+    cards.push({ key: 'forecast', report: 'demandForecast', Icon: TrendingUp, tone: 'blue', label: 'Forecast This Month', value: Math.round(sumBy(rows, 'forecastedDemand')).toLocaleString(), sub: `units · ${rows.length.toLocaleString()} product${rows.length === 1 ? '' : 's'}` });
   }
   if (report?.autoCalculator) {
     const rows = report.autoCalculator.rows || [];
@@ -519,52 +1026,9 @@ function buildCards(report, formatCurrency) {
   if (report?.inventoryAging) {
     const rows = report.inventoryAging.rows || [];
     const aging = rows.filter((r) => r.status === 'Aging' || r.status === 'Slow Mover').length;
-    cards.push({ key: 'aging', report: 'inventoryAging', Icon: Hourglass, tone: 'warn', label: 'Aging Stock', value: aging.toLocaleString(), sub: `of ${rows.length} product${rows.length === 1 ? '' : 's'} in stock (over 60 days)` });
+    cards.push({ key: 'aging', report: 'inventoryAging', Icon: Hourglass, tone: 'warn', label: 'Aging Stock', value: aging.toLocaleString(), sub: `over 60 days · of ${rows.length.toLocaleString()} in stock` });
   }
   return cards;
-}
-
-/* ===== WIDE CARD: Stock Health (segmented bar like the Dashboard) ===== */
-function StockHealthTile({ rows, loading, onOpen }) {
-  const count = (status) => rows.filter((r) => r.status === status).length;
-  const parts = [
-    { key: 'good', label: 'In stock', value: count('In Stock') },
-    { key: 'warn', label: 'Low', value: count('Low Stock') },
-    { key: 'crit', label: 'Critical', value: count('Critical') },
-    { key: 'bad', label: 'Out', value: count('Out of Stock') },
-    // Products with no Stock Control entries yet (shown only when there are some).
-    { key: 'none', label: 'No records', value: count('No Stock Records'), optional: true },
-  ];
-  const total = rows.length;
-  const healthy = total ? Math.round((parts[0].value / total) * 100) : 0;
-  return (
-    <div className="r-kpi-card r-kpi-tile r-kpi-tile--good r-clickable r-health-tile" {...clickableProps(onOpen, 'Stock Health report')}>
-      <span className="r-kpi-tile-head">
-        <span className="r-kpi-tile-icon" aria-hidden="true"><ShieldCheck size={15} strokeWidth={1.9} /></span>
-        <span className="r-kpi-label">Stock Health</span>
-        <span className="r-kpi-tile-go" aria-hidden="true"><ArrowUpRight size={14} strokeWidth={2.2} /></span>
-      </span>
-      <div className="r-health-main">
-        <div className="r-kpi-value"><MarqueeText>{loading ? '…' : <CountUp value={healthy} format={(n) => `${Math.round(n)}%`} />}</MarqueeText></div>
-        <div className="r-kpi-sub">of {total} product{total === 1 ? '' : 's'} in stock</div>
-      </div>
-      <div className="r-health-bar">
-        {parts.filter((p) => p.value > 0).map((p) => (
-          <span
-            key={p.key}
-            className={`r-health-seg is-${p.key}`}
-            style={{ flexGrow: p.value }}
-            data-tip={`${p.label}\n${p.value} of ${total} products (${total ? Math.round((p.value / total) * 100) : 0}%)`}
-          />
-        ))}
-      </div>
-      <div className="r-health-legend">
-        {parts.filter((p) => !p.optional || p.value > 0).map((p) => (
-          <span key={p.key} data-tip={`${p.label}\n${p.value} of ${total} products (${total ? Math.round((p.value / total) * 100) : 0}%)`}><i className={`is-${p.key}`} />{p.label} <strong>{p.value}</strong></span>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 /* ===== EXPORT HELPERS (one report, or all of them) ===== */
@@ -639,6 +1103,44 @@ async function saveReportFile(format, options, printTab) {
   else await exportExcel(options);
 }
 
+/* ===== EXPORT ONE REPORT =====
+   Export ▾ → Excel or PDF → choose the time period → the server builds
+   this report for that period (2026-12-03, panel). Used by the report
+   pop-up and by the tabbed table on the page (2026-12-04). */
+function SectionExport({ section, className = 'r-export-btn' }) {
+  const { formatCurrency } = useCurrency();
+  const exportForPeriod = async (format, chosen, printTab) => {
+    const data = await fetchReportsForPeriod(chosen, [SOURCE_SECTION[section.key] || section.key]);
+    const all = buildSections(data, formatCurrency);
+    const built = all.find((item) => item.key === section.key);
+    if (!built) throw new Error('This report is not available for your role.');
+    // Stock Summary carries its second table: one row per entry date.
+    const fileSections = section.key === 'stockSummary'
+      ? [built, ...all.filter((item) => item.key === 'stockEntries')]
+      : [built];
+    const label = periodLabel(data.period || chosen);
+    await saveReportFile(format, {
+      title: section.title,
+      subtitle: built.note,
+      fileName: `${fileNameOf(section.title)}-${periodFileTag(chosen)}`,
+      sections: fileSections,
+      summary: [{ label: 'Period', value: label }, { label: 'Records', value: built.rows.length }],
+      scope: `Period: ${label}.`,
+      period: label,
+    }, printTab);
+  };
+  return (
+    <ExportMenu
+      className={className}
+      periodKey={`report-${section.key}`}
+      reportName={section.title}
+      periodNote={PERIOD_NOTE[section.key] || DEFAULT_PERIOD_NOTE}
+      pdfInNewTab
+      onExport={exportForPeriod}
+    />
+  );
+}
+
 /* ===== POP-UP: one report with all of its rows and its own export ===== */
 /* ===== LONG NAME LISTS (2026-11-10) =====
    Stock Health can hold thousands of product names. The row shows a chevron
@@ -682,7 +1184,6 @@ function ListPanel({ items, label }) {
 }
 
 function ReportModal({ section, canExport, onClose }) {
-  const { formatCurrency } = useCurrency();
   const [openListRow, setOpenListRow] = useState(null);   // which row's full list is open (its first cell)
   // The column holding a name list (Stock Health products), or -1.
   const listColumn = (section.rows || []).reduce((found, row) => (found >= 0 ? found : row.findIndex((cell) => Array.isArray(cell))), -1);
@@ -720,29 +1221,6 @@ function ReportModal({ section, canExport, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  /* Export ▾ → Excel or PDF → choose the time period → the server builds
-     this report for that period (2026-12-03, panel). */
-  const exportForPeriod = async (format, chosen, printTab) => {
-    const data = await fetchReportsForPeriod(chosen, [SOURCE_SECTION[section.key] || section.key]);
-    const all = buildSections(data, formatCurrency);
-    const built = all.find((item) => item.key === section.key);
-    if (!built) throw new Error('This report is not available for your role.');
-    // Stock Summary carries its second table: one row per entry date.
-    const fileSections = section.key === 'stockSummary'
-      ? [built, ...all.filter((item) => item.key === 'stockEntries')]
-      : [built];
-    const label = periodLabel(data.period || chosen);
-    await saveReportFile(format, {
-      title: section.title,
-      subtitle: built.note,
-      fileName: `${fileNameOf(section.title)}-${periodFileTag(chosen)}`,
-      sections: fileSections,
-      summary: [{ label: 'Period', value: label }, { label: 'Records', value: built.rows.length }],
-      scope: `Period: ${label}.`,
-      period: label,
-    }, printTab);
-  };
-
   return createPortal(
     <div className="r-modal-overlay" onClick={onClose}>
       <div
@@ -759,16 +1237,7 @@ function ReportModal({ section, canExport, onClose }) {
             <PageToast message={exportError} type="error" onShown={() => setExportError('')} />
           </div>
           <div className="r-modal-actions">
-            {canExport && (
-              <ExportMenu
-                className="r-export-btn"
-                periodKey={`report-${section.key}`}
-                reportName={section.title}
-                periodNote={PERIOD_NOTE[section.key] || DEFAULT_PERIOD_NOTE}
-                pdfInNewTab
-                onExport={exportForPeriod}
-              />
-            )}
+            {canExport && <SectionExport section={section} />}
             <button type="button" className="r-modal-close" onClick={onClose} aria-label="Close" autoFocus>
               <X size={16} />
             </button>
@@ -921,9 +1390,32 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
   const [error, setError] = useState('');
   const [exportError, setExportError] = useState('');
   const [openKey, setOpenKey] = useState(null);   // which report's pop-up is open
-  // The charts area stretches to the bottom of the page, so the left and right
-  // columns end at the same line and nothing is cut off.
-  const fillChartsToBottom = useFillToBottom();
+  const [tableTab, setTableTab] = useState('stockSummary');
+  // The grid reaches the bottom of the page on wide laptops, so the rows end
+  // on one line with no empty space under them.
+  const fillGridToBottom = useFillToBottom();
+
+  /* ===== SCREEN PERIOD (2026-12-04) =====
+     Default "Last 8 weeks"; the choice is remembered in this browser. Quick
+     choices are worked out from today each time, so "Last 8 weeks" moves on
+     by itself. */
+  const [periodChoice, setPeriodChoice] = useState(() => loadPeriodChoice(SCREEN_PERIOD_KEY, { choices: SCREEN_PERIOD_CHOICES, fallback: SCREEN_FALLBACK }));
+  const [pickingPeriod, setPickingPeriod] = useState(false);
+  const today = shopTodayKey();
+  const range = periodChoice.choice === 'custom' && periodChoice.to
+    ? { from: periodChoice.from || '', to: periodChoice.to }
+    : rangeForChoice(periodChoice.choice, today);
+  const rangeKey = `${range.from}|${range.to}`;
+  const choiceLabel = SCREEN_PERIOD_CHOICES.find((item) => item.key === periodChoice.choice)?.label || 'Custom dates';
+  const periodText = periodWords(periodChoice.choice, range);
+
+  /* Header buttons (period chip + Export report) sit in the page's top bar,
+     beside the title, on wide laptops — like the approved mockup. The top
+     bar has an empty spot for them (landingPage.jsx: #page-header-actions).
+     Narrower screens: a row above the cards. */
+  const wide = useWideLayout();
+  const [headerSlot, setHeaderSlot] = useState(null);
+  useEffect(() => { setHeaderSlot(document.getElementById('page-header-actions')); }, []);
 
   const anySectionAllowed = ['stock_summary', 'stock_movement', 'top_moving', 'fast_slow', 'demand_forecast', 'order_quantity', 'inventory_aging', 'reorder_point']
     .some((key) => canTab(key));
@@ -933,18 +1425,28 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
     let active = true;
     setLoading(true);
     setError('');
-    fetch('/api/reports', { headers: { Accept: 'application/json' }, cache: 'no-store' })
-      .then((r) => { if (!r.ok) throw new Error(`Could not load reports (${r.status}).`); return r.json(); })
+    fetchReportsForPeriod(range)
       .then((data) => { if (active) setReport(data); })
       .catch((e) => { if (active) setError(e.message || 'Could not load reports.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [safetyStock, refreshKey, isActive]);
+    // range is rebuilt on every render; rangeKey is its value.
+  }, [safetyStock, refreshKey, isActive, rangeKey]);
 
   const sections = useMemo(() => buildSections(report, formatCurrency), [report, formatCurrency]);
-  const cards = useMemo(() => buildCards(report, formatCurrency), [report, formatCurrency]);
   const sectionByKey = useMemo(() => new Map(sections.map((section) => [section.key, section])), [sections]);
   const openSection = openKey ? sectionByKey.get(openKey) : null;
+  const shownPeriod = report?.period || null;
+  const endDay = shownPeriod && shownPeriod.to !== today ? formatPeriodDate(shownPeriod.to) : '';
+  const cards = useMemo(
+    () => buildCards(report, formatCurrency, periodText).filter((card) => ['products', 'sold', 'forecast', 'aging'].includes(card.key)),
+    [report, formatCurrency, periodText],
+  );
+  const valueTrend = useMemo(() => buildValueTrend(report), [report]);
+  const tableTabs = useMemo(
+    () => buildTableTabs(report, sectionByKey, formatCurrency, !shownPeriod || shownPeriod.to === today),
+    [report, sectionByKey, formatCurrency, shownPeriod, today],
+  );
 
   /* Opened from another page with one report in mind (Dashboard → Top
      Products Sold arrow, 2026-11-17): open that report's pop-up once the
@@ -960,7 +1462,7 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
 
   const firstLoad = loading && !report;   // keep old numbers on screen while refreshing
 
-  /* Export full report: every report for the chosen time period, one file
+  /* Export report: every report for the chosen time period, one file
      (2026-12-03, panel: one Export button → Excel or PDF → time period). */
   const exportFullForPeriod = async (format, chosen, printTab) => {
     const data = await fetchReportsForPeriod(chosen);
@@ -976,31 +1478,6 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
     }, printTab);
   };
 
-  /* "Export full report" (2026-12-03): a small icon in the cut-out bottom-left
-     corner of the Stock In vs Stock Out card, so it no longer takes a whole
-     row. If that card is hidden by Role Access, the icon sits alone under the
-     cards. */
-  const fullExport = canExport ? (
-    <ExportMenu
-      className="r-full-export-icon"
-      periodKey="report-full"
-      reportName="Overall Inventory Report"
-      periodNote="Each report uses the period: records inside it, and the stock on its last day."
-      pdfInNewTab
-      disabled={firstLoad}
-      title="Export full report: every report in one Excel or PDF file"
-      onExport={exportFullForPeriod}
-    >
-      <Download size={14} aria-label="Export full report" />
-    </ExportMenu>
-  ) : null;
-
-  const movementRows = report?.stockMovement?.rows || [];
-  // Every part is there (no report hidden by Role Access): use the full layout.
-  const complete = cards.length === 6 && Boolean(report?.stockSummary && report?.stockMovement
-    && report?.fastSlowMoving && report?.reorderPoint);
-  const fastSlow = report?.fastSlowMoving;
-
   if (!anySectionAllowed) {
     return (
       <div className="r-root r-overall">
@@ -1009,76 +1486,164 @@ export default function ReportsAnalyticsDesign({ safetyStock, refreshKey = 0, is
     );
   }
 
+  const headerActions = (
+    <>
+      <button
+        type="button"
+        className={`rr-chip${loading && report ? ' is-loading' : ''}`}
+        onClick={() => setPickingPeriod(true)}
+        aria-haspopup="dialog"
+        title={`Showing ${periodLabel(shownPeriod || range)}. Click to choose the period this page shows.`}
+      >
+        <CalendarDays size={14} aria-hidden="true" />
+        <span>{choiceLabel}</span>
+        <small className="rr-chip-dates">{chipDates(shownPeriod || range, Boolean(shownPeriod?.allRecords))}</small>
+        <ChevronDown size={13} className="rr-chip-caret" aria-hidden="true" />
+      </button>
+      {canExport && (
+        <ExportMenu
+          className="rr-export-btn"
+          label="Export report"
+          periodKey="report-full"
+          reportName="Overall Inventory Report"
+          periodNote="Each report uses the period: records inside it, and the stock on its last day."
+          pdfInNewTab
+          disabled={firstLoad}
+          title="Export report: every report in one Excel or PDF file"
+          onExport={exportFullForPeriod}
+        />
+      )}
+    </>
+  );
+  const inTopBar = Boolean(wide && headerSlot && isActive);
+
+  /* Which parts this role can see decides the widths (12-column grid). */
+  const kpis = report?.stockSummary?.kpis;
+  const hasHero = Boolean(kpis);
+  const spans = kpiSpans(hasHero, cards.length);
+  const hasKpis = hasHero || cards.length > 0;
+  const hasChart = Boolean(report?.stockMovement);
+  const hasHealth = Boolean(report?.stockSummary);
+  const hasReorder = Boolean(report?.reorderPoint);
+  const hasSide = hasHealth || hasReorder;
+  const hasMid = hasChart || hasSide;
+  const hasTable = tableTabs.length > 0;
+  const hasMovers = Boolean(report?.fastSlowMoving);
+  const hasBottom = hasTable || hasMovers;
+  const rowCount = [hasKpis, hasMid, hasBottom].filter(Boolean).length;
+  const gridStyle = {
+    // Row heights: KPIs as tall as they need; the chart row and the table
+    // row share what is left (each never below its minimum, reports.css).
+    '--rr-rows': [hasKpis && 'auto', hasMid && 'minmax(var(--rr-mid-min), 1.15fr)', hasBottom && 'minmax(var(--rr-bottom-min), 1fr)'].filter(Boolean).join(' ') || 'auto',
+    // Smallest height of the whole grid, so filling the page never squeezes
+    // the rows below their minimum.
+    '--rr-min': `calc(${[hasKpis && 'var(--rr-kpi-min)', hasMid && 'var(--rr-mid-min)', hasBottom && 'var(--rr-bottom-min)'].filter(Boolean).join(' + ') || '0px'} + ${Math.max(0, rowCount - 1)} * var(--rr-gap))`,
+  };
+
   return (
-    <div className="r-root r-overall">
-      {error ? (
-        <p className="r-supplier-note" role="alert">{error}</p>
-      ) : (
-        <>
-          {/* ===== ONE LAYOUT, EVERY CARD OPENS A DIFFERENT REPORT =====
-               Row 1: four small cards. Row 2: two small cards + wide Stock
-               Health card. Below: big Stock In vs Out chart on the left
-               (export buttons under it), Fast-Moving and Needs Reorder on the
-               right. If Role Access hides some reports, the cards that are
-               left simply flow in order. */}
-          <div className={`r-bento${complete ? '' : ' is-partial'}`} ref={fillChartsToBottom}>
-            {cards.map((card, index) => (
-              <div
-                key={card.key}
-                className={`r-kpi-card r-kpi-tile r-kpi-tile--${card.tone} r-clickable r-bento-k${index + 1}`}
-                title={`Click to open the ${sectionByKey.get(card.report)?.title || 'report'}`}
-                {...clickableProps(opener(card.report), sectionByKey.get(card.report)?.title || card.label)}
-              >
-                <span className="r-kpi-tile-head">
-                  <span className="r-kpi-tile-icon" aria-hidden="true"><card.Icon size={15} strokeWidth={1.9} /></span>
-                  <span className="r-kpi-label">{card.label}</span>
-                  <span className="r-kpi-tile-go" aria-hidden="true"><ArrowUpRight size={14} strokeWidth={2.2} /></span>
-                </span>
-                <div className="r-kpi-value"><MarqueeText>{firstLoad ? '…' : <CountUpText text={card.value} />}</MarqueeText></div>
-                <div className="r-kpi-sub">{card.sub}</div>
-              </div>
-            ))}
-            {report?.stockSummary && (
-              <div className="r-bento-health">
-                <StockHealthTile rows={report.stockSummary.rows || []} loading={firstLoad} onOpen={opener('stockHealth')} />
-              </div>
-            )}
-            {report?.stockMovement && (
-              <div className="r-bento-movement">
-                <MovementChartCard rows={movementRows} loading={firstLoad} onOpen={opener('stockMovement')} notched={Boolean(fullExport)} />
-                {fullExport && (
-                  <>
-                    {/* The card's border drawn along the cut-out corner too. */}
-                    <CornerOutline />
-                    <div className="r-corner-action">{fullExport}</div>
-                  </>
-                )}
-              </div>
-            )}
-            {fastSlow && (
-              <div className="r-bento-fast">
-                <MovementBars
-                  title={`Fast-Moving (last ${fastSlow.windowDays || 90} days)`}
-                  items={fastSlow.fast || []}
-                  tone="fast"
-                  emptyText={firstLoad ? 'Loading…' : 'No sales recorded in this period.'}
-                  onOpen={opener('fastSlowMoving')}
-                />
-              </div>
-            )}
-            {report?.reorderPoint && (
-              <div className="r-bento-reorder">
-                <ReorderBars
-                  rows={report.reorderPoint.rows || []}
-                  emptyText={firstLoad ? 'Loading…' : 'All products are above their reorder point.'}
-                  onOpen={opener('reorderPoint')}
-                />
-              </div>
-            )}
-            {!report?.stockMovement && fullExport && <div className="r-overall-toolbar is-icon-only">{fullExport}</div>}
-          </div>
-          <PageToast message={exportError} type="error" onShown={() => setExportError('')} />
-        </>
+    <div className="r-root r-overall rr-page">
+      {/* ===== HEADER: period chip · Export report =====
+           (The Back button and the title are in the page's top bar.) */}
+      {inTopBar ? createPortal(headerActions, headerSlot) : (
+        <div className="rr-toolbar">
+          <p className="rr-dates" aria-live="polite">
+            <span>{periodLabel(shownPeriod || range)}</span>
+          </p>
+          {headerActions}
+        </div>
+      )}
+
+      {error && <p className="r-supplier-note" role="alert">{error}</p>}
+
+      {firstLoad ? (
+        <div className="rr-loading ui-loading">Loading reports…</div>
+      ) : report && (
+        <div className={`rr-grid${loading ? ' is-refreshing' : ''}`} ref={fillGridToBottom} style={gridStyle} aria-busy={loading || undefined}>
+          {hasHero && (
+            <InventoryValueCard
+              kpis={kpis}
+              trend={valueTrend}
+              loading={firstLoad}
+              onOpen={opener('stockSummary')}
+              span={spans[0]}
+              formatCurrency={formatCurrency}
+              period={shownPeriod}
+            />
+          )}
+          {cards.map((card, index) => (
+            <KpiCard
+              key={card.key}
+              card={card}
+              loading={firstLoad}
+              onOpen={opener(card.report)}
+              reportTitle={sectionByKey.get(card.report)?.title}
+              span={spans[hasHero ? index + 1 : index]}
+            />
+          ))}
+
+          {hasChart && (
+            <MovementCard
+              rows={report.stockMovement.rows || []}
+              grouping={report.stockMovement.grouping}
+              loading={firstLoad}
+              onOpen={opener('stockMovement')}
+              periodText={periodText}
+              span={hasSide ? 8 : 12}
+            />
+          )}
+          {hasSide && (
+            <div className={`rr-side${hasChart ? '' : ' is-wide'}${hasHealth && hasReorder ? '' : ' is-single'}`} style={{ '--span': hasChart ? 4 : 12 }}>
+              {hasHealth && (
+                <StockHealthCard rows={report.stockSummary.rows || []} loading={firstLoad} onOpen={opener('stockHealth')} endDay={endDay} />
+              )}
+              {hasReorder && (
+                <NeedsReorderCard rows={report.reorderPoint.rows || []} loading={firstLoad} onOpen={opener('reorderPoint')} endDay={endDay} />
+              )}
+            </div>
+          )}
+
+          {hasTable && (
+            <TableCard
+              tabs={tableTabs}
+              activeKey={tableTab}
+              onPick={setTableTab}
+              sectionByKey={sectionByKey}
+              onOpenReport={setOpenKey}
+              canExport={canExport}
+              loading={firstLoad}
+              span={hasMovers ? 7 : 12}
+            />
+          )}
+          {hasMovers && (
+            <MoversCard
+              fastSlow={report.fastSlowMoving}
+              loading={firstLoad}
+              onOpen={opener('fastSlowMoving')}
+              periodText={periodText}
+              span={hasTable ? 5 : 12}
+            />
+          )}
+        </div>
+      )}
+      <PageToast message={exportError} type="error" onShown={() => setExportError('')} />
+
+      {pickingPeriod && (
+        <ExportRangeModal
+          periodKey={SCREEN_PERIOD_KEY}
+          reportName="Reports & Analytics"
+          title="Show the period"
+          confirmLabel="Show"
+          choices={SCREEN_PERIOD_CHOICES}
+          fallbackChoice={SCREEN_FALLBACK}
+          note={SCREEN_PERIOD_NOTE}
+          busy={false}
+          error=""
+          onCancel={() => setPickingPeriod(false)}
+          onDownload={(chosen) => {
+            setPeriodChoice(chosen.choice === 'custom' ? chosen : { choice: chosen.choice });
+            setPickingPeriod(false);
+          }}
+        />
       )}
 
       {openSection && (

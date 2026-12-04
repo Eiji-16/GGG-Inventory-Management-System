@@ -678,394 +678,12 @@
 .r-overall-left .r-mini-col { height: auto; align-self: stretch; }
 .r-overall-left .r-mini-bars { height: auto; flex: 1 1 auto; min-height: 0; }
 
-/* ===== REPORT CARDS: same design details as the Dashboard KPI cards =====
-   Each card has its own accent colour (--kpi-accent): a coloured icon chip, a
-   thin accent line along the top, a soft glow in the corner, a light tinted
-   background and a ↗ arrow. Hover lifts the card and brightens the accent.
-   Colours come from the active theme, so every theme still matches. */
-.r-kpi-tile {
-    --kpi-accent: var(--accent);
-    --kpi-soft: color-mix(in srgb, var(--kpi-accent) 14%, transparent);
-    --kpi-line: color-mix(in srgb, var(--kpi-accent) 30%, transparent);
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    background: var(--bg-card, #fff);
-    background: linear-gradient(150deg, color-mix(in srgb, var(--kpi-accent) 9%, var(--bg-card, #fff)) 0%, var(--bg-card, #fff) 58%);
-    border-radius: 12px;
-}
-.r-kpi-tile::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 2px;
-    background: linear-gradient(90deg, var(--kpi-accent), transparent 85%);
-    opacity: 0.55;
-    transition: opacity 0.24s ease;
-}
-.r-kpi-tile::after {
-    content: '';
-    position: absolute;
-    top: -46px;
-    right: -46px;
-    z-index: -1;
-    width: 120px;
-    height: 120px;
-    border-radius: 50%;
-    background: radial-gradient(circle, var(--kpi-soft) 0%, transparent 70%);
-    transition: transform 0.4s ease;
-    pointer-events: none;
-}
-.r-kpi-tile--gold   { --kpi-accent: var(--accent); }
-.r-kpi-tile--blue   { --kpi-accent: var(--info-color, #60A5FA); }
-.r-kpi-tile--violet { --kpi-accent: #A78BFA; }
-.r-kpi-tile--good   { --kpi-accent: var(--accent-high); }
-.r-kpi-tile--warn   { --kpi-accent: var(--accent-med); }
-.r-kpi-tile--bad    { --kpi-accent: var(--accent-low); }
 
-.r-kpi-tile-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.r-kpi-tile-head .r-kpi-label {
-    margin: 0 !important;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.r-kpi-tile-icon {
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    width: 26px;
-    height: 26px;
-    color: var(--kpi-accent);
-    background: var(--kpi-soft);
-    border: 1px solid var(--kpi-line);
-    border-radius: 8px;
-    transition: transform 0.24s ease;
-}
-.r-kpi-tile-go {
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    margin-left: auto;
-    color: var(--text-muted, #888);
-    opacity: 0.45;
-    transition: opacity 0.24s ease, transform 0.24s ease, color 0.24s ease;
-}
-.r-kpi-tile.r-clickable:hover {
-    border-color: var(--kpi-line);
-    box-shadow: var(--shadow-hover, 0 8px 22px rgba(0, 0, 0, 0.3)), 0 0 0 1px color-mix(in srgb, var(--kpi-accent) 12%, transparent);
-    transform: translateY(-2px);
-}
-.r-kpi-tile:hover::before { opacity: 1; }
-.r-kpi-tile:hover::after { transform: scale(1.25); }
-.r-kpi-tile:hover .r-kpi-tile-icon { transform: translateY(-1px) scale(1.06); }
-.r-kpi-tile:hover .r-kpi-tile-go { opacity: 1; color: var(--kpi-accent); transform: translate(2px, -2px); }
-.r-kpi-tile.r-clickable:focus-visible { outline: 2px solid var(--kpi-accent); }
 
-/* ===== EXPORT FULL REPORT: two wide buttons filling the space ===== */
-.r-overall-toolbar {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-}
-.r-overall-toolbar .r-modal-error { grid-column: 1 / -1; }
-.r-export-tile {
-    --kpi-accent: var(--accent);
-    --kpi-soft: color-mix(in srgb, var(--kpi-accent) 14%, transparent);
-    --kpi-line: color-mix(in srgb, var(--kpi-accent) 30%, transparent);
-    position: relative;
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    padding: 0.6rem 0.85rem;
-    color: var(--text-primary, #111);
-    font: inherit;
-    text-align: left;
-    background: linear-gradient(150deg, color-mix(in srgb, var(--kpi-accent) 10%, var(--bg-card, #fff)) 0%, var(--bg-card, #fff) 65%);
-    border: 1px solid var(--border-color, rgba(0,0,0,0.15));
-    border-radius: 12px;
-    cursor: pointer;
-    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-}
-.r-export-tile::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 2px;
-    background: linear-gradient(90deg, var(--kpi-accent), transparent 85%);
-    opacity: 0.55;
-}
-.r-export-tile--pdf   { --kpi-accent: var(--accent-low); }
-.r-export-tile--excel { --kpi-accent: var(--accent-high); }
-/* ===== EXPORT FULL REPORT: SMALL ICON IN A CUT-OUT CORNER (2026-12-03) =====
-   The Stock In vs Stock Out card has its bottom-left corner cut out (same
-   8px corner radius as the cards, with soft inward curves), and the small
-   download button sits in that corner, before "Stock In / Stock Out".
-   The cut-out is a mask: 30px button + 6px gap = 36px, plus the 8px curve. */
-.r-bento-movement { position: relative; }
-.r-chart-card.r-has-corner-notch {
-    --corner-notch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cpath d='M0 0A8 8 0 0 0 8 8H22A14 14 0 0 1 36 22V36A8 8 0 0 0 44 44H0Z'/%3E%3C/svg%3E");
-    -webkit-mask: var(--corner-notch) left bottom / 44px 44px no-repeat, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: var(--corner-notch) left bottom / 44px 44px no-repeat exclude, linear-gradient(#000 0 0);
-}
-/* The bottom 36px (6px padding + 30px legend row) matches the cut-out, so the
-   chart and its date labels always stay above it; the legend sits beside the
-   button, centred on it. */
-.r-chart-card.r-has-corner-notch { padding-bottom: 6px; }
-.r-bento-movement .r-chart-card.r-has-corner-notch .r-chart-legend {
-    min-height: 30px;
-    align-items: center;
-    margin-top: 6px;
-    padding-left: 36px;
-}
-.r-corner-action {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    z-index: 2;
-    display: flex;
-}
-/* Border along the cut-out, same colour as the card's border (accent while
-   the card is hovered), so the cut looks finished. */
-.r-corner-outline {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    z-index: 1;
-    overflow: visible;
-    pointer-events: none;
-}
-.r-corner-outline path {
-    fill: none;
-    stroke: color-mix(in srgb, #ffffff 10%, var(--border-color));   /* = the card's border colour */
-    stroke-linecap: butt;
-    transition: stroke 0.15s ease;
-}
-.r-bento-movement:has(.r-has-corner-notch:hover) .r-corner-outline path { stroke: var(--accent, #E8C547); }
-.r-full-export-icon {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    color: var(--text-muted, #888);
-    background:
-        linear-gradient(160deg, color-mix(in srgb, #ffffff 6%, var(--bg-card)) 0%, var(--bg-card) 70%);
-    border: 0.5px solid color-mix(in srgb, #ffffff 10%, var(--border-color));
-    border-radius: 8px;
-    box-shadow: var(--shadow-card, none), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    cursor: pointer;
-    transition:
-        color 0.25s ease,
-        border-color 0.25s ease,
-        box-shadow 0.35s ease,
-        transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.r-full-export-icon svg { transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
-.r-full-export-icon:hover:not(:disabled),
-.r-full-export-icon[aria-expanded="true"] {
-    color: var(--accent, #E8C547);
-    border-color: color-mix(in srgb, var(--accent, #E8C547) 55%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #E8C547) 14%, transparent), 0 6px 16px -6px color-mix(in srgb, var(--accent, #E8C547) 45%, transparent);
-}
-.r-full-export-icon:hover:not(:disabled) svg { transform: translateY(1px); }
-.r-full-export-icon:active:not(:disabled) { transform: scale(0.9); transition-duration: 0.12s; }
-.r-full-export-icon:focus-visible { outline: 2px solid var(--accent, #E8C547); outline-offset: 2px; }
-.r-full-export-icon:disabled { opacity: 0.5; cursor: default; }
-@media (prefers-reduced-motion: reduce) {
-    .r-full-export-icon, .r-full-export-icon svg { transition: none; }
-}
-.r-overall-toolbar.is-icon-only { display: flex; justify-content: flex-end; grid-column: 1 / -1; }
-.r-export-tile-icon {
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    width: 32px;
-    height: 32px;
-    color: var(--kpi-accent);
-    background: var(--kpi-soft);
-    border: 1px solid var(--kpi-line);
-    border-radius: 9px;
-}
-.r-export-tile-text { display: grid; gap: 1px; min-width: 0; }
-.r-export-tile-text strong { font-size: 12.5px; font-weight: 700; }
-.r-export-tile-text small {
-    overflow: hidden;
-    font-size: 10.5px;
-    color: var(--text-muted, #888);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.r-export-tile-go {
-    flex: 0 0 auto;
-    margin-left: auto;
-    color: var(--text-muted, #888);
-    transition: color 0.2s ease, transform 0.2s ease;
-}
-.r-export-tile:hover:not(:disabled) {
-    border-color: var(--kpi-line);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--kpi-accent) 15%, transparent);
-    transform: translateY(-1px);
-}
-.r-export-tile:hover:not(:disabled) .r-export-tile-go { color: var(--kpi-accent); transform: translateY(1px); }
-.r-export-tile:focus-visible { outline: 2px solid var(--kpi-accent); outline-offset: 2px; }
-.r-export-tile:disabled { opacity: 0.5; cursor: not-allowed; }
-
-@media (max-width: 640px) {
-    .r-overall-toolbar { grid-template-columns: 1fr; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .r-kpi-tile, .r-kpi-tile::after, .r-kpi-tile-icon, .r-kpi-tile-go, .r-export-tile { transition: none; }
-    .r-kpi-tile.r-clickable:hover, .r-export-tile:hover:not(:disabled) { transform: none; }
-}
-
-/* Needs Reorder card: amber bar for "Low", wider value column for "3 / 10". */
-.r-fs-warn { background: var(--accent-med); }
-.r-reorder-row { grid-template-columns: minmax(0, 9rem) 1fr 4.2rem; }
-.r-reorder-value { white-space: nowrap; }
-.r-overall-fs.is-single { grid-template-rows: 1fr; }
-
-/* ===== REPORTS LAYOUT (one grid, every card opens a different report) =====
-     1  2  3  4        1 Products        2 Inventory Value  3 Units Sold  4 Forecast
-     5  6  7  7        5 Order Quantity  6 Aging Stock      7 Stock Health (wide)
-    10 10  8  8        10 Stock In vs Out chart (big)       8 Fast-Moving
-    10 10  9  9                                             9 Needs Reorder
-   Export full report: a small icon in a cut-out corner of card 10
-   (2026-12-03), so the old export row (11 / 12) is gone.
-   The grid reaches the bottom of the page (useFillToBottom); the two middle
-   rows share the height left after the card rows. */
-.r-bento {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas:
-        "k1 k2 k3 k4"
-        "k5 k6 hl hl"
-        "mv mv fa fa"
-        "mv mv re re";
-    gap: 6px;
-}
-.r-bento-k1 { grid-area: k1; }
-.r-bento-k2 { grid-area: k2; }
-.r-bento-k3 { grid-area: k3; }
-.r-bento-k4 { grid-area: k4; }
-.r-bento-k5 { grid-area: k5; }
-.r-bento-k6 { grid-area: k6; }
-.r-bento-health   { grid-area: hl; }
-.r-bento-movement { grid-area: mv; }
-.r-bento-fast     { grid-area: fa; }
-.r-bento-reorder  { grid-area: re; }
-.r-bento .r-overall-toolbar { display: contents; }
-.r-bento .r-export-tile--pdf   { grid-area: pd; }
-.r-bento .r-export-tile--excel { grid-area: xl; }
-.r-bento .r-overall-toolbar .r-modal-error { grid-column: 1 / -1; }
-
-/* Each spot's card fills its spot. */
-.r-bento-health,
-.r-bento-movement,
-.r-bento-fast,
-.r-bento-reorder { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.r-bento-health > *,
-.r-bento-movement > *,
-.r-bento-fast > *,
-.r-bento-reorder > * { flex: 1 1 auto; min-height: 0; }
-.r-bento-fast .r-overall-chart,
-.r-bento-reorder .r-overall-chart { overflow: auto; }
-
-/* Big chart grows with its spot. */
-.r-bento-movement .r-overall-chart { display: flex; flex-direction: column; }
-.r-bento-movement .r-mini-chart,
-.r-bento-movement .r-line-chart,
-.r-bento-movement .r-chart-placeholder { flex: 1 1 auto; height: auto; min-height: 110px; }
-.r-bento-movement .r-mini-col { height: auto; align-self: stretch; }
-.r-bento-movement .r-mini-bars { height: auto; flex: 1 1 auto; min-height: 0; }
-.r-bento-movement .r-chart-legend { margin: 6px 0 0; }
-
-/* Wide Stock Health card: % on the left, bar + legend beside it. */
-.r-health-tile { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 16px; row-gap: 4px; }
-.r-health-tile .r-kpi-tile-head { grid-column: 1 / -1; }
-.r-health-main { grid-row: 2 / 4; align-self: center; }
-.r-health-bar {
-    align-self: end;
-    display: flex;
-    gap: 2px;
-    height: 8px;
-    overflow: hidden;
-    background: var(--overlay-soft, rgba(255, 255, 255, 0.06));
-    border-radius: 999px;
-}
-.r-health-seg { height: 100%; border-radius: 999px; flex-basis: 0; transition: flex-grow 0.5s ease; }
-.r-health-seg.is-good, .r-health-legend i.is-good { background: var(--accent-high); }
-.r-health-seg.is-warn, .r-health-legend i.is-warn { background: var(--accent-med); }
-.r-health-seg.is-crit, .r-health-legend i.is-crit { background: color-mix(in srgb, var(--accent-low) 70%, var(--accent-med)); }
-.r-health-seg.is-bad,  .r-health-legend i.is-bad  { background: var(--accent-low); }
-.r-health-seg.is-none, .r-health-legend i.is-none { background: var(--text-muted, #888); opacity: 0.55; }
-.r-health-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 12px;
-    font-size: 10.5px;
-    color: var(--text-muted, #888);
-}
-.r-health-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.r-health-legend i { width: 7px; height: 7px; border-radius: 2px; }
-.r-health-legend strong { color: var(--text-primary, #111); }
-
-/* Export buttons as grid spots: fill their spot. */
-.r-bento .r-export-tile { min-height: 0; }
 
 /* Long lists (Stock Health product names) wrap in the pop-up. */
 .r-modal-body .r-table td:last-child { white-space: normal; min-width: 180px; }
 
-/* Some reports hidden by Role Access: cards just flow in order. */
-.r-bento.is-partial {
-    grid-template-areas: none;
-    grid-template-rows: none;
-    height: auto !important;
-    max-height: none !important;
-}
-.r-bento.is-partial > *,
-.r-bento.is-partial .r-export-tile { grid-area: auto; }
-.r-bento.is-partial .r-bento-health,
-.r-bento.is-partial .r-bento-movement,
-.r-bento.is-partial .r-bento-fast,
-.r-bento.is-partial .r-bento-reorder { grid-column: span 2; }
-.r-bento.is-partial .r-bento-movement .r-mini-chart { height: 200px; flex: none; }
-
-/* Narrower screens: two columns, normal heights, the page scrolls. */
-@media (max-width: 1100px) {
-    .r-bento {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-template-rows: none;
-        grid-template-areas:
-            "k1 k2" "k3 k4" "k5 k6" "hl hl" "mv mv" "fa fa" "re re";
-        height: auto !important;
-        max-height: none !important;
-    }
-    .r-bento-movement .r-mini-chart,
-    .r-bento-movement .r-line-chart,
-    .r-bento-movement .r-chart-placeholder { height: 200px; flex: none; }
-}
-@media (max-width: 640px) {
-    .r-bento { grid-template-columns: 1fr; grid-template-areas: none; }
-    .r-bento > *, .r-bento .r-export-tile { grid-area: auto !important; grid-column: auto !important; }
-    .r-health-tile { grid-template-columns: 1fr; }
-    .r-health-main { grid-row: auto; }
-}
-/* Compact cards inside the layout (same as before). */
-.r-bento .r-kpi-card { min-width: 0; padding: 0.6rem 0.9rem; }
-.r-bento .r-kpi-card .r-kpi-label { margin-bottom: 0; font-size: 10px; }
-.r-bento .r-kpi-card .r-kpi-value { font-size: clamp(17px, calc(1.5vw / var(--ui-zoom, 1)), 22px); }
-.r-bento .r-kpi-card .r-kpi-sub { margin-top: 1px; font-size: 10.5px; }
-.r-bento .r-overall-chart { margin-bottom: 0; }
 
 /* Lists inside a report pop-up (e.g. Stock Health product names) as chips. */
 .r-chip-list {
@@ -1222,50 +840,6 @@
 .r-health-legend > span[data-tip] { border-radius: 4px; transition: color 0.15s ease; }
 .r-health-legend > span[data-tip]:hover { color: var(--text-primary); }
 
-/* ===== CLEAN, PROFESSIONAL SUMMARY CARDS =====
-   The summary cards and the two export cards drop their per-card colours:
-   no coloured glow, no coloured top line, no tinted background. One quiet
-   style for all of them — plain card surface, neutral icon box, muted
-   label, strong number. Data colours stay where they carry meaning (the
-   Stock Health bar, chart bars). Clicking still opens each report. */
-.r-kpi-tile,
-.r-export-tile {
-    --kpi-accent: var(--text-muted, #888);
-    --kpi-soft: var(--overlay-soft, rgba(255, 255, 255, 0.05));
-    --kpi-line: var(--border-color, rgba(255, 255, 255, 0.1));
-    background: var(--bg-card, #fff);
-}
-.r-kpi-tile::before,
-.r-kpi-tile::after,
-.r-export-tile::before {
-    display: none;
-}
-.r-kpi-tile-icon,
-.r-export-tile-icon {
-    color: var(--text-muted, #888);
-    background: var(--overlay-soft, rgba(255, 255, 255, 0.05));
-    border-color: var(--border-color, rgba(255, 255, 255, 0.1));
-}
-.r-kpi-tile .r-kpi-label {
-    color: var(--text-muted, #888);
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0;
-    text-transform: none;
-}
-.r-kpi-tile .r-kpi-value { color: var(--text-primary); }
-/* Hover: a quiet lift of the border only; the arrow turns to text colour. */
-.r-kpi-tile.r-clickable:hover,
-.r-export-tile:hover:not(:disabled) {
-    border-color: var(--border-strong, rgba(255, 255, 255, 0.2));
-    box-shadow: var(--shadow-hover, 0 8px 22px rgba(0, 0, 0, 0.3));
-}
-.r-kpi-tile:hover .r-kpi-tile-icon { transform: none; color: var(--text-primary); }
-.r-kpi-tile:hover .r-kpi-tile-go,
-.r-export-tile:hover:not(:disabled) .r-export-tile-go,
-.r-export-tile:hover:not(:disabled) .r-export-tile-icon { color: var(--text-primary); }
-.r-kpi-tile.r-clickable:focus-visible,
-.r-export-tile:focus-visible { outline-color: var(--accent); }
 
 /* Small phones (2026-11-03): 8 weekly columns fit — the last one ("Nov 2")
    was 4px past the card edge at 360px wide. */
@@ -1275,55 +849,8 @@
     .r-mini-label { font-size: 9.5px; white-space: nowrap; }
 }
 
-/* Round 3 (2026-11-03): phones use the space — the six small number cards
-   sit two per row (compact); charts and Stock Health stay full width. */
-@media (max-width: 640px) {
-    .r-bento { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px; }
-    .r-bento > * { grid-column: 1 / -1 !important; }
-    .r-bento > .r-kpi-tile:not(.r-health-tile) { grid-column: auto !important; }
-    .r-bento .r-export-tile { grid-column: auto !important; }
-    .r-bento .r-kpi-card { padding: 0.55rem 0.7rem; }
-    .r-bento .r-kpi-card .r-kpi-value { font-size: 18px; }
-    .r-bento .r-kpi-card .r-kpi-sub { font-size: 10px; line-height: 1.3; }
-    .r-bento .r-kpi-tile-icon { width: 24px; height: 24px; }
-}
 
 
-/* Featured chart card (2026-11-11): "Stock In vs Stock Out" gets the same
-   frosted look as the Dashboard's Sales Trend Overview card — soft light
-   top-left, the theme's accent glow bottom-right and a faint grain. The
-   accent border on hover still works. */
-.r-chart-card.r-feature-card {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    background:
-        radial-gradient(60% 55% at 0% 0%, color-mix(in srgb, #ffffff 9%, transparent), transparent 70%),
-        radial-gradient(55% 60% at 100% 100%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
-        linear-gradient(160deg, color-mix(in srgb, #ffffff 5%, var(--bg-card)) 0%, var(--bg-card) 60%);
-    box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-.r-chart-card.r-feature-card:not(:hover) {
-    border-color: color-mix(in srgb, #ffffff 10%, var(--border-color));
-}
-.r-chart-card.r-feature-card::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    opacity: 0.5;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-:root[data-theme="soft-white"] .r-chart-card.r-feature-card,
-:root[data-theme="lavender"] .r-chart-card.r-feature-card,
-:root[data-theme="citrus"] .r-chart-card.r-feature-card,
-:root[data-theme="olive"] .r-chart-card.r-feature-card {
-    background:
-        radial-gradient(55% 60% at 100% 100%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
-        linear-gradient(160deg, #ffffff 0%, var(--bg-card) 70%);
-    box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
 
 /* ===== REPORT POP-UP ON PHONES: X TOP RIGHT, COMPACT CARDS (2026-11-16) =====
    Phones: the close X stays in the top-right corner (it used to drop under
@@ -1599,4 +1126,496 @@
         display: inline;
         max-width: none;
     }
+}
+
+/* ==========================================================================
+   REPORTS REWORK (2026-12-04, approved mockup Reports-rework-mockup.html)
+   12-column grid:
+     KPIs 4 / 2 / 2 / 2 / 2  →  chart 8 | Stock Health + Needs Reorder 4
+     →  tabbed table 7 | Fast & Slow Moving 5
+   Theme colours only (works in every theme), thin borders, no coloured
+   stripes. Wide laptops: the grid reaches the bottom of the page
+   (useFillToBottom) and the rows share the height. 1180px and narrower:
+   normal heights, the page scrolls. Phones: one column.
+   ========================================================================== */
+.rr-page { display: flex; flex-direction: column; gap: 10px; }
+
+/* ===== HEADER: dates · period chip · Export report ===== */
+.rr-toolbar { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.rr-dates {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+    margin: 0 auto 0 2px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+.rr-dates > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes rr-pulse { 50% { opacity: 0.35; } }
+
+.rr-chip,
+.rr-export-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-shrink: 0;
+    height: 34px;
+    padding: 0 12px;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    border-radius: 9px;
+    cursor: pointer;
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.25s ease,
+        filter 0.2s ease,
+        transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.rr-chip {
+    color: var(--text-primary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-card);
+}
+.rr-chip > svg:first-child { color: var(--accent); }
+.rr-chip-caret { color: var(--text-muted); }
+/* The exact dates beside the period name, after a thin line. */
+.rr-chip-dates {
+    padding-left: 8px;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 500;
+    border-left: 1px solid var(--border-color);
+}
+.rr-toolbar .rr-chip-dates { display: none; }   /* the dates are on the left there */
+.rr-chip.is-loading .rr-chip-caret { animation: rr-pulse 1s ease-in-out infinite; }
+.rr-chip:hover {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.rr-export-btn {
+    padding: 0 14px;
+    color: var(--icon-active-color, #14110a);
+    font-weight: 700;
+    background: var(--background-icon-active-color, var(--accent));
+    border: 1px solid transparent;
+    box-shadow: 0 5px 14px -6px var(--accent-glow, transparent);
+}
+.rr-export-btn .xm-caret { opacity: 0.7; }
+.rr-export-btn:hover:not(:disabled) {
+    filter: brightness(1.05);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--background-icon-active-color, var(--accent)) 25%, transparent), 0 8px 18px -6px var(--accent-glow, transparent);
+}
+.rr-chip:active,
+.rr-export-btn:active:not(:disabled) { transform: scale(0.96); transition-duration: 0.12s; }
+.rr-export-btn:disabled { opacity: 0.55; cursor: default; }
+.rr-chip:focus-visible,
+.rr-export-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ===== GRID ===== */
+.rr-grid {
+    /* Row minimums (the page is filled to the bottom above them). */
+    --rr-gap: 12px;
+    --rr-kpi-min: 108px;
+    --rr-mid-min: 280px;
+    --rr-bottom-min: 244px;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: var(--rr-rows, auto);
+    gap: var(--rr-gap);
+    min-height: var(--rr-min, 0px);
+    transition: opacity 0.2s ease;
+}
+.rr-grid > * { grid-column: span var(--span, 12); min-width: 0; min-height: 0; }
+.rr-grid.is-refreshing { opacity: 0.75; }
+.rr-loading { display: grid; place-items: center; min-height: 320px; color: var(--text-muted); border-radius: 12px; }
+
+/* ===== CARD ===== */
+.rr-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 13px 15px;
+    color: var(--text-primary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    box-shadow: var(--shadow-card);
+}
+.rr-clickable { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.2s ease, transform 0.2s ease; }
+.rr-clickable:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border-color));
+    box-shadow: var(--shadow-hover);
+}
+.rr-clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rr-kpi.rr-clickable:hover { transform: translateY(-1px); }
+
+.rr-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; margin-bottom: 8px; }
+.rr-card-head h3 { margin: 0; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.rr-card-note { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.rr-sp { flex: 1 1 auto; }
+.rr-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: color 0.15s ease;
+}
+.rr-clickable:hover .rr-open { color: var(--accent); }
+.rr-toggle { display: inline-flex; flex: none; overflow: hidden; border: 1px solid var(--border-color); border-radius: 999px; }
+.rr-toggle button {
+    padding: 3px 11px;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.rr-toggle button:hover:not(.is-on) { color: var(--text-primary); }
+.rr-toggle button.is-on { color: var(--text-primary); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.rr-toggle button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ===== KPI CARDS ===== */
+.rr-kpi { justify-content: center; gap: 6px; }
+.rr-kpi-top { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
+.rr-kpi-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-ico {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    color: var(--tone);
+    background: var(--tone-soft);
+    border-radius: 8px;
+}
+.rr-tone-good   { --tone: var(--accent-high);  --tone-soft: var(--accent-high-soft); }
+.rr-tone-gold   { --tone: var(--accent);       --tone-soft: color-mix(in srgb, var(--accent) 16%, transparent); }
+.rr-tone-violet { --tone: #8B5CF6;             --tone-soft: color-mix(in srgb, #8B5CF6 15%, transparent); }
+.rr-tone-blue   { --tone: var(--info-color);   --tone-soft: var(--info-soft); }
+.rr-tone-warn   { --tone: var(--accent-med);   --tone-soft: var(--accent-med-soft); }
+.rr-kpi-value {
+    min-width: 0;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+}
+.rr-kpi-sub { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Inventory Value: number + change badge on the left, small trend line on the right. */
+/* The trend line gives way first, so a value in the millions still fits. */
+.rr-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(72px, min(30%, 132px)); align-items: center; gap: 10px; }
+.rr-hero-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rr-hero-value { font-size: 26px; }
+.rr-badge {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    position: relative;
+    top: -0.3em;
+    margin-left: 8px;
+    vertical-align: middle;
+    line-height: 1.4;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0;
+    border-radius: 999px;
+}
+.rr-badge.is-up   { color: var(--accent-high); background: var(--accent-high-soft); }
+.rr-badge.is-down { color: var(--accent-low);  background: var(--accent-low-soft); }
+.rr-spark { align-self: end; min-width: 0; height: 52px; }
+.rr-spark svg { display: block; overflow: visible; }
+.rr-spark.is-up   { --spark: var(--accent-high); }
+.rr-spark.is-down { --spark: var(--accent-low); }
+.rr-spark-stop { stop-color: var(--spark); }
+.rr-spark-line { fill: none; stroke: var(--spark); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rr-spark-point circle { fill: var(--spark); stroke: var(--bg-card); stroke-width: 1.5; opacity: 0; pointer-events: none; transition: opacity 0.15s ease; }
+.rr-spark-point:hover circle { opacity: 1; }
+.rr-hit { fill: transparent; }
+
+/* ===== CHART: Stock In vs Stock Out ===== */
+.rr-movement .rr-plot { position: relative; flex: 1 1 auto; min-height: 150px; }
+.rr-plot svg { position: absolute; inset: 0; display: block; overflow: visible; }
+.rr-grid-line line { stroke: var(--border-color); stroke-width: 1; }
+.rr-grid-line text,
+.rr-x-label { fill: var(--text-muted); font-family: inherit; font-size: 10.5px; }
+.rr-stop-in  { stop-color: var(--accent-high); }
+.rr-stop-out { stop-color: var(--accent-low); }
+.rr-area { pointer-events: none; }
+.rr-line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.rr-line.is-in  { stroke: var(--accent-high); }
+.rr-line.is-out { stroke: var(--accent-low); }
+.rr-dot { stroke: var(--bg-card); stroke-width: 2; pointer-events: none; transition: opacity 0.15s ease; }
+.rr-dot.is-in  { fill: var(--accent-high); }
+.rr-dot.is-out { fill: var(--accent-low); }
+.rr-chart.is-area .rr-dot { opacity: 0; }
+.rr-chart.is-area.is-single .rr-dot,
+.rr-chart.is-area .rr-week:hover .rr-dot { opacity: 1; }
+.rr-guide { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0; pointer-events: none; transition: opacity 0.15s ease; }
+.rr-week:hover .rr-guide { opacity: 0.6; }
+.rr-week .rr-hit { transition: fill 0.15s ease; }
+.rr-chart.is-bar .rr-week:hover .rr-hit { fill: var(--overlay-soft); }
+.rr-week:hover .rr-x-label { fill: var(--text-primary); font-weight: 700; }
+.rr-bar { pointer-events: none; transition: filter 0.15s ease; }
+.rr-bar.is-in  { fill: var(--accent-high); }
+.rr-bar.is-out { fill: var(--accent-low); }
+.rr-week:hover .rr-bar { filter: brightness(1.15); }
+.rr-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; color: var(--text-muted); font-size: 11px; }
+.rr-legend b { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: -1px; border-radius: 3px; }
+.rr-legend b.is-in  { background: var(--accent-high); }
+.rr-legend b.is-out { background: var(--accent-low); }
+.rr-legend strong.is-up   { color: var(--accent-high); }
+.rr-legend strong.is-down { color: var(--accent-low); }
+.rr-empty { display: grid; place-items: center; color: var(--text-muted); font-size: 12px; border: 1px dashed var(--border-color); border-radius: 8px; }
+
+/* ===== RIGHT COLUMN: Stock Health over Needs Reorder ===== */
+.rr-side { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.rr-side.is-single { grid-template-rows: minmax(0, 1fr); }
+.rr-side.is-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
+.rr-side.is-wide.is-single { grid-template-columns: minmax(0, 1fr); }
+
+.rr-health-body { display: flex; flex: 1 1 auto; align-items: center; gap: 16px; min-height: 0; }
+.rr-donut { flex: none; width: auto; height: 100%; min-height: 64px; max-height: 120px; aspect-ratio: 1; overflow: visible; }
+.rr-donut-track { fill: none; stroke: var(--overlay-medium, rgba(127, 127, 127, 0.15)); stroke-width: 5; }
+.rr-donut-seg { fill: none; stroke-width: 5; transition: stroke-width 0.15s ease; }
+.rr-donut-seg:hover { stroke-width: 6.4; }
+.rr-donut-seg.is-good { stroke: var(--accent-high); }
+.rr-donut-seg.is-warn { stroke: var(--accent-med); }
+.rr-donut-seg.is-crit { stroke: color-mix(in srgb, var(--accent-low) 70%, var(--accent-med)); }
+.rr-donut-seg.is-bad  { stroke: var(--accent-low); }
+.rr-donut-seg.is-none { stroke: var(--text-muted); opacity: 0.55; }
+.rr-donut-value { fill: var(--text-primary); font-family: inherit; font-size: 8px; font-weight: 700; }
+.rr-donut-sub { fill: var(--text-muted); font-family: inherit; font-size: 3.8px; }
+.rr-health-list { display: flex; flex: 0 1 240px; flex-direction: column; gap: 2px; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: 11.5px; line-height: 1.2; }
+.rr-health-list li { display: flex; align-items: center; gap: 8px; padding: 1px 4px; margin: 0 -4px; border-radius: 5px; transition: background-color 0.15s ease; }
+.rr-health-list li:hover { background: var(--overlay-soft); }
+.rr-health-list i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.rr-health-list em { flex: 1 1 auto; color: var(--text-muted); font-style: normal; }
+.rr-health-list b { font-variant-numeric: tabular-nums; }
+.rr-health-list i.is-good { background: var(--accent-high); }
+.rr-health-list i.is-warn { background: var(--accent-med); }
+.rr-health-list i.is-crit { background: color-mix(in srgb, var(--accent-low) 70%, var(--accent-med)); }
+.rr-health-list i.is-bad  { background: var(--accent-low); }
+.rr-health-list i.is-none { background: var(--text-muted); opacity: 0.55; }
+
+/* ===== BAR LISTS: Needs Reorder, Fast & Slow Moving ===== */
+.rr-rows { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
+.rr-bar-row {
+    display: grid;
+    grid-template-columns: minmax(0, 150px) minmax(36px, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    height: 28px;
+    margin: 0 -6px;
+    padding: 0 6px;
+    font-size: 12px;
+    border-radius: 6px;
+    transition: background-color 0.15s ease;
+}
+.rr-reorder .rr-bar-row { height: 26px; }
+.rr-mover-row { height: 30px; }
+.rr-bar-row:hover { background: var(--overlay-soft); }
+.rr-bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-track { height: 8px; overflow: hidden; background: var(--overlay-medium, rgba(127, 127, 127, 0.15)); border-radius: 999px; }
+.rr-track b { display: block; height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+.rr-track b.is-accent { background: var(--accent); }
+.rr-track b.is-bad    { background: var(--accent-low); }
+.rr-track b.is-crit   { background: color-mix(in srgb, var(--accent-low) 70%, var(--accent-med)); }
+.rr-track b.is-warn   { background: var(--accent-med); }
+.rr-bar-value { min-width: 44px; color: var(--text-muted); font-style: normal; font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+strong.rr-bar-value { color: var(--text-primary); font-weight: 700; }
+.rr-empty-line { margin: auto 0; color: var(--text-muted); font-size: 12px; text-align: center; }
+
+.rr-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+    margin-top: auto;
+    padding-top: 8px;
+    color: var(--text-muted);
+    font-size: 11px;
+    border-top: 1px solid var(--border-color);
+}
+.rr-foot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-foot-actions { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+.rr-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+.rr-link:hover,
+.rr-link:focus-visible { color: var(--accent); }
+.rr-mini-export {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 7px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+.rr-mini-export:hover:not(:disabled),
+.rr-mini-export[aria-expanded="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.rr-mini-export:disabled { opacity: 0.55; cursor: default; }
+
+/* ===== TABBED TABLE ===== */
+.rr-table-card { padding-top: 4px; }
+.rr-tabs {
+    display: flex;
+    gap: 18px;
+    margin: 0 -15px;
+    padding: 0 15px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border-color);
+    scrollbar-width: none;
+}
+.rr-tabs::-webkit-scrollbar { display: none; }
+.rr-tabs button {
+    flex: none;
+    padding: 9px 0 9px;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    box-shadow: inset 0 -2px 0 transparent;
+    cursor: pointer;
+    transition: color 0.15s ease, box-shadow 0.2s ease;
+}
+.rr-tabs button:hover { color: var(--text-primary); }
+.rr-tabs button.is-on { color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--accent); }
+.rr-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rr-table-body { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.rr-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+.rr-table th {
+    height: 34px;
+    padding: 0 8px;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.rr-table td {
+    height: 37px;
+    padding: 0 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-top: 1px solid var(--border-color);
+    font-variant-numeric: tabular-nums;
+}
+/* First 2 columns left, the rest centred (the system's table rule; on wide
+   screens index.css does the same). */
+.rr-table th,
+.rr-table td { text-align: center; }
+.rr-table tr > :is(th, td):nth-child(-n + 2) { text-align: left; }
+.rr-table th:first-child,
+.rr-table td:first-child { width: 30%; padding-left: 0; }
+.rr-table th:nth-child(2),
+.rr-table td:nth-child(2) { width: 21%; }
+.rr-table td:first-child { font-weight: 600; }
+.rr-table tbody tr:hover td { background: var(--overlay-soft); }
+.rr-table td.rr-table-empty { height: 80px; color: var(--text-muted); font-weight: 400; }
+.rr-cell-text { display: block; overflow: hidden; text-overflow: ellipsis; }
+
+/* Small laptops (1181–1300px): the KPI cards are narrow, so a slightly
+   smaller icon and text keep labels like "Forecast This Month" whole. */
+@media (min-width: 1181px) and (max-width: 1300px) {
+    .rr-card.rr-kpi { padding: 12px 12px; }
+    .rr-kpi-top { gap: 6px; font-size: 11px; }
+    .rr-ico { width: 22px; height: 22px; border-radius: 7px; }
+    .rr-kpi-sub { font-size: 10.5px; }
+    .rr-kpi-value { font-size: 20px; }
+    .rr-hero-value { font-size: 24px; }
+}
+
+/* ===== NARROWER LAPTOPS / TABLETS (1180px and less): the page scrolls ===== */
+@media (max-width: 1180px) {
+    .rr-grid {
+        grid-template-rows: none;
+        min-height: 0;
+        height: auto !important;
+        max-height: none !important;
+    }
+    .rr-grid > * { grid-column: span 12; }
+    .rr-grid > .rr-kpi:not(.rr-hero) { grid-column: span 6; }
+    .rr-hero { grid-template-columns: minmax(0, 1fr) minmax(110px, 42%); }
+    .rr-side,
+    .rr-side.is-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
+    .rr-side.is-single { grid-template-columns: minmax(0, 1fr); }
+    .rr-movement .rr-plot { flex: none; height: 240px; }
+    .rr-rows,
+    .rr-table-body { flex: none; }
+    .rr-donut { height: 88px; }
+}
+
+/* ===== PHONES: one column (KPIs two per row) ===== */
+@media (max-width: 640px) {
+    .rr-toolbar { flex-wrap: wrap; }
+    .rr-dates { flex-basis: 100%; margin: 0; }
+    .rr-chip,
+    .rr-export-btn { flex: 1 1 0; }
+    .rr-grid { gap: 8px; }
+    .rr-card { padding: 12px 13px; }
+    .rr-side,
+    .rr-side.is-wide { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .rr-kpi-value { font-size: 19px; }
+    .rr-hero-value { font-size: 24px; }
+    .rr-hero { grid-template-columns: minmax(0, 1fr) minmax(90px, 38%); }
+    .rr-card-head { flex-wrap: wrap; row-gap: 6px; }
+    .rr-movement .rr-plot { height: 210px; }
+    .rr-bar-row { grid-template-columns: minmax(0, 1.2fr) minmax(36px, 1fr) auto; }
+    .rr-tabs { margin: 0 -13px; padding: 0 13px; }
+    /* The small table scrolls sideways instead of squeezing its columns. */
+    .rr-table-body { overflow-x: auto; }
+    .rr-table { min-width: 520px; }
+    .rr-foot { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rr-chip, .rr-export-btn, .rr-clickable, .rr-track b, .rr-grid { transition: none; }
+    .rr-kpi.rr-clickable:hover, .rr-chip:active, .rr-export-btn:active:not(:disabled) { transform: none; }
+    .rr-chip.is-loading .rr-chip-caret { animation: none; }
 }
