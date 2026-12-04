@@ -2062,3 +2062,14 @@
     }
     .s-policy.is-page .s-policy-row > .s-policy-point { justify-self: stretch; }
 }
+/* Reorder point visually in the middle between Lead time and Status levels
+   (2026-12-04 21:27, team): every Status cell starts at the same left edge
+   (one fixed-width block, centred in its column), and the columns share
+   the space so the gaps on both sides of the number are about equal. */
+@media (min-width: 641px) {
+    .s-policy.is-page .s-policy-row > .s-policy-status { width: 206px; justify-self: center; justify-content: start; }
+    .s-policy.is-page .s-policy-head,
+    .s-policy.is-page .s-policy-row {
+        grid-template-columns: minmax(130px, 1.6fr) minmax(178px, 0.85fr) minmax(92px, 0.45fr) minmax(100px, 0.5fr) minmax(212px, 0.66fr) minmax(222px, 0.9fr) 32px;
+    }
+}
