@@ -1616,7 +1616,7 @@ strong.rr-bar-value { color: var(--text-primary); font-weight: 700; }
 .rr-changes-sum .is-edit b { color: var(--info-color); }
 .rr-change-row {
     display: grid;
-    grid-template-columns: 42px minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
     flex: none;
@@ -1628,7 +1628,7 @@ strong.rr-bar-value { color: var(--text-primary); font-weight: 700; }
 }
 .rr-change-row:hover { background: var(--overlay-soft); }
 .rr-change-row.is-marked { background: color-mix(in srgb, var(--accent) 6%, transparent); }
-.rr-change-qty { font-size: 12px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.rr-change-qty { min-width: 22px; font-size: 12px; font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; }
 .rr-change-qty.is-in  { color: var(--accent-high); }
 .rr-change-qty.is-out { color: var(--accent-low); }
 .rr-change-main { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }

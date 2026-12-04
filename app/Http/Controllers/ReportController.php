@@ -282,6 +282,101 @@ class ReportController extends Controller
         return $costs;
     }
 
+    /* ===== PRICE BATCHES (2026-12-04, team) =====
+       "If it was recorded at ₱12, keep that; when it changes to ₱15, record
+       it separately, even for the same product." Each Stock In price is its
+       own batch; a Stock Out (or a correction down) takes from the OLDEST
+       batch first (First In, First Out). Inventory value = each batch's
+       units × its own price, never all units at the latest price.
+       - A correction up adds units at the product's latest price.
+       - A price of 0 / no price = an unpriced batch (left out of the value).
+       - Stock not covered by any entry (older opening stock) is valued at
+         the latest price, like before; a product's own unit cost (if set)
+         still wins for the whole stock.
+       Worked out from the stock entries, so no new table is needed.
+       @return array<int, array{lots: array, value: float, priced: int, unpriced: int, hasPrice: bool}> */
+    private function priceLots($products, array $stockByProduct, ?Carbon $asOf = null): array
+    {
+        $fallback = $this->unitCosts($products, $asOf);   // product cost, else latest Stock In price
+        $rows = StockMovement::query()
+            ->when($asOf, fn ($query) => $query->where('movement_date', '<', $asOf->copy()->addDay()->toDateString()))
+            ->orderBy('movement_date')
+            ->orderBy('id')
+            ->toBase()
+            ->get(['product_id', 'movement_type', 'is_adjustment', 'qty', 'unit_price', 'movement_date'])
+            ->groupBy('product_id');
+
+        $take = function (array &$lots, int $qty): void {
+            while ($qty > 0 && $lots) {
+                $used = min($qty, $lots[0]['qty']);
+                $lots[0]['qty'] -= $used;
+                $qty -= $used;
+                if ($lots[0]['qty'] <= 0) {
+                    array_shift($lots);
+                }
+            }
+        };
+
+        $result = [];
+        foreach ($products as $p) {
+            $stock = max(0, (int) ($stockByProduct[$p->id] ?? 0));
+            $ownCost = $p->unit_cost !== null && (float) $p->unit_cost > 0 ? (float) $p->unit_cost : null;
+            $lots = [];
+            if ($ownCost !== null) {
+                $lots = $stock > 0 ? [['price' => round($ownCost, 2), 'qty' => $stock, 'since' => null]] : [];
+            } else {
+                $lastPrice = null;
+                foreach ($rows->get($p->id, []) as $m) {
+                    $qty = (int) $m->qty;
+                    $price = $m->unit_price !== null && (float) $m->unit_price > 0 ? round((float) $m->unit_price, 2) : null;
+                    if ($m->movement_type === 'in') {
+                        if ((bool) $m->is_adjustment) {
+                            $price = $lastPrice;
+                        } elseif ($price !== null) {
+                            $lastPrice = $price;
+                        }
+                        $date = substr((string) $m->movement_date, 0, 10);
+                        $last = count($lots) - 1;
+                        if ($last >= 0 && $lots[$last]['price'] === $price) {
+                            $lots[$last]['qty'] += $qty;   // same price again = same batch
+                        } else {
+                            $lots[] = ['price' => $price, 'qty' => $qty, 'since' => $date];
+                        }
+                    } else {
+                        $take($lots, $qty);
+                    }
+                }
+                $inLots = array_sum(array_column($lots, 'qty'));
+                if ($inLots > $stock) {
+                    $take($lots, $inLots - $stock);
+                } elseif ($inLots < $stock) {
+                    $older = $fallback[$p->id] ?? null;
+                    array_unshift($lots, ['price' => $older !== null ? round((float) $older, 2) : null, 'qty' => $stock - $inLots, 'since' => null]);
+                }
+            }
+            $value = 0.0;
+            $priced = 0;
+            $unpriced = 0;
+            foreach ($lots as $lot) {
+                if ($lot['price'] === null) {
+                    $unpriced += $lot['qty'];
+                } else {
+                    $value += $lot['qty'] * $lot['price'];
+                    $priced += $lot['qty'];
+                }
+            }
+            $result[$p->id] = [
+                'lots' => array_values($lots),
+                'value' => round($value, 2),
+                'priced' => $priced,
+                'unpriced' => $unpriced,
+                'hasPrice' => $priced > 0 || ($stock === 0 && isset($fallback[$p->id])),
+            ];
+        }
+
+        return $result;
+    }
+
     private function stockSummary($products, array $tracked = []): array
     {
         $totalStock = 0;
@@ -291,7 +386,7 @@ class ReportController extends Controller
         $value = 0.0;
         $unpricedInStock = 0;
         $rows = [];
-        $costs = $this->unitCosts($products);
+        $lots = $this->priceLots($products, $products->mapWithKeys(fn ($p) => [$p->id => (int) $p->stock_on_hand])->all());
 
         foreach ($products as $p) {
             $stock = (int) $p->stock_on_hand;
@@ -308,10 +403,9 @@ class ReportController extends Controller
                 if ($status === 'Critical') $critical++;
                 if ($status === 'Out of Stock') $out++;
             }
-            $cost = $costs[$p->id] ?? null;
-            if ($cost !== null) {
-                $value += $stock * $cost;
-            } elseif ($stock > 0) {
+            $batch = $lots[$p->id];
+            $value += $batch['value'];
+            if ($stock > 0 && $batch['unpriced'] > 0) {
                 $unpricedInStock++;
             }
 
@@ -320,8 +414,10 @@ class ReportController extends Controller
                 'product'   => $p->name,
                 'category'  => $p->category ?? '—',
                 'stock'     => $stock,
-                'unitCost'  => $cost,
-                'value'     => $cost !== null ? round($stock * $cost, 2) : null,
+                // Average cost of the units left (each batch at its own price).
+                'unitCost'  => $batch['priced'] > 0 ? round($batch['value'] / $batch['priced'], 2) : null,
+                'value'     => $batch['hasPrice'] ? $batch['value'] : null,
+                'lots'      => $batch['lots'],
                 'status'    => $status,
             ];
         }
@@ -350,7 +446,7 @@ class ReportController extends Controller
      */
     private function stockSummaryForPeriod($products, array $ledger, Carbon $from, Carbon $to): array
     {
-        $costs = $this->unitCosts($products, $to);
+        $lots = $this->priceLots($products, array_map(fn ($l) => $l['end'], $ledger), $to);
         $kpis = ['totalStock' => 0, 'productCount' => $products->count(), 'lowStock' => 0, 'criticalStock' => 0, 'outOfStock' => 0, 'inventoryValue' => 0.0, 'unpricedProducts' => 0];
         $rows = [];
         foreach ($products as $p) {
@@ -363,10 +459,9 @@ class ReportController extends Controller
                 if ($status === 'Critical') $kpis['criticalStock']++;
                 if ($status === 'Out of Stock') $kpis['outOfStock']++;
             }
-            $cost = $costs[$p->id] ?? null;
-            if ($cost !== null) {
-                $kpis['inventoryValue'] += $stock * $cost;
-            } elseif ($stock > 0) {
+            $batch = $lots[$p->id];
+            $kpis['inventoryValue'] += $batch['value'];
+            if ($stock > 0 && $batch['unpriced'] > 0) {
                 $kpis['unpricedProducts']++;
             }
             $rows[] = [
@@ -378,8 +473,9 @@ class ReportController extends Controller
                 'stockOut'     => $l['out'],
                 'corrections'  => $l['corrections'],
                 'stock'        => $stock,   // stock at the end of the period
-                'unitCost'     => $cost,
-                'value'        => $cost !== null ? round($stock * $cost, 2) : null,
+                'unitCost'     => $batch['priced'] > 0 ? round($batch['value'] / $batch['priced'], 2) : null,
+                'value'        => $batch['hasPrice'] ? $batch['value'] : null,
+                'lots'         => $batch['lots'],
                 'status'       => $status,
             ];
         }
@@ -618,6 +714,16 @@ class ReportController extends Controller
             ->keyBy('product_id')        // last one wins = latest
             ->map(fn ($row) => (float) $row->unit_price);
         $costs = $this->unitCosts($products);
+        // Units sold at each selling price (2026-12-04, team): "10 at ₱12 · 4 at ₱15".
+        $atPrice = StockMovement::where('movement_type', 'out')
+            ->where('is_adjustment', false)
+            ->where('movement_date', '>=', $since->toDateString())
+            ->where('movement_date', '<', $today->copy()->addDay()->toDateString())
+            ->selectRaw('product_id, unit_price, SUM(qty) as units')
+            ->groupBy('product_id', 'unit_price')
+            ->orderBy('unit_price')
+            ->get()
+            ->groupBy('product_id');
 
         $rows = [];
         foreach ($products as $p) {
@@ -663,6 +769,10 @@ class ReportController extends Controller
                 'estimatedUnits' => $missingUnits > 0 ? $missingUnits : 0,
                 'estimateFrom'  => $estimateFrom,
                 'estimatePrice' => $estimateFrom ? $fallback : null,
+                'soldAtPrices'  => collect($atPrice->get($p->id, []))
+                    ->map(fn ($r) => ['price' => $r->unit_price !== null && (float) $r->unit_price > 0 ? round((float) $r->unit_price, 2) : null, 'units' => (int) $r->units])
+                    ->values()
+                    ->all(),
             ];
         }
 

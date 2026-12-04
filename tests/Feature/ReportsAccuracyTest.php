@@ -44,18 +44,20 @@ class ReportsAccuracyTest extends TestCase
         ]);
     }
 
-    public function test_inventory_value_uses_the_latest_stock_in_price(): void
+    /* 2026-12-04 (team): each Stock In price is its own batch, so the value
+       is 5 × 100 + 5 × 120 (it used to be all 10 at the latest price, 120). */
+    public function test_inventory_value_uses_each_price_batch(): void
     {
         $this->travelTo(Carbon::parse('2026-10-24'));
         $a = $this->product('PRD-A', 10);
         $this->move($a, 'in', 5, '2026-10-01', 100);
-        $this->move($a, 'in', 5, '2026-10-10', 120);     // latest cost → 120
+        $this->move($a, 'in', 5, '2026-10-10', 120);     // a new price = a new batch
         $b = $this->product('PRD-B', 4);                  // no price yet
         $c = $this->product('PRD-C', 2, ['unit_cost' => 50]); // product cost wins
 
         $kpis = $this->getJson('/api/reports')->assertOk()->json('stockSummary.kpis');
 
-        $this->assertEquals(10 * 120 + 2 * 50, $kpis['inventoryValue']);
+        $this->assertEquals(5 * 100 + 5 * 120 + 2 * 50, $kpis['inventoryValue']);
         $this->assertSame(1, $kpis['unpricedProducts']);
         $this->assertSame(16, $kpis['totalStock']);
     }

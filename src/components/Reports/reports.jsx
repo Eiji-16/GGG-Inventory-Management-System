@@ -436,7 +436,7 @@ function InventoryValueCard({ kpis, trend, loading, onOpen, span, formatCurrency
           </MarqueeText>
         </div>
         <div className="rr-kpi-sub">
-          at latest Stock In price{kpis.unpricedProducts ? ` · ${kpis.unpricedProducts} without a price` : ''}
+          each price batch at its own price{kpis.unpricedProducts ? ` · ${kpis.unpricedProducts} without a price` : ''}
         </div>
       </div>
       <ValueSparkline points={loading ? [] : trend.points} formatCurrency={formatCurrency} />
@@ -882,6 +882,18 @@ function kpiSpans(hasHero, count) {
   return Array(count).fill(({ 4: 3, 3: 4, 2: 6, 1: 12 })[count] || 3);
 }
 
+/* ===== PRICE BATCHES (2026-12-04, team) =====
+   "5 at $12.00 · 8 at $15.00": the units left in each Stock In price batch
+   (oldest sold first). Sales: "10 at $12.00 · 4 at $15.00". */
+const batchText = (lots, formatCurrency) => (lots || [])
+  .filter((lot) => Number(lot.qty) > 0)
+  .map((lot) => `${Number(lot.qty).toLocaleString()} at ${lot.price != null ? formatCurrency(lot.price) : 'no price'}`)
+  .join(' · ') || '—';
+const soldText = (list, formatCurrency) => (list || [])
+  .filter((item) => Number(item.units) > 0)
+  .map((item) => `${Number(item.units).toLocaleString()} at ${item.price != null ? formatCurrency(item.price) : 'no price'}`)
+  .join(' · ') || '—';
+
 /* ===== SECTIONS (the same rows go on screen and into the export) ===== */
 function buildSections(report, formatCurrency) {
   const sections = [];
@@ -894,11 +906,11 @@ function buildSections(report, formatCurrency) {
   const signedNumber = (n) => `${Number(n) > 0 ? '+' : ''}${Number(n) || 0}`;
 
   if (report?.stockSummary && period) {
-    add('stockSummary', 'Stock Summary', `Stock of every product from ${span}: stock at the start, Stock In, Stock Out, corrections and stock at the end. Value uses the latest Stock In price up to ${endDay}; status is on ${endDay} (today's safety stock settings).`,
-      ['Product', 'Category', 'Stock at Start', 'Stock In', 'Stock Out', 'Corrections', 'Stock at End', 'Unit Cost', 'Value', 'Status'],
+    add('stockSummary', 'Stock Summary', `Stock of every product from ${span}: stock at the start, Stock In, Stock Out, corrections and stock at the end. Each Stock In price is its own batch (oldest units sold first); Value = the batches left on ${endDay} × their own prices. Status is on ${endDay} (today's safety stock settings).`,
+      ['Product', 'Category', 'Stock at Start', 'Stock In', 'Stock Out', 'Corrections', 'Stock at End', 'Price Batches', 'Value', 'Status'],
       (report.stockSummary.rows || []).map((r) => [
         r.product, r.category, r.openingStock, r.stockIn, r.stockOut, signedNumber(r.corrections), r.stock,
-        r.unitCost != null ? formatCurrency(r.unitCost) : '—',
+        batchText(r.lots, formatCurrency),
         r.value != null ? formatCurrency(r.value) : '—',
         r.status,
       ]), 'No products found.');
@@ -915,11 +927,11 @@ function buildSections(report, formatCurrency) {
       ]),
       'No stock entries in this period.');
   } else if (report?.stockSummary) {
-    add('stockSummary', 'Stock Summary', 'Current stock level, value and status of every product. Value uses the latest Stock In price.',
-      ['Product', 'Category', 'Stock', 'Unit Cost', 'Value', 'Status'],
+    add('stockSummary', 'Stock Summary', 'Current stock, value and status of every product. Each Stock In price is its own batch (oldest units sold first); Value = each batch × its own price.',
+      ['Product', 'Category', 'Stock', 'Price Batches', 'Value', 'Status'],
       (report.stockSummary.rows || []).map((r) => [
         r.product, r.category, r.stock,
-        r.unitCost != null ? formatCurrency(r.unitCost) : '—',
+        batchText(r.lots, formatCurrency),
         r.value != null ? formatCurrency(r.value) : '—',
         r.status,
       ]), 'No products found.');
@@ -947,9 +959,10 @@ function buildSections(report, formatCurrency) {
     };
     add('topMoving', 'Top Moving Products',
       `${period ? `Units sold from ${span}` : 'Units sold in the last 12 months'} (Stock Out + Past Sales). Sales Value = units × the price saved on each sale; units with no saved price (and Past Sales) use the product's latest selling price, or its Stock In price if it was never sold with a price. "Price Used" shows which.`,
-      ['Rank', 'Product', 'Units Sold', 'Sales Value', 'Price Used'],
+      ['Rank', 'Product', 'Units Sold', 'Sold at Each Price', 'Sales Value', 'Price Used'],
       (report.topMoving.rows || []).map((r) => [
         r.rank, `${r.product}${r.deleted ? ' (deleted)' : ''}`, r.unitsSold,
+        soldText(r.soldAtPrices, formatCurrency),
         r.value != null ? formatCurrency(r.value) : '—',
         priceUsed(r),
       ]),
@@ -1084,7 +1097,7 @@ function buildCards(report, formatCurrency, periodText = '') {
       tone: 'good',
       label: 'Inventory Value',
       value: formatCurrency(kpis.inventoryValue),
-      sub: `at latest Stock In price${kpis.unpricedProducts ? ` · ${kpis.unpricedProducts} without a price` : ''}`,
+      sub: `each price batch at its own price${kpis.unpricedProducts ? ` · ${kpis.unpricedProducts} without a price` : ''}`,
     });
   }
   if (report?.topMoving) {
