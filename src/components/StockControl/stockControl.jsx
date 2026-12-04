@@ -53,6 +53,8 @@ import {
   safetyCrossingFor,
   safetyReachedFor,
   STATUS_LABEL,
+  shownStatusFor,
+  overstockTip,
 } from '../../data/safetyStock'; /* ===== SAFETY STOCK ===== */
 
 /* ===== QUANTITY LIMITS =====
@@ -886,7 +888,7 @@ function StockControl({
           movementLabel(row.type),
           change,
           balanceAfter,
-          STATUS_LABEL[status] || status,
+          STATUS_LABEL[shownStatusFor(status, product)] || status,
           row.notes || '—',
           row.recordedBy || '—',
           row.unitPrice != null ? Number(row.unitPrice) : '—',
@@ -2232,16 +2234,20 @@ function StockControl({
                     );
                   })()}
                   <td data-label="Reorder Point">
-                    {status ? (
-                      <span
-                        className={`sc-safety-badge sc-safety-${status}`}
-                        title={`${statusRow.remainingStock} on hand for this ${stock.variantName ? 'variant' : 'product'}${totalQty !== statusRow.remainingStock ? ` (${totalQty} for the whole product)` : ''} · reorder point ${point} (safety stock plus demand during lead time)`}
-                      >
-                        {status !== 'healthy' && <AlertTriangle size={10} />}
-                        {STATUS_LABEL[status]}
-                        <small>≤{point}</small>
-                      </span>
-                    ) : '—'}
+                    {status ? (() => {
+                      /* Overstock (2026-12-04): the whole product is above its maximum level (from the server). */
+                      const shown = shownStatusFor(status, product);
+                      return (
+                        <span
+                          className={`sc-safety-badge sc-safety-${shown}`}
+                          title={`${statusRow.remainingStock} on hand for this ${stock.variantName ? 'variant' : 'product'}${totalQty !== statusRow.remainingStock ? ` (${totalQty} for the whole product)` : ''} · reorder point ${point} (safety stock plus demand during lead time)${shown === 'overstock' ? ` · Overstock: ${overstockTip(product)}` : ''}`}
+                        >
+                          {shown !== 'healthy' && shown !== 'overstock' && <AlertTriangle size={10} />}
+                          {STATUS_LABEL[shown]}
+                          <small>{shown === 'overstock' ? `>${product.maximumLevel}` : `≤${point}`}</small>
+                        </span>
+                      );
+                    })() : '—'}
                   </td>
                   <td className="sc-td-left sc-td-muted" data-label="Notes">
                     <NoteText text={stock.notes} />
@@ -2769,10 +2775,15 @@ function StockControl({
                   {(() => {
                     /* Status badge + note (2026-11-10): shown in the SAME row as
                        "Added stock … +1 units", so no extra row is wasted. */
+                    /* Overstock (2026-12-04): this entry would take the product above its maximum level. */
+                    const projectedShown = shownStatusFor(projectedStatus, productById.get(formData.productId), projectedRemaining);
                     const statusBadge = projectedStatus && (
-                      <span className={`sc-safety-badge sc-safety-${projectedStatus}`}>
-                        {projectedStatus !== 'healthy' && <AlertTriangle size={10} />}
-                        {STATUS_LABEL[projectedStatus]}
+                      <span
+                        className={`sc-safety-badge sc-safety-${projectedShown}`}
+                        title={projectedShown === 'overstock' ? `After this entry the stock is above its maximum level. ${overstockTip(productById.get(formData.productId))}` : undefined}
+                      >
+                        {projectedShown !== 'healthy' && projectedShown !== 'overstock' && <AlertTriangle size={10} />}
+                        {STATUS_LABEL[projectedShown]}
                         <small>≤{reorderPointFor({
                           ...formData,
                           annualDemand: productById.get(formData.productId)?.annualDemand
@@ -2783,7 +2794,9 @@ function StockControl({
                     );
                     const statusNote = projectedStatus && (
                       <span className="sc-status-preview-note">
-                        {projectedStatus === 'healthy'
+                        {projectedShown === 'overstock'
+                          ? `This entry puts the item above its maximum level (${productById.get(formData.productId)?.maximumLevel}) — more stock than it needs.`
+                          : projectedStatus === 'healthy'
                           ? 'This entry keeps the item above its reorder point.'
                           : projectedStatus === 'low'
                             ? 'This entry puts the item at or below its reorder point — time to order.'

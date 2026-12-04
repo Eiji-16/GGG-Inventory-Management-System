@@ -510,6 +510,13 @@
     background: var(--accent-high-soft);
 }
 
+/* Overstock (2026-12-04, panel revision 3.1): a calm info colour, not red —
+   too much stock is worth noticing, but it is not an emergency. */
+.sc-safety-overstock {
+    color: var(--info-color, #60a5fa);
+    background: color-mix(in srgb, var(--info-color, #60a5fa) 12%, transparent);
+}
+
 /* ===== ROW STATUS TINTS ===== */
 .sc-table tbody tr.sc-row-critical td:first-child {
     box-shadow: inset 3px 0 0 rgba(255, 77, 77, 0.65);

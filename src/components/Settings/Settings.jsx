@@ -53,12 +53,15 @@ const validatePolicyValue = (field, value) => {
   if (!Number.isFinite(number) || !Number.isInteger(number)) return 'Enter a whole number.';
   if (number < 0) return 'Enter zero or a positive number.';
   if (field === 'leadTimeDays' && number > 365) return 'Lead time cannot exceed 365 days.';
+  // Overstock (2026-12-04): days between purchases 1–365, a typed maximum at least 1.
+  if (field === 'orderCycleDays' && (number < 1 || number > 365)) return 'Enter 1 to 365 days.';
+  if (field === 'maxPoint' && number < 1) return 'Enter 1 or more.';
   if (number > MAX_POLICY_COUNT) return `Value cannot exceed ${MAX_POLICY_COUNT.toLocaleString()}.`;
   return '';
 };
 
 const validateRequiredPolicyValue = (field, value) => (
-  (value === '' || value == null) && field !== 'leadTimeDays'
+  (value === '' || value == null) && field !== 'leadTimeDays' && field !== 'orderCycleDays'
     ? 'This value is required.'
     : validatePolicyValue(field, value)
 );
@@ -177,6 +180,63 @@ function Settings({
     };
   };
 
+  /* ===== MAXIMUM LEVEL PREVIEW (2026-12-04, Overstock — panel revision 3.1) =====
+     Same formula as the server (ReorderPointService::maximumLevel):
+       safety stock + daily sales × (lead time + days between purchases)
+     Days between purchases: the typed number, else the server's default
+     (Economic Order Quantity ÷ daily sales when costs are saved, else 30).
+     The saved value always comes back from the server. */
+  const maxPreviewFor = (row) => {
+    if (row.maxMode === 'manual') {
+      return { point: row.maxPoint === '' ? null : Number(row.maxPoint), detail: 'typed by you' };
+    }
+    const safety = Number(row.safetyStock) || 0;
+    const lead = row.leadTimeDays !== '' && row.leadTimeDays != null
+      ? Number(row.leadTimeDays)
+      : (row.supplierLeadTimeDays ?? row.defaultLeadTimeDays ?? 0);
+    const cycle = row.orderCycleDays !== '' && row.orderCycleDays != null
+      ? Number(row.orderCycleDays)
+      : Number(row.orderCycleDefaultDays) || 30;
+    const daily = (Number(row.demandFromHistory) || 0) / 365;
+    if (daily <= 0) return { point: null, detail: 'no sales in the last 12 months' };
+    return {
+      point: Math.ceil(safety + daily * (Number(lead) + cycle)),
+      detail: `${safety} + ${daily.toFixed(1)}/day × (${lead} + ${cycle} days)`,
+    };
+  };
+  const cycleHint = (row) => (row.orderCycleDefaultSource === 'economic_order_quantity'
+    ? `Blank = ${row.orderCycleDefaultDays} days (Economic Order Quantity ÷ daily sales)`
+    : `Blank = ${row.orderCycleDefaultDays ?? 30} days (one month)`);
+
+  const setMaxMode = (row, mode) => {
+    setSaved(false);
+    setSaveError('');
+    if (mode === 'formula') {
+      setPolicyInputErrors((current) => {
+        const next = { ...current };
+        delete next[`${row.productId}:maxPoint`];
+        return next;
+      });
+    }
+    const preview = maxPreviewFor({ ...row, maxMode: 'formula' });
+    setDraft((prev) => ({
+      ...prev,
+      [row.productId]: {
+        ...prev[row.productId],
+        maxMode: mode,
+        // Start Manual from the current formula maximum, so nothing jumps.
+        maxPoint: mode === 'manual' ? (prev[row.productId].maxPoint === '' ? (preview.point ?? '') : prev[row.productId].maxPoint) : '',
+      },
+    }));
+  };
+
+  const maxError = (row) => {
+    if (row.maxMode !== 'manual') return '';
+    if (row.maxPoint === '' || row.maxPoint == null) return 'Enter the maximum.';
+    if (row.statusMode === 'manual' && row.lowPoint !== '' && Number(row.maxPoint) <= Number(row.lowPoint)) return 'Must be above Low.';
+    return '';
+  };
+
   /* Status bands from the Low and Critical points (same rule as the server). */
   /* ===== STATUS DOTS =====
      Compact look (2026-11-17): a coloured dot and the numbers, e.g.
@@ -228,7 +288,7 @@ function Settings({
 
   const editRow = (productId, field, rawValue) => {
     // Digit limits (2026-11-10): lead time up to 3 digits (365), counts up to 7 (1,000,000).
-    const value = limitDigits(rawValue, { whole: field === 'leadTimeDays' ? 3 : 7 });
+    const value = limitDigits(rawValue, { whole: field === 'leadTimeDays' || field === 'orderCycleDays' ? 3 : 7 });
     const error = validatePolicyValue(field, value);
     const errorKey = `${productId}:${field}`;
     setPolicyInputErrors((current) => {
@@ -262,23 +322,29 @@ function Settings({
         statusMode: 'manual',
         lowPoint: DEFAULT_LOW_POINT,
         criticalPoint: DEFAULT_CRITICAL_POINT,
+        maxMode: 'formula',
+        maxPoint: '',
+        orderCycleDays: '',
       },
     }));
   };
 
   const applyChanges = async () => {
     if (!onUpdateSafetyStock) return;
-    const invalid = rows.find((row) => {
-      const fields = ['safetyStock', 'leadTimeDays'];
-      if (row.statusMode === 'manual') fields.push('lowPoint', 'criticalPoint');
-      return fields.some((field) => validateRequiredPolicyValue(field, row[field])) || manualError(row);
-    });
+    const fieldsFor = (row) => [
+      'safetyStock', 'leadTimeDays', 'orderCycleDays',
+      ...(row.statusMode === 'manual' ? ['lowPoint', 'criticalPoint'] : []),
+      ...(row.maxMode === 'manual' ? ['maxPoint'] : []),
+    ];
+    const invalid = rows.find((row) => (
+      fieldsFor(row).some((field) => validateRequiredPolicyValue(field, row[field])) || manualError(row) || maxError(row)
+    ));
     if (Object.keys(policyInputErrors).length > 0) {
       setSaveError('Correct the highlighted policy values before applying changes.');
       return;
     }
     if (invalid) {
-      const fields = ['safetyStock', 'leadTimeDays', ...(invalid.statusMode === 'manual' ? ['lowPoint', 'criticalPoint'] : [])];
+      const fields = fieldsFor(invalid);
       const fieldErrors = fields.reduce((errors, field) => {
         const error = validateRequiredPolicyValue(field, invalid[field]);
         if (error) errors[`${invalid.productId}:${field}`] = error;
@@ -286,7 +352,7 @@ function Settings({
       }, {});
       setPolicyInputErrors((current) => ({ ...current, ...fieldErrors }));
       const invalidField = fields.find((field) => validateRequiredPolicyValue(field, invalid[field]));
-      setSaveError(`${invalid.productName}: ${invalidField ? validateRequiredPolicyValue(invalidField, invalid[invalidField]) : manualError(invalid)}`);
+      setSaveError(`${invalid.productName}: ${invalidField ? validateRequiredPolicyValue(invalidField, invalid[invalidField]) : (manualError(invalid) || maxError(invalid))}`);
       return;
     }
     setSaving(true);
@@ -600,12 +666,14 @@ function Settings({
                 <span title="Above the Low point"><i className="is-healthy" />Healthy</span>
                 <span title="At or below the reorder point (Formula) — time to order"><i className="is-low" />Low</span>
                 <span title="At or below safety stock (Formula)"><i className="is-critical" />Critical</span>
+                <span title="Above the maximum level"><i className="is-over" />Overstock</span>
               </div>
               <span className="s-policy-count">{visibleRows.length} of {rows.length} products</span>
             </div>
             <p className="s-policy-hint">
               Reorder point updates as you type. Leave lead time blank to use the supplier’s.
               <strong> Formula</strong>: Low at the reorder point, Critical at safety stock. <strong>Manual</strong>: set your own.
+              {' '}<strong>Maximum</strong>: above it the product shows as Overstock (Formula = safety stock + daily sales × (lead time + days between purchases)).
             </p>
 
             {/* Scrollable list (header row stays visible) */}
@@ -616,6 +684,7 @@ function Settings({
                 <span role="columnheader">Lead Time (days)</span>
                 <span role="columnheader">Reorder Point</span>
                 <span role="columnheader">Status Points</span>
+                <span role="columnheader">Maximum</span>
                 <span role="columnheader" aria-label="Reset" />
               </div>
 
@@ -736,6 +805,68 @@ function Settings({
                         <MarqueeText className="s-policy-bands-marquee"><span className="s-policy-bands">{bandsFor(Number(row.safetyStock) || 0, preview.point)}</span></MarqueeText>
                       )}
                     </div>
+
+                    {/* ===== MAXIMUM (2026-12-04, Overstock) ===== Formula or a typed maximum. */}
+                    {(() => {
+                      const maxPreview = maxPreviewFor(row);
+                      const mode = row.maxMode === 'manual' ? 'manual' : 'formula';
+                      return (
+                        <div className="s-policy-max">
+                          <div className="s-mode-toggle" role="radiogroup" aria-label={`Maximum for ${row.productName}`}>
+                            {[['formula', 'Formula'], ['manual', 'Manual']].map(([value, label]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                role="radio"
+                                aria-checked={mode === value}
+                                className={mode === value ? 'is-active' : ''}
+                                onClick={() => setMaxMode(row, value)}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                          {mode === 'manual' ? (
+                            <label className="s-max-line">
+                              <span>Max</span>
+                              <input
+                                type="number"
+                                min="1"
+                                max={MAX_POLICY_COUNT}
+                                step="1"
+                                value={row.maxPoint ?? ''}
+                                onChange={(e) => editRow(row.productId, 'maxPoint', e.target.value)}
+                                aria-label={`Maximum stock for ${row.productName}`}
+                                aria-invalid={Boolean(inputError('maxPoint') || maxError(row))}
+                                title={inputError('maxPoint') || maxError(row) || 'Above this the product shows as Overstock'}
+                              />
+                            </label>
+                          ) : (
+                            <span className="s-max-line" title={maxPreview.detail}>
+                              <strong>{maxPreview.point == null ? '—' : maxPreview.point.toLocaleString()}</strong>
+                              <label className="s-max-cycle" title={cycleHint(row)}>
+                                <span>every</span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="365"
+                                  step="1"
+                                  value={row.orderCycleDays ?? ''}
+                                  placeholder={String(row.orderCycleDefaultDays ?? 30)}
+                                  onChange={(e) => editRow(row.productId, 'orderCycleDays', e.target.value)}
+                                  aria-label={`Days between purchases for ${row.productName}. ${cycleHint(row)}`}
+                                  aria-invalid={Boolean(inputError('orderCycleDays'))}
+                                />
+                                <span>days</span>
+                              </label>
+                            </span>
+                          )}
+                          {(inputError('maxPoint') || inputError('orderCycleDays') || maxError(row))
+                            ? <small className="s-policy-input-error">{inputError('maxPoint') || inputError('orderCycleDays') || maxError(row)}</small>
+                            : <small className="s-max-detail">{mode === 'manual' ? 'Overstock above this' : maxPreview.detail}</small>}
+                        </div>
+                      );
+                    })()}
 
                     <button
                       type="button"

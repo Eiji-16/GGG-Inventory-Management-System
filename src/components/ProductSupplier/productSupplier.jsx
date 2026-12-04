@@ -28,7 +28,12 @@ const emptyForm = {
   image: '',
   variants: [], /* ===== VARIANTS (e.g. Black / M) ===== */
   suppliers: [], /* ===== SUPPLIER LIST (add-row pattern) ===== */
+  replacedByText: '', /* ===== BEING REPLACED BY (2026-12-04, Super Admin) ===== */
+  replacedByOriginal: '',
 };
+
+/* "11th Gen Board (PRD-1234)" — the text picked in the "Being replaced by" box. */
+const replacementLabel = (product) => (product ? `${product.name} (${product.id})` : '');
 
 const emptySupplier = { name: '', contact: '' };
 
@@ -201,6 +206,8 @@ function ProductSupplier({
   canExportProducts = true,
   canViewSuppliers = true,
   canManageSuppliers = true,
+  // Super Admin only: mark a product as being replaced by a newer one (2026-12-04).
+  canMarkReplaced = false,
   dataRevision = 0,
   handoff = null,
 }) {
@@ -439,6 +446,8 @@ function ProductSupplier({
       suppliers: product.supplierName
         ? [{ name: product.supplierName, contact: product.supplierContact || '' }]
         : [{ ...emptySupplier }],
+      replacedByText: product.replacedBy ? `${product.replacedBy.productName} (${product.replacedBy.productId})` : '',
+      replacedByOriginal: product.replacedBy?.productId || '',
     });
     setIsModalOpen(true);
   };
@@ -558,6 +567,24 @@ function ProductSupplier({
       image: formData.image || null, /* data URL (upload) or pasted http(s) URL — persisted by the backend */
     };
 
+    /* "Being replaced by" (2026-12-04): the picked text → a product code. */
+    let replacedByCode = formData.replacedByOriginal || '';
+    if (canMarkReplaced && modalMode === 'edit') {
+      const text = (formData.replacedByText || '').trim();
+      if (!text) {
+        replacedByCode = '';
+      } else {
+        const byLabel = productsFromDatabase.find((p) => replacementLabel(p) === text);
+        const byName = productsFromDatabase.filter((p) => p.name.toLowerCase() === text.toLowerCase());
+        const match = byLabel || (byName.length === 1 ? byName[0] : null);
+        if (!match || match.id === formData.id) {
+          setFormError(match ? 'A product cannot replace itself.' : 'Pick the newer product from the list in "Being replaced by".');
+          return;
+        }
+        replacedByCode = match.id;
+      }
+    }
+
     try {
       const isAdd = modalMode === 'add';
       const url = isAdd ? '/api/products' : `/api/products/${formData.id}`;
@@ -578,6 +605,21 @@ function ProductSupplier({
         throw saveError;
       }
       const saved = await response.json(); /* ===== SAVED PRODUCT (now includes persisted image) ===== */
+
+      if (canMarkReplaced && !isAdd && replacedByCode !== (formData.replacedByOriginal || '')) {
+        const markResponse = await apiFetch(`/api/products/${formData.id}/replaced-by`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ replacedBy: replacedByCode || null }),
+        });
+        if (!markResponse.ok) {
+          const result = await markResponse.json().catch(() => ({}));
+          const reason = (result.errors ? Object.values(result.errors).flat()[0] : null) || result.message;
+          const markError = new Error(reason || `Save failed (${markResponse.status})`);
+          markError.userMessage = `the product details were saved, but not "Being replaced by" (${reason || markResponse.status})`;
+          throw markError;
+        }
+      }
 
       setProductsFromDatabase((prev) => {
         const updated =
@@ -1414,6 +1456,37 @@ function ProductSupplier({
                     </p>
                   </div>
                 </section>
+
+                {/* ===== BEING REPLACED BY (2026-12-04, panel revision 3.1 — Sir Lester) =====
+                   Super Admin only. A newer model takes this product's place, so
+                   its sales will drop: the Reorder List and Reports warn before
+                   restocking it. */}
+                {modalMode === 'edit' && canMarkReplaced && (
+                  <section className="ps-form-section">
+                    <h4 className="ps-form-section-title">Newer model</h4>
+                    <div className="ps-form-group ps-form-group-wide">
+                      <label htmlFor="replacedByText">Being replaced by</label>
+                      <input
+                        id="replacedByText"
+                        name="replacedByText"
+                        list="ps-replacement-list"
+                        autoComplete="off"
+                        value={formData.replacedByText}
+                        onChange={handleFormChange}
+                        placeholder="Not being replaced — start typing a product name"
+                      />
+                      <datalist id="ps-replacement-list">
+                        {productsFromDatabase.filter((p) => p.id !== formData.id).map((p) => (
+                          <option key={p.id} value={replacementLabel(p)} />
+                        ))}
+                      </datalist>
+                      <p className="ps-field-note">
+                        Pick the newer product that takes this one’s place (for example the 12th gen for the 11th gen). Leave it empty to remove the mark.
+                        The Reorder List and Reports will then say “Being replaced by …” so nobody restocks it by mistake.
+                      </p>
+                    </div>
+                  </section>
+                )}
               </div>
 
               <PageToast message={formError} type="error" onShown={() => setFormError('')} />

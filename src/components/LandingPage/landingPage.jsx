@@ -77,6 +77,11 @@ function mapSafetyStockPolicies(records) {
       statusMode: record.statusMode || 'manual',
       lowPoint: record.lowPoint ?? '',
       criticalPoint: record.criticalPoint ?? '',
+      // Maximum level for Overstock (2026-12-04): 'formula' or 'manual' (typed maxPoint),
+      // and the optional typed days between purchases.
+      maxMode: record.maxMode === 'manual' ? 'manual' : 'formula',
+      maxPoint: record.maxPoint ?? '',
+      orderCycleDays: record.orderCycleDays ?? '',
       // Read-only context for the Settings preview (not saved by the policy).
       category: record.category || '',
       brand: record.brand || '',
@@ -84,6 +89,10 @@ function mapSafetyStockPolicies(records) {
       supplierName: record.supplierName || '',
       supplierLeadTimeDays: record.supplierLeadTimeDays ?? null,
       demandFromHistory: record.demandFromHistory ?? 0,
+      defaultLeadTimeDays: record.defaultLeadTimeDays ?? null,
+      maximumLevel: record.maximumLevel ?? null,
+      orderCycleDefaultDays: record.orderCycleDefaultDays ?? 30,
+      orderCycleDefaultSource: record.orderCycleDefaultSource || 'default',
       orderingCost: record.orderingCost ?? defaults.orderingCost ?? '',
       holdingCost: record.holdingCost ?? defaults.holdingCost ?? '',
       configured: record.configured,
@@ -835,6 +844,10 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
       statusMode: values.statusMode === 'manual' ? 'manual' : 'auto',
       lowPoint: values.statusMode === 'manual' ? values.lowPoint : null,
       criticalPoint: values.statusMode === 'manual' ? values.criticalPoint : null,
+      // Overstock (2026-12-04).
+      maxMode: values.maxMode === 'manual' ? 'manual' : 'formula',
+      maxPoint: values.maxMode === 'manual' ? values.maxPoint : null,
+      orderCycleDays: values.orderCycleDays === '' || values.orderCycleDays == null ? null : values.orderCycleDays,
     }));
     const response = await apiFetch('/api/safety-stock', {
       method: 'PUT',
@@ -1459,6 +1472,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                     canExportProducts={can('products.export')}
                     canViewSuppliers={can('suppliers.view')}
                     canManageSuppliers={can('suppliers.manage')}
+                    canMarkReplaced={isSuperAdminRole}
                   />
                 </div>
               )}

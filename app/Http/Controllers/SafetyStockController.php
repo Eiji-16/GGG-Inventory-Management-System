@@ -16,7 +16,9 @@ use Illuminate\Validation\Rule;
  * The policy is: safety stock, an optional lead-time override for products
  * that ship slower or faster than their supplier's usual lead time, and the
  * status points (Automatic, or Manual Low/Critical values).
- * Each row also returns the reorder point those values produce. Ordering and
+ * Each row also returns the reorder point those values produce, and (2026-12-04)
+ * the maximum stock level for Overstock: Formula, or a typed Manual maximum,
+ * with optional typed days between purchases. Ordering and
  * holding costs are saved from the EOQ Calculator instead (see
  * saveEoqCosts) and are never changed by saving the policy.
  */
@@ -33,6 +35,9 @@ class SafetyStockController extends Controller
         return response()->json($products->map(function (Product $product) use ($reorderPoints, $defaultLeadTime) {
             $policy = $product->safetyStock;
             $hasPolicy = $policy !== null;
+            // Maximum stock level and days between purchases (2026-12-04, Overstock).
+            $maximum = $reorderPoints->maximumLevel($product);
+            $defaultCycle = $reorderPoints->defaultOrderCycle($product);
 
             return [
                 'productId' => $product->code,
@@ -53,6 +58,14 @@ class SafetyStockController extends Controller
                 'orderingCost' => self::canSeeEoqCosts() ? $policy?->ordering_cost : null,
                 'holdingCost' => self::canSeeEoqCosts() ? $policy?->holding_cost : null,
                 'configured' => $hasPolicy,
+                // Maximum: 'formula' (maxPoint null) or 'manual' (the typed maxPoint).
+                'maxMode' => $maximum['mode'],
+                'maxPoint' => $policy?->max_point,
+                'maximumLevel' => $maximum['level'],
+                // Typed days between purchases (null = use the default below).
+                'orderCycleDays' => $policy?->order_cycle_days,
+                'orderCycleDefaultDays' => $defaultCycle['days'],
+                'orderCycleDefaultSource' => $defaultCycle['source'],
             ];
         }));
     }
@@ -68,6 +81,11 @@ class SafetyStockController extends Controller
             'policies.*.statusMode' => ['sometimes', Rule::in(['auto', 'manual'])],
             'policies.*.lowPoint' => ['nullable', 'integer', 'min:0', 'max:1000000', 'required_if:policies.*.statusMode,manual'],
             'policies.*.criticalPoint' => ['nullable', 'integer', 'min:0', 'max:1000000', 'required_if:policies.*.statusMode,manual'],
+            // Overstock (2026-12-04). Sent only by the new Settings screen;
+            // left out = keep the saved values.
+            'policies.*.maxMode' => ['sometimes', Rule::in(['formula', 'manual'])],
+            'policies.*.maxPoint' => ['nullable', 'integer', 'min:1', 'max:1000000', 'required_if:policies.*.maxMode,manual'],
+            'policies.*.orderCycleDays' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:365'],
         ]);
         foreach ($data['policies'] as $index => $policy) {
             if (($policy['statusMode'] ?? 'auto') === 'manual' && (int) $policy['criticalPoint'] > (int) $policy['lowPoint']) {
@@ -75,16 +93,33 @@ class SafetyStockController extends Controller
                     "policies.{$index}.criticalPoint" => 'The Critical point must be at or below the Low point.',
                 ]);
             }
+            // A typed maximum must be above the Low point (Manual status) —
+            // otherwise a product could be Low and Overstock at once.
+            if (($policy['maxMode'] ?? null) === 'manual' && ($policy['statusMode'] ?? 'auto') === 'manual'
+                && (int) $policy['maxPoint'] <= (int) $policy['lowPoint']) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    "policies.{$index}.maxPoint" => 'The maximum must be above the Low point.',
+                ]);
+            }
         }
 
         // Status-point columns arrive with the 2026_10_24_000003 migration;
         // until it runs, save the rest instead of failing.
         $hasStatusPoints = Schema::hasColumn('safety_stock', 'status_mode');
+        // max_point arrives with the 2026_12_04_000001 migration (same idea).
+        $hasMaxPoint = Schema::hasColumn('safety_stock', 'max_point');
 
-        DB::transaction(function () use ($data, $hasStatusPoints): void {
+        DB::transaction(function () use ($data, $hasStatusPoints, $hasMaxPoint): void {
             foreach ($data['policies'] as $policy) {
                 if (! $hasStatusPoints) {
                     unset($policy['statusMode']);
+                }
+                $overstockValues = [];
+                if ($hasMaxPoint && array_key_exists('maxMode', $policy)) {
+                    $overstockValues['max_point'] = $policy['maxMode'] === 'manual' ? $policy['maxPoint'] : null;
+                }
+                if (array_key_exists('orderCycleDays', $policy)) {
+                    $overstockValues['order_cycle_days'] = $policy['orderCycleDays'];
                 }
                 $product = Product::where('code', $policy['productId'])->firstOrFail();
                 $product->safetyStock()->updateOrCreate(
@@ -96,7 +131,7 @@ class SafetyStockController extends Controller
                         'status_mode' => $policy['statusMode'],
                         'low_point' => $policy['statusMode'] === 'manual' ? $policy['lowPoint'] : null,
                         'critical_point' => $policy['statusMode'] === 'manual' ? $policy['criticalPoint'] : null,
-                    ] : [])
+                    ] : []) + $overstockValues
                 );
             }
         });

@@ -474,9 +474,13 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
       else if (product.quantity <= 0) counts.out += 1;
       // 2026-11-18: at or below safety stock counts as Low stock (two statuses on screen).
       else if (product.quantity <= product.threshold) counts.low += 1;
-      else counts.in += 1;
+      else {
+        counts.in += 1;
+        // In stock but above its maximum level (2026-12-04; worked out on the server).
+        if (product.overstock) counts.over += 1;
+      }
       return counts;
-    }, { in: 0, low: 0, critical: 0, out: 0, none: 0 });
+    }, { in: 0, low: 0, critical: 0, out: 0, none: 0, over: 0 });
     const categories = Object.entries(stock.reduce((totals, product) => {
       const category = product.category || 'Uncategorized';
       totals[category] = (totals[category] || 0) + 1;
@@ -859,6 +863,7 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
                   <span data-tip={`In stock\n${fmt(derived.health.in)} of ${fmt(kpi.total)} products (${pct(derived.health.in, kpi.total)}%)`}><i className="is-good" />{fmt(derived.health.in)} in stock</span>
                   <span data-tip={`Low stock (includes Critical)\n${fmt(derived.health.low)} of ${fmt(kpi.total)} products (${pct(derived.health.low, kpi.total)}%)\nAt or below the reorder point (safety stock included).\nReports count these as Low + Critical.`}><i className="is-warn" />{fmt(derived.health.low)} low <small className="db-kpi-incl">(incl. Critical)</small></span>
                   <span data-tip={`Out of stock\n${fmt(derived.health.out)} of ${fmt(kpi.total)} products (${pct(derived.health.out, kpi.total)}%)`}><i className="is-bad" />{fmt(derived.health.out)} out</span>
+                  {derived.health.over > 0 && <span data-tip={`Overstock\n${fmt(derived.health.over)} of the ${fmt(derived.health.in)} in-stock products are above their maximum level\n(more stock than they need — see Reports → Overstock)`}><i className="is-over" />{fmt(derived.health.over)} overstock</span>}
                   {derived.health.none > 0 && <span data-tip={`No stock records\n${fmt(derived.health.none)} of ${fmt(kpi.total)} products (${pct(derived.health.none, kpi.total)}%)\nNo Stock In or Stock Out entries yet`}><i className="is-none" />{fmt(derived.health.none)} no records</span>}
                   {derived.health.low + derived.health.critical + derived.health.out > 0 && <span className="db-kpi-pulse" aria-hidden="true" />}
                 </span>

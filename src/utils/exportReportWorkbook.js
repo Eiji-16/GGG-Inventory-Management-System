@@ -40,6 +40,8 @@ const STATUS_COLORS = {
   healthy: { text: '067647', fill: 'DCFAE6' },
   'in stock': { text: '067647', fill: 'DCFAE6' },
   'no stock records': { text: '5B6785', fill: 'EEF1F7' },
+  // Above the maximum level (2026-12-04): calm blue, not red.
+  overstock: { text: '175CD3', fill: 'EFF8FF' },
 };
 const statusColor = (value) => (typeof value === 'string' ? STATUS_COLORS[value.trim().toLowerCase()] : undefined);
 

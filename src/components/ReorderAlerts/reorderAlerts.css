@@ -1575,6 +1575,18 @@
     line-height: 1.35;
 }
 .ra-report-info > span { min-width: 0; }
+/* Before restocking (2026-12-04): "Being replaced by …" and "Sales trending down". */
+.ra-product-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 260px;
+    color: var(--accent-med);
+    font-size: 11px;
+    line-height: 1.35;
+}
+.ra-product-note.is-replaced { color: var(--info-color, #60a5fa); }
+.ra-product-note > svg { flex: none; }
 .ra-late {
     display: inline-flex;
     margin-left: 6px;

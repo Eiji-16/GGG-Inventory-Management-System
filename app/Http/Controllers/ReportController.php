@@ -238,15 +238,41 @@ class ReportController extends Controller
         return \Illuminate\Support\Carbon::parse(SalesForecastService::shopNow()->toDateString());
     }
 
-    /** Same four statuses as Stock Control, the Dashboard and Reorder Alerts. */
+    /**
+     * Same four statuses as Stock Control, the Dashboard and Reorder Alerts,
+     * plus "Overstock" (2026-12-04, panel revision 3.1) in place of "In Stock"
+     * when the stock is above the product's maximum level.
+     */
     private function statusFor(Product $p, ?int $stock = null): string
     {
         return match ($this->reorderPoints->statusFor($p, $stock)) {
             'out' => 'Out of Stock',
             'critical' => 'Critical',
             'low' => 'Low Stock',
-            default => 'In Stock',
+            default => $this->reorderPoints->isOverstock($p, $stock) ? 'Overstock' : 'In Stock',
         };
+    }
+
+    /**
+     * Overstock details for a Stock Summary row (2026-12-04): maximum level,
+     * days of stock, how many units over, and the notes the Overstock tab
+     * shows (sales trending down, being replaced by a newer product).
+     *
+     * @param  array<int, string>  $names  product id => name
+     */
+    private function overstockColumns(Product $p, int $stock, array $names): array
+    {
+        $levels = $this->reorderPoints->stockLevels($p, $stock);
+        $replacedBy = $p->replaced_by_product_id !== null ? ($names[$p->replaced_by_product_id] ?? null) : null;
+
+        return [
+            'maximum'      => $levels['maximumLevel'],
+            'maximumMode'  => $levels['maximumMode'],
+            'daysOfStock'  => $levels['daysOfStock'],
+            'overBy'       => $levels['overBy'],
+            'trendingDown' => $this->reorderPoints->trendingDown($p) !== null,
+            'replacedBy'   => $replacedBy,
+        ];
     }
 
     /**
@@ -385,8 +411,10 @@ class ReportController extends Controller
         $out = 0;
         $value = 0.0;
         $unpricedInStock = 0;
+        $overstock = 0;
         $rows = [];
         $lots = $this->priceLots($products, $products->mapWithKeys(fn ($p) => [$p->id => (int) $p->stock_on_hand])->all());
+        $names = $products->pluck('name', 'id')->all();
 
         foreach ($products as $p) {
             $stock = (int) $p->stock_on_hand;
@@ -402,6 +430,7 @@ class ReportController extends Controller
                 if ($status === 'Low Stock') $low++;
                 if ($status === 'Critical') $critical++;
                 if ($status === 'Out of Stock') $out++;
+                if ($status === 'Overstock') $overstock++;
             }
             $batch = $lots[$p->id];
             $value += $batch['value'];
@@ -419,7 +448,7 @@ class ReportController extends Controller
                 'value'     => $batch['hasPrice'] ? $batch['value'] : null,
                 'lots'      => $batch['lots'],
                 'status'    => $status,
-            ];
+            ] + $this->overstockColumns($p, $stock, $names);
         }
 
         return [
@@ -433,6 +462,8 @@ class ReportController extends Controller
                 'inventoryValue' => round($value, 2),
                 // In-stock products with no cost yet (left out of the value).
                 'unpricedProducts' => $unpricedInStock,
+                // Above their maximum level (2026-12-04).
+                'overstock'      => $overstock,
             ],
             'rows' => $rows,
         ];
@@ -447,8 +478,9 @@ class ReportController extends Controller
     private function stockSummaryForPeriod($products, array $ledger, Carbon $from, Carbon $to): array
     {
         $lots = $this->priceLots($products, array_map(fn ($l) => $l['end'], $ledger), $to);
-        $kpis = ['totalStock' => 0, 'productCount' => $products->count(), 'lowStock' => 0, 'criticalStock' => 0, 'outOfStock' => 0, 'inventoryValue' => 0.0, 'unpricedProducts' => 0];
+        $kpis = ['totalStock' => 0, 'productCount' => $products->count(), 'lowStock' => 0, 'criticalStock' => 0, 'outOfStock' => 0, 'inventoryValue' => 0.0, 'unpricedProducts' => 0, 'overstock' => 0];
         $rows = [];
+        $names = $products->pluck('name', 'id')->all();
         foreach ($products as $p) {
             $l = $ledger[$p->id];
             $stock = $l['end'];
@@ -458,6 +490,7 @@ class ReportController extends Controller
                 if ($status === 'Low Stock' || $status === 'Critical') $kpis['lowStock']++;
                 if ($status === 'Critical') $kpis['criticalStock']++;
                 if ($status === 'Out of Stock') $kpis['outOfStock']++;
+                if ($status === 'Overstock') $kpis['overstock']++;
             }
             $batch = $lots[$p->id];
             $kpis['inventoryValue'] += $batch['value'];
@@ -477,7 +510,7 @@ class ReportController extends Controller
                 'value'        => $batch['hasPrice'] ? $batch['value'] : null,
                 'lots'         => $batch['lots'],
                 'status'       => $status,
-            ];
+            ] + $this->overstockColumns($p, $stock, $names);
         }
         $kpis['inventoryValue'] = round($kpis['inventoryValue'], 2);
 

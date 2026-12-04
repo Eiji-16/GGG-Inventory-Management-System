@@ -32,6 +32,8 @@ class Product extends Model
         'unit_cost',
         'deleted_by',
         'deleted_by_name',
+        // "Being replaced by <newer product>" (2026-12-04, panel revision 3.1).
+        'replaced_by_product_id',
     ];
 
     protected $casts = [
@@ -55,9 +57,33 @@ class Product extends Model
      */
     public function scopeWithoutPhoto($query)
     {
+        $columns = self::LIST_COLUMNS;
+        // Added 2026-12-04 by a migration: read it only once the column exists,
+        // so the product lists keep working if the migration hasn't run yet.
+        if (self::hasReplacedByColumn()) {
+            $columns[] = 'replaced_by_product_id';
+        }
+
         return $query
-            ->select(array_map(fn (string $column) => 'products.'.$column, self::LIST_COLUMNS))
+            ->select(array_map(fn (string $column) => 'products.'.$column, $columns))
             ->selectRaw("CASE WHEN products.image IS NULL OR products.image = '' THEN NULL WHEN products.image LIKE 'data:%' THEN '1' ELSE products.image END AS image_ref");
+    }
+
+    private static ?bool $replacedByColumn = null;
+
+    /** Does products.replaced_by_product_id exist yet? (checked once per request) */
+    public static function hasReplacedByColumn(): bool
+    {
+        return self::$replacedByColumn ??= \Illuminate\Support\Facades\Schema::hasColumn('products', 'replaced_by_product_id');
+    }
+
+    /**
+     * The newer product that replaces this one (2026-12-04, panel revision
+     * 3.1). Null when not marked, or when that product is in the Trash Bin.
+     */
+    public function replacedBy(): BelongsTo
+    {
+        return $this->belongsTo(Product::class, 'replaced_by_product_id');
     }
 
     /** The supplier this product is sourced from (nullable). */

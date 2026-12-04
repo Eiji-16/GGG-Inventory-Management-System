@@ -26,6 +26,8 @@ class SafetyStock extends Model
         'status_mode',
         'low_point',
         'critical_point',
+        // Maximum stock level (2026-12-04): null = Formula, a number = Manual.
+        'max_point',
     ];
 
     protected $casts = [
@@ -37,6 +39,7 @@ class SafetyStock extends Model
         'holding_cost' => 'decimal:2',
         'low_point' => 'integer',
         'critical_point' => 'integer',
+        'max_point' => 'integer',
     ];
 
     /** The product this policy governs. */

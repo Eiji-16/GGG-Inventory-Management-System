@@ -103,4 +103,26 @@ export const safetyCrossingFor = (row, before, after, policy = SAFETY_STOCK_DEFA
   return null;
 };
 
-export const STATUS_LABEL = { outofstock: 'Out of Stock', critical: 'Critical', low: 'Low', healthy: 'Healthy' };
+export const STATUS_LABEL = { outofstock: 'Out of Stock', critical: 'Critical', low: 'Low', healthy: 'Healthy', overstock: 'Overstock' };
+
+/* ===== OVERSTOCK (2026-12-04, panel revision 3.1) =====
+   The server works out each product's maximum level (ReorderPointService:
+   safety stock + daily sales × (lead time + days between purchases)) and
+   sends maximumLevel / overstock with /api/products. The screen only
+   compares. Overstock only replaces "Healthy" on screen; the status rules
+   (Low / Critical / Out) and every count of reorder alerts stay the same. */
+export const overstockAt = (product, stock) => {
+  const maximum = Number(product?.maximumLevel);
+  return product?.maximumLevel != null && Number.isFinite(maximum) && Number(stock) > maximum;
+};
+export const shownStatusFor = (status, product, stock) => {
+  if (status !== 'healthy' || !product) return status;
+  const over = stock === undefined ? Boolean(product.overstock) : overstockAt(product, stock);
+  return over ? 'overstock' : status;
+};
+/* "about 107 days of stock" — days of stock = stock on hand ÷ average daily sales. */
+export const overstockTip = (product) => {
+  if (!product || product.maximumLevel == null) return '';
+  const days = product.daysOfStock != null ? ` · about ${Math.round(product.daysOfStock).toLocaleString()} days of stock` : '';
+  return `Maximum ${Number(product.maximumLevel).toLocaleString()}${product.maximumMode === 'manual' ? ' (typed)' : ''}${days}`;
+};

@@ -56,13 +56,24 @@ class ProductController extends Controller
             ->groupBy('product_id')
             ->pluck('last_in', 'product_id');
 
+        // "Being replaced by" (2026-12-04): read from this same list, no extra query.
+        $byId = $products->keyBy('id');
+        $replaces = $products->filter(fn ($p) => $p->replaced_by_product_id !== null)->groupBy('replaced_by_product_id');
+
         return response()->json($products->map(fn ($p) => $this->format(
             $p,
             (int) ($demand[$p->id] ?? 0),
             $variants[$p->id] ?? [],
-            isset($tracked[$p->id])
+            isset($tracked[$p->id]),
+            $reorderPoints,
+            $byId
         ) + [
             'lastArrival' => isset($lastArrival[$p->id]) ? substr((string) $lastArrival[$p->id], 0, 10) : null,
+            // Older products this one replaces (e.g. 12th gen replaces 11th gen).
+            'replaces' => ($replaces[$p->id] ?? collect())
+                ->map(fn ($old) => ['productId' => $old->code, 'productName' => $old->name])
+                ->values()
+                ->all(),
         ]));
     }
 
@@ -383,8 +394,14 @@ class ProductController extends Controller
         return (bool) $attributes->get('ggg.canSeeCost');
     }
 
-    private function format(Product $p, int $demandFromHistory = 0, ?array $variants = null, ?bool $inStockControl = null): array
-    {
+    private function format(
+        Product $p,
+        int $demandFromHistory = 0,
+        ?array $variants = null,
+        ?bool $inStockControl = null,
+        ?\App\Services\ReorderPointService $levels = null,
+        ?\Illuminate\Support\Collection $productsById = null
+    ): array {
         $inStockControl ??= \App\Models\StockMovement::where('product_id', $p->id)->exists();
         // $variants here = names already typed on stock movements (older data).
         $variants ??= \App\Models\StockMovement::query()
@@ -436,7 +453,73 @@ class ProductController extends Controller
             'demandFromHistory' => $demandFromHistory,
             // True once the product has a stock entry (see index()).
             'inStockControl'  => $inStockControl,
+        ] + $this->overstockFields($p, $levels ?? app(\App\Services\ReorderPointService::class), $productsById);
+    }
+
+    /**
+     * Overstock (2026-12-04, panel revision 3.1): maximum level, days of
+     * stock, Overstock flag, "sales trending down" and "being replaced by".
+     * All worked out on the server (ReorderPointService); screens only show it.
+     */
+    private function overstockFields(Product $p, \App\Services\ReorderPointService $levels, ?\Illuminate\Support\Collection $productsById = null): array
+    {
+        $replacement = null;
+        if ($p->replaced_by_product_id !== null) {
+            $replacement = $productsById !== null
+                ? $productsById->get($p->replaced_by_product_id)
+                : Product::query()->withoutPhoto()->find($p->replaced_by_product_id);
+        }
+
+        return $levels->stockLevels($p) + [
+            // Typed maximum (null = Formula).
+            'maxPoint'     => $p->safetyStock?->max_point,
+            'trendingDown' => $levels->trendingDown($p),
+            'replacedBy'   => $replacement ? ['productId' => $replacement->code, 'productName' => $replacement->name] : null,
         ];
+    }
+
+    /**
+     * PUT /api/products/{code}/replaced-by — mark a product as being replaced
+     * by a newer one, or clear the mark (Super Admin; 2026-12-04, panel
+     * revision 3.1). Body: { replacedBy: "<product code>" | null }.
+     */
+    public function setReplacedBy(Request $request, string $code)
+    {
+        if (! Product::hasReplacedByColumn()) {
+            abort(503, 'Run the latest database update first (php artisan migrate).');
+        }
+        $data = $request->validate([
+            'replacedBy' => ['nullable', 'string', \Illuminate\Validation\Rule::exists('products', 'code')->whereNull('deleted_at')],
+        ]);
+        $product = Product::query()->withoutPhoto()->where('code', $code)->firstOrFail();
+        $newer = isset($data['replacedBy']) && $data['replacedBy'] !== ''
+            ? Product::query()->withoutPhoto()->where('code', $data['replacedBy'])->firstOrFail()
+            : null;
+
+        if ($newer !== null) {
+            if ($newer->id === $product->id) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['replacedBy' => 'A product cannot replace itself.']);
+            }
+            if ((int) $newer->replaced_by_product_id === $product->id) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'replacedBy' => "{$newer->name} is already marked as being replaced by {$product->name}.",
+                ]);
+            }
+        }
+
+        $before = $product->replaced_by_product_id;
+        $product->forceFill(['replaced_by_product_id' => $newer?->id])->save();
+
+        if ((int) $before !== (int) $newer?->id) {
+            $newer
+                ? \App\Models\ActivityLog::record('product.replaced_by', "Marked {$product->name} as being replaced by {$newer->name}", 'boxes', ['product' => $product->name, 'replacedBy' => $newer->name])
+                : \App\Models\ActivityLog::record('product.replaced_by', "Removed the \"being replaced\" mark from {$product->name}", 'boxes', ['product' => $product->name]);
+        }
+
+        return response()->json([
+            'productId'  => $product->code,
+            'replacedBy' => $newer ? ['productId' => $newer->code, 'productName' => $newer->name] : null,
+        ]);
     }
 
     /** Defined variants first, then any recorded ones not already listed. */

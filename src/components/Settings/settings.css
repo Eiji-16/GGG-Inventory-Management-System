@@ -337,9 +337,9 @@
 .s-policy-head,
 .s-policy-row {
     display: grid;
-    /* Product | Safety Stock | Lead Time | Reorder Point | Status Points | reset */
-    grid-template-columns: minmax(130px, 1.5fr) minmax(62px, 0.55fr) minmax(96px, 0.8fr) minmax(100px, 0.9fr) minmax(176px, 1.5fr) 26px;
-    min-width: 630px;
+    /* Product | Safety Stock | Lead Time | Reorder Point | Status Points | Maximum | reset */
+    grid-template-columns: minmax(130px, 1.5fr) minmax(62px, 0.55fr) minmax(96px, 0.8fr) minmax(100px, 0.9fr) minmax(176px, 1.5fr) minmax(150px, 1.2fr) 26px;
+    min-width: 790px;
     align-items: center;
     gap: 6px;
     padding: 8px 10px;
@@ -703,6 +703,42 @@
 .s-band-legend i.is-healthy { background: var(--accent-high, #3fbf8a); }
 .s-band-legend i.is-low { background: var(--accent-med, #e0a33a); }
 .s-band-legend i.is-critical { background: var(--accent-low, #e05d4b); }
+.s-band-legend i.is-over { background: var(--info-color, #60a5fa); }
+
+/* ===== MAXIMUM / OVERSTOCK (2026-12-04, panel revision 3.1) =====
+   Same look as the Status Points column: Formula / Manual switch, then one line. */
+.s-policy-max {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.s-max-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+.s-max-line strong { font-size: 13px; color: var(--text-primary); }
+.s-max-cycle {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+}
+.s-policy-row .s-policy-max input {
+    width: 52px;
+    padding: 2px 5px;
+}
+.s-max-detail {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 9.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 
 /* ===== AUTO / MANUAL STATUS POINTS ===== */
 .s-policy-status {
@@ -1342,6 +1378,16 @@
     .s-policy-row > .s-policy-input-wrap:nth-child(3)::before { content: 'Lead time (days)'; }
     .s-policy-row > .s-policy-point::before { content: 'Reorder point'; }
     .s-policy-row > .s-policy-status::before { content: 'Status points'; margin-bottom: 0; }
+    .s-policy-row > .s-policy-max { grid-column: 1 / -1; }
+    .s-policy-row > .s-policy-max::before {
+        content: 'Maximum (Overstock above it)';
+        color: var(--text-muted);
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+    }
+    .s-max-detail { white-space: normal; }
     .s-policy-row input { font-size: 12px; padding: 6px 8px; }
     .s-policy-point small { white-space: normal; }
     .s-policy-status {
@@ -1366,7 +1412,7 @@
 @media (min-width: 641px) {
     .s-policy-head,
     .s-policy-row {
-        grid-template-columns: minmax(130px, 1.5fr) minmax(62px, 0.55fr) minmax(96px, 0.8fr) minmax(100px, 0.9fr) minmax(176px, 1.5fr) 44px;
+        grid-template-columns: minmax(130px, 1.5fr) minmax(62px, 0.55fr) minmax(96px, 0.8fr) minmax(100px, 0.9fr) minmax(176px, 1.5fr) minmax(150px, 1.2fr) 44px;
     }
     .s-policy-row > .s-icon-btn { justify-self: center; }
 }

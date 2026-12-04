@@ -48,6 +48,8 @@ class DashboardSummaryController extends Controller
                 // True once the product has any movement; used to keep brand-new
                 // products out of the Stock Alerts list until they're tracked.
                 'inStockControl' => isset($movedSet[$product->id]),
+                // Above its maximum level (2026-12-04, panel revision 3.1).
+                'overstock' => isset($movedSet[$product->id]) && $reorderPoints->isOverstock($product),
             ]);
 
         $kpis = [
@@ -57,6 +59,8 @@ class DashboardSummaryController extends Controller
                 return isset($movedSet[$product->id])
                     && $reorderPoints->statusFor($product) !== 'healthy';
             })->count(),
+            // Tracked products above their maximum level (2026-12-04).
+            'overstockItems' => $products->where('overstock', true)->count(),
             'stockMovementsToday' => StockMovement::query()
                 // The shop's today (Philippines), not the server's UTC date.
                 ->whereDate('movement_date', today(config('app.business_timezone', 'Asia/Manila'))->toDateString())

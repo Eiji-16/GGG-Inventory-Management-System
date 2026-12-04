@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { shopTodayKey } from '../../utils/exportPeriod';
 import MarqueeText from '../../utils/marqueeText';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, BellRing, Calculator, Check, ClipboardList, FileText, PackageCheck, PackageX, Search, UserX } from 'lucide-react';
+import { AlertTriangle, BellRing, Calculator, Check, ClipboardList, FileText, PackageCheck, PackageX, Repeat, Search, TrendingDown, UserX } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import { PageToast } from '../../utils/toast';
 import './reorderAlerts.css';
@@ -583,6 +583,20 @@ export default function ReorderAlerts({
                         <PackageCheck size={10} aria-hidden="true" />
                         {item.lastArrival ? `Last arrival: ${dayLabel(item.lastArrival)} (${agoText(item.lastArrival)})` : 'Last arrival: none yet'}
                       </small>
+                      {/* ===== BEFORE RESTOCKING (2026-12-04, panel revision 3.1 — Sir Lester) =====
+                         Both notes come from the server (/api/products). */}
+                      {item.replacedBy && (
+                        <small className="ra-product-note is-replaced" title={`Marked by the Super Admin. Sales of ${item.name} will drop once ${item.replacedBy.productName} is selling — check before buying more.`}>
+                          <Repeat size={10} aria-hidden="true" />
+                          <span>Being replaced by {item.replacedBy.productName} — check before restocking</span>
+                        </small>
+                      )}
+                      {item.trendingDown && (
+                        <small className="ra-product-note" title={`Units sold in the last 3 completed months: ${item.trendingDown.units.map((u) => Number(u).toLocaleString()).join(' → ')}. The forecast (Weighted Moving Average) still leans on the higher months, so it may be too high.`}>
+                          <TrendingDown size={10} aria-hidden="true" />
+                          <span>Sales trending down ({item.trendingDown.units.map((u) => Number(u).toLocaleString()).join(' → ')}) — the forecast may be too high</span>
+                        </small>
+                      )}
                     </span>
                   </td>
                   <td data-label="Action">

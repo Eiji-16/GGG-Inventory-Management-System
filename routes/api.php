@@ -102,6 +102,9 @@ Route::middleware(['web', 'auth', 'active'])->group(function (): void {
     // Safety Stock Policy stays Super Admin only (not in Role Access).
     Route::put('/safety-stock', [SafetyStockController::class, 'update'])
         ->middleware('role:super_admin');
+    // "Being replaced by <newer product>" (2026-12-04, panel revision 3.1): Super Admin only.
+    Route::put('/products/{code}/replaced-by', [ProductController::class, 'setReplacedBy'])
+        ->middleware('role:super_admin');
 });
 
 // Settings → Data & System: full backup, import and System Reset.

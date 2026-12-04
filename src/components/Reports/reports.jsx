@@ -42,6 +42,7 @@ const BADGE = {
   'Fast-Moving': 'r-badge-good', 'Slow-Moving': 'r-badge-bad',
   Aging: 'r-badge-warn', Watch: 'r-badge-warn', Medium: 'r-badge-warn', Unknown: 'r-badge-warn',
   'No Stock Records': 'r-badge-neutral',   // no Stock Control entries yet
+  Overstock: 'r-badge-over',                // above its maximum level (2026-12-04)
 };
 /* Phone cards in the report pop-up (2026-11-16): shorter labels so they fit
    on one line, the status badge in the top-right corner, and Units Needed
@@ -61,6 +62,7 @@ const KEY_COLUMN = {
   reorderPoint: (h) => h.startsWith('Reorder Point'),
   categoryBreakdown: (h) => h === 'Inventory Value',
   stockHealth: (h) => h === 'Products',
+  overstock: (h) => h === 'Over by',
 };
 /* ===== COLUMN ALIGNMENT (2026-12-03, panel: "Net change is not straight") =====
    Table rule: the first column and name/text columns stay left; number and
@@ -565,6 +567,9 @@ function MovementCard({ rows, grouping, loading, onOpen, periodText, dates, span
 /* ===== CARD: Stock Health (donut + counts) ===== */
 const HEALTH_PARTS = [
   { key: 'good', status: 'In Stock', label: 'In stock' },
+  // Overstock = in stock but above the maximum level (2026-12-04). It still
+  // counts in the "in stock" %, so the % matches the Dashboard.
+  { key: 'over', status: 'Overstock', label: 'Overstock', optional: true },
   { key: 'warn', status: 'Low Stock', label: 'Low' },
   { key: 'crit', status: 'Critical', label: 'Critical' },
   { key: 'bad', status: 'Out of Stock', label: 'Out' },
@@ -627,7 +632,7 @@ function entryChanges(report, formatCurrency) {
 function StockHealthKpi({ rows, onOpen, span }) {
   const total = rows.length;
   const parts = HEALTH_PARTS.map((part) => ({ ...part, value: rows.filter((r) => r.status === part.status).length }));
-  const healthy = total ? Math.round((parts[0].value / total) * 100) : 0;
+  const healthy = total ? Math.round(((parts[0].value + parts[1].value) / total) * 100) : 0;
   const shown = parts.filter((p) => p.value > 0);
   const gap = shown.length > 1 ? 1.2 : 0;
   let start = 0;
@@ -798,6 +803,10 @@ function buildTableTabs(report, sectionByKey, formatCurrency, isToday) {
   if (reorder) {
     tabs.push({ key: 'reorderPoint', label: 'Needs Reorder', reportKey: 'reorderPoint', note: 'lowest stock first', headers: reorder.headers, rows: reorder.rows });
   }
+  const overstock = sectionByKey.get('overstock');
+  if (overstock) {
+    tabs.push({ key: 'overstock', label: 'Overstock', reportKey: 'overstock', note: 'most over first', headers: overstock.headers, rows: overstock.rows });
+  }
   const category = sectionByKey.get('categoryBreakdown');
   if (category) {
     tabs.push({ key: 'categoryBreakdown', label: 'By Category', reportKey: 'categoryBreakdown', note: 'most products first', headers: category.headers, rows: category.rows });
@@ -895,6 +904,14 @@ const soldText = (list, formatCurrency) => (list || [])
   .join(' · ') || '—';
 
 /* ===== SECTIONS (the same rows go on screen and into the export) ===== */
+/* "Being replaced by 12th Gen Board · Sales trending down" (2026-12-04). */
+function overstockNote(r) {
+  return [
+    r.replacedBy ? `Being replaced by ${r.replacedBy}` : null,
+    r.trendingDown ? 'Sales trending down' : null,
+  ].filter(Boolean).join(' · ') || '—';
+}
+
 function buildSections(report, formatCurrency) {
   const sections = [];
   const add = (key, title, note, headers, rows, emptyText) => sections.push({ key, title, note, headers, rows, emptyText });
@@ -1034,6 +1051,25 @@ function buildSections(report, formatCurrency) {
         r.product, r.currentStock, `${r.reorderPoint}${r.mode === 'manual' ? ' (manual)' : r.mode === 'default' ? ' (default)' : ''}`, r.criticalPoint ?? '—', r.urgency,
       ]), period ? `All products were above their reorder point on ${endDay}.` : 'All products are above their reorder point.');
   }
+  /* ===== OVERSTOCK (2026-12-04, panel revision 3.1 — Sir Lester) =====
+     Products above their maximum level, made from the Stock Summary rows
+     (the server works out the maximum, days of stock and the notes). */
+  if (report?.stockSummary) {
+    const over = (report.stockSummary.rows || [])
+      .filter((r) => r.status === 'Overstock')
+      .sort((a, b) => (b.overBy || 0) - (a.overBy || 0) || String(a.product).localeCompare(String(b.product)));
+    add('overstock', 'Overstock Report', `Products above their maximum level${period ? ` on ${endDay}` : ''}. Maximum = safety stock + daily sales × (lead time + days between purchases), or the maximum typed in the Safety Stock Policy. Days of Stock = stock ÷ average daily sales of the last 12 months.`,
+      ['Product', period ? `Stock on ${endDay}` : 'Stock', 'Maximum', 'Over by', 'Days of Stock', 'Note'],
+      over.map((r) => [
+        r.product,
+        Number(r.stock).toLocaleString(),
+        `${Number(r.maximum).toLocaleString()}${r.maximumMode === 'manual' ? ' (typed)' : ''}`,
+        `+${Number(r.overBy || 0).toLocaleString()}`,
+        r.daysOfStock != null ? `about ${Math.round(r.daysOfStock).toLocaleString()} days` : '—',
+        overstockNote(r),
+      ]),
+      period ? `No product was above its maximum level on ${endDay}.` : 'No product is above its maximum level.');
+  }
   /* Two extra views made from the Stock Summary rows, so every card on the
      page opens a different report. */
   if (report?.stockSummary) {
@@ -1062,9 +1098,9 @@ function buildSections(report, formatCurrency) {
       'No products found.');
 
     // Stock Health: products grouped by stock status.
-    const order = ['Out of Stock', 'Critical', 'Low Stock', 'In Stock', 'No Stock Records'];
+    const order = ['Out of Stock', 'Critical', 'Low Stock', 'In Stock', 'Overstock', 'No Stock Records'];
     const total = rows.length || 1;
-    add('stockHealth', 'Stock Health', `Products grouped by stock status${period ? ` on ${endDay}` : ''}: how many are in stock, low, critical or out of stock.`,
+    add('stockHealth', 'Stock Health', `Products grouped by stock status${period ? ` on ${endDay}` : ''}: how many are in stock, above their maximum (Overstock), low, critical or out of stock.`,
       ['Status', 'Products', 'Share of Products', 'Units in Stock', 'Products in this Status'],
       order
         .map((status) => [status, rows.filter((r) => r.status === status)])
@@ -1167,12 +1203,13 @@ const fileNameOf = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').re
    The server builds the reports for the chosen period, so the totals in the
    file match the period (nothing is only filtered on screen).
    Products by Category and Stock Health are made from the Stock Summary. */
-const SOURCE_SECTION = { categoryBreakdown: 'stockSummary', stockHealth: 'stockSummary', stockEntries: 'stockSummary' };
+const SOURCE_SECTION = { categoryBreakdown: 'stockSummary', stockHealth: 'stockSummary', stockEntries: 'stockSummary', overstock: 'stockSummary' };
 const PERIOD_NOTE = {
   stockEntries: 'One row per stock entry in the period, with its unit price and what changed (price, edit, correction).',
   stockSummary: 'Table 1: one row per product (stock at the start, Stock In, Stock Out, stock on the last day). Table 2: one row per stock entry in the period, so a product repeats for each date it moved.',
   categoryBreakdown: 'Uses each product\'s stock on the last day of the period.',
   stockHealth: 'Uses each product\'s stock on the last day of the period.',
+  overstock: 'Lists the products that were above their maximum level on the last day of the period (today\'s settings).',
   reorderPoint: 'Lists the products that were at or below their reorder point on the last day of the period.',
   inventoryAging: 'Ages the stock each product had on the last day of the period.',
   demandForecast: 'The forecast always looks ahead (this month). The file adds the units sold in the period.',

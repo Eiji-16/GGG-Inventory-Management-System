@@ -1340,6 +1340,7 @@ grid-column: 5 / span 2;
 .db-kpi-bar-seg.is-bad,  .db-kpi-legend i.is-bad  { background: var(--accent-low); }
 /* No stock entries yet (2026-11-17) — neutral, follows each theme. */
 .db-kpi-bar-seg.is-none, .db-kpi-legend i.is-none { background: color-mix(in srgb, var(--text-muted) 55%, transparent); }
+.db-kpi-legend i.is-over { background: var(--info-color, #60a5fa); }   /* Overstock (2026-12-04) */
 .db-kpi-legend {
     display: flex;
     flex-wrap: wrap;
