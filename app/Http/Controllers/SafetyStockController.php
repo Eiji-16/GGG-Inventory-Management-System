@@ -38,6 +38,9 @@ class SafetyStockController extends Controller
             // Maximum stock level and days between purchases (2026-12-04, Overstock).
             $maximum = $reorderPoints->maximumLevel($product);
             $defaultCycle = $reorderPoints->defaultOrderCycle($product);
+            // One place for computations (2026-12-04, Phase 5): the Low and
+            // Critical levels that decide the status, worked out here only.
+            $points = $reorderPoints->statusPoints($product);
 
             return [
                 'productId' => $product->code,
@@ -66,6 +69,12 @@ class SafetyStockController extends Controller
                 'orderCycleDays' => $policy?->order_cycle_days,
                 'orderCycleDefaultDays' => $defaultCycle['days'],
                 'orderCycleDefaultSource' => $defaultCycle['source'],
+                // The levels every screen uses for the status (Phase 5):
+                // Formula = reorder point / safety stock, Manual = typed,
+                // no policy yet = 10 / 5. Screens show these as they are.
+                'effectiveStatusMode' => $points['mode'],
+                'effectiveLowPoint' => $points['low'],
+                'effectiveCriticalPoint' => $points['critical'],
             ];
         }));
     }

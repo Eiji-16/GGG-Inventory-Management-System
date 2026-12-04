@@ -25,7 +25,21 @@ export const safetyPointFor = (row, policy = SAFETY_STOCK_DEFAULTS) => {
   return Number.isFinite(productSafetyStock) ? productSafetyStock : DEFAULT_SAFETY_STOCK;
 };
 
+/* ===== ONE PLACE FOR COMPUTATIONS (2026-12-04, Phase 5 — IT experts) =====
+   The server (ReorderPointService) works out every product's reorder point and
+   its Low / Critical levels and sends them with /api/safety-stock (reloaded
+   after every stock change). When they are here the screen shows them as they
+   are. The formulas below are only a fallback for the moment before that list
+   loads (or a brand-new product not in it yet) — same rules as the server. */
+const serverNumber = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
 export const reorderPointFor = (row, policy = SAFETY_STOCK_DEFAULTS) => {
+  const fromServer = serverNumber(policyFor(row, policy).serverReorderPoint);
+  if (fromServer !== null) return fromServer;
   const safetyStock = safetyPointFor(row, policy);
   const configured = policyFor(row, policy);
   // Annual demand = real sales (last 12 months), never a typed policy value.
@@ -71,6 +85,11 @@ export const stockStatusFor = (row, policy = SAFETY_STOCK_DEFAULTS) => {
    manual → the owner's own Low / Critical points */
 export const statusPointsFor = (row, policy = SAFETY_STOCK_DEFAULTS) => {
   const configured = policyFor(row, policy);
+  const serverLow = serverNumber(configured.serverLowPoint);
+  const serverCritical = serverNumber(configured.serverCriticalPoint);
+  if (serverLow !== null && serverCritical !== null) {
+    return { mode: configured.serverStatusMode || 'auto', low: serverLow, critical: serverCritical };
+  }
   const low = Number(configured.lowPoint);
   const critical = Number(configured.criticalPoint);
   if (configured.statusMode === 'manual'

@@ -93,6 +93,13 @@ function mapSafetyStockPolicies(records) {
       maximumLevel: record.maximumLevel ?? null,
       orderCycleDefaultDays: record.orderCycleDefaultDays ?? 30,
       orderCycleDefaultSource: record.orderCycleDefaultSource || 'default',
+      // One place for computations (2026-12-04, Phase 5): the reorder point and
+      // the Low / Critical levels worked out by the server. safetyStock.js uses
+      // these as they are (read-only; never sent back when saving).
+      serverReorderPoint: record.reorderPoint ?? null,
+      serverStatusMode: record.effectiveStatusMode ?? null,
+      serverLowPoint: record.effectiveLowPoint ?? null,
+      serverCriticalPoint: record.effectiveCriticalPoint ?? null,
       orderingCost: record.orderingCost ?? defaults.orderingCost ?? '',
       holdingCost: record.holdingCost ?? defaults.holdingCost ?? '',
       configured: record.configured,
