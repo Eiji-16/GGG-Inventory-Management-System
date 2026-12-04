@@ -67,6 +67,11 @@ class MeasureSpeed extends Command
             'GET /api/forecasts/methods (one product)' => fn () => app()->call([app(ForecastController::class), 'methods'], ['request' => $this->request(['product' => $forecastCode])]),
         ];
 
+        // Each Reports section on its own (8 weeks, like the screen), to see which part is slow.
+        foreach (['stockSummary', 'stockMovement', 'topMoving', 'fastSlowMoving', 'demandForecast', 'autoCalculator', 'inventoryAging', 'reorderPoint'] as $section) {
+            $calls["  reports section: {$section}"] = fn () => app()->call([app(ReportController::class), 'index'], ['request' => $this->request(['from' => $eightWeeks, 'to' => $today, 'sections' => $section])]);
+        }
+
         $runs = max(1, (int) $this->option('runs'));
         $rows = [];
         foreach ($calls as $name => $call) {

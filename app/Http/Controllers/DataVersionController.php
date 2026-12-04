@@ -30,6 +30,25 @@ class DataVersionController extends Controller
 
     public function __invoke(): JsonResponse
     {
+        // Phase 10 (2026-12-04): all tables in ONE query (UNION ALL) instead of
+        // 10 — this runs every 5 seconds for every open browser. Same
+        // fingerprint as before; the old one-by-one loop is the fallback
+        // (e.g. a table not migrated yet).
+        try {
+            $query = null;
+            foreach (self::TABLES as $table) {
+                $part = DB::table($table)->selectRaw('? as t, COUNT(*) as c, MAX(updated_at) as u', [$table]);
+                $query = $query === null ? $part : $query->unionAll($part);
+            }
+            $rows = $query->get()->keyBy('t');
+            $parts = array_map(fn ($table) => $table.':'.($rows[$table]->c ?? 0).':'.($rows[$table]->u ?? ''), self::TABLES);
+
+            return response()->json(['version' => md5(implode('|', $parts))])
+                ->header('Cache-Control', 'no-store');
+        } catch (\Throwable) {
+            // fall through to the one-by-one check below
+        }
+
         $parts = [];
         foreach (self::TABLES as $table) {
             try {
