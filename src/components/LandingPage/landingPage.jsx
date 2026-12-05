@@ -27,6 +27,7 @@ import {
   PanelLeft,
   ShieldCheck,
   Wrench,
+  HelpCircle,
 } from 'lucide-react'; /* ===== ICONS ===== */
 
 import './landingPage.css'; /* ===== STYLES ===== */
@@ -44,6 +45,8 @@ import Profile from '../Profile/profile'; /* ===== PROFILE ===== */
 import Staffs from '../Staffs/staffs'; /* ===== STAFFS ===== */
 import TrashBin from '../TrashBin/trashBin'; /* ===== TRASH BIN & ARCHIVE ===== */
 import BackButton from '../BackButton/BackButton'; /* ===== BACK BUTTON (2026-12-03) ===== */
+import PageTour from '../PageTour/PageTour'; /* ===== "NEED HELP" TOUR (2026-12-05) ===== */
+import { TOUR_STEPS } from '../PageTour/pageTourSteps';
 import { removePlainBackground } from '../../utils/removePlainBackground'; /* ===== LOGO BACKGROUND ===== */
 import { setSystemName, useSystemName } from '../../systemName'; /* ===== SYSTEM NAME ===== */
 
@@ -569,6 +572,9 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   const [notificationsLoading, setNotificationsLoading] = useState(true);
   const [notificationError, setNotificationError] = useState('');
   const [isNotifOpen, setIsNotifOpen] = useState(false); /* ===== NOTIFICATION MENU ===== */
+  /* "Need help" tour of the page on screen (2026-12-05); closes when the tab changes. */
+  const [tourView, setTourView] = useState(null);
+  useEffect(() => { setTourView(null); }, [activeView]);
   const notifRef = useRef(null); /* ===== NOTIFICATION REF ===== */
 
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -1399,6 +1405,19 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                   Empty spot a page can fill with its own header buttons, beside
                   the title (Reports & Analytics: period chip + Export report). */}
               <div id="page-header-actions" className="page-header-actions" />
+              {TOUR_STEPS[activeView] && (
+                <button
+                  type="button"
+                  className="help-tour-btn"
+                  onClick={() => { setIsNotifOpen(false); setTourView(activeView); }}
+                  aria-haspopup="dialog"
+                  title="A short guided tour of this page"
+                >
+                  <HelpCircle size={14} aria-hidden="true" />
+                  <span>Need help</span>
+                </button>
+              )}
+              {tourView && <PageTour view={tourView} onClose={() => setTourView(null)} />}
               {isSuperAdminRole && maintenanceOn && (
                 <button
                   type="button"

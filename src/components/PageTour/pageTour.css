@@ -1,0 +1,109 @@
+/* ==========================================================================
+   PAGE TOUR — "Need help" on every tab (2026-12-05). Moved here from the
+   Stock Policy page (settings.css) so every page shares one look.
+   ========================================================================== */
+.pt-tour { position: fixed; inset: 0; z-index: 4000; }
+.pt-tour-catch { position: absolute; inset: 0; }
+.pt-tour-spot {
+    position: fixed;
+    border-radius: 10px;
+    box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--accent) 80%, transparent),
+        0 0 0 9999px rgba(0, 0, 0, 0.58);
+    pointer-events: none;
+    transition: top 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), left 0.28s cubic-bezier(0.2, 0.7, 0.2, 1),
+        width 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), height 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.pt-tour-card {
+    position: fixed;
+    box-sizing: border-box;
+    display: grid;
+    gap: 8px;
+    padding: 14px 16px 12px;
+    color: var(--text-primary);
+    background: var(--bg-card, #151515);
+    border: 1px solid var(--border-strong, var(--border-color));
+    border-radius: 12px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+    transition: top 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), left 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+    animation: pt-tour-in 0.22s ease both;
+}
+@keyframes pt-tour-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.pt-tour-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pt-tour-step { color: var(--text-muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.pt-tour-close {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    cursor: pointer;
+}
+.pt-tour-close:hover { color: var(--text-primary); background: var(--overlay-soft); border-color: var(--border-color); }
+.pt-tour-card h4 { margin: 0; font-size: 14px; font-weight: 700; }
+.pt-tour-card p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.pt-tour-dots { display: flex; gap: 4px; }
+.pt-tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong, var(--border-color)); transition: width 0.2s ease, background-color 0.2s ease; }
+.pt-tour-dots i.is-done { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.pt-tour-dots i.is-on { width: 16px; border-radius: 999px; background: var(--accent); }
+.pt-tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.pt-tour-nav { display: inline-flex; gap: 6px; }
+.pt-tour-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 30px;
+    padding: 0 11px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.pt-tour-skip { padding: 0 4px !important; color: var(--text-muted); background: none; border: 0; }
+.pt-tour-skip:hover { color: var(--text-primary); }
+.pt-tour-back { color: var(--text-primary); background: transparent; border: 1px solid var(--border-color); }
+.pt-tour-back:disabled { opacity: 0.4; cursor: default; }
+.pt-tour-next { color: var(--btn-fill-text, #0B1426); background: var(--btn-fill-bg, var(--accent)); border: 0; }
+.pt-tour-actions button:focus-visible,
+.pt-tour-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+    .pt-tour-spot,
+    .pt-tour-card { transition: none; animation: none; }
+}
+.pt-tour-catch.is-dim { background: rgba(0, 0, 0, 0.58); }
+.pt-tour-card.is-center { top: 50%; left: 50%; width: min(330px, calc(100vw - 24px)); transform: translate(-50%, -50%); animation: none; }
+
+/* Top bar button (landingPage.jsx). */
+.help-tour-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.help-tour-btn:hover {
+    color: var(--text-primary);
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--border-color));
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.help-tour-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) {
+    /* Phones: icon only. */
+    .help-tour-btn { width: 32px; padding: 0; justify-content: center; }
+    .help-tour-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}

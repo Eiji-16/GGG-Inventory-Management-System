@@ -128,7 +128,12 @@ html[data-field-hints="hidden"] :is(
     .ps-issue-help,
     .fx-note,
     .ra-help,
-    .r-supplier-note:not([role="alert"])
+    .r-supplier-note:not([role="alert"]),
+    /* 2026-12-05 (team): page subtitles under the title, the Forecasting
+       hand-off note and the Formula dropdown caption follow the switch too. */
+    .page-title-row .sub-title,
+    .fx-handoff,
+    .fm-cap
 ) {
     display: none !important;
 }

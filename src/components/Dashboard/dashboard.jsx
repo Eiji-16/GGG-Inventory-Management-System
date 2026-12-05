@@ -905,7 +905,7 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
             <div className="db-card-head db-trend-head">
               <div className="db-card-titles">
                 <span className="db-card-title">Sales Trend Overview</span>
-                <span className="db-card-sub">Track units sold to spot seasonal trends and growth.</span>
+                <span className="db-card-sub hint-text">Track units sold to spot seasonal trends and growth.</span>
               </div>
               <div className="db-trend-actions">
                 <div className="db-seg" role="group" aria-label="Sales period">
@@ -1114,7 +1114,7 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
             <div className="db-coverage-section">
               <div className="db-card-titles">
                 <span className="db-card-title">Supplier Coverage</span>
-                <span className="db-card-sub">Products linked to a supplier</span>
+                <span className="db-card-sub hint-text">Products linked to a supplier</span>
               </div>
               {/* Ring (share of products with a supplier) + detail rows. */}
               <div className="db-cov">

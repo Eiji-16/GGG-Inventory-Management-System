@@ -11,7 +11,6 @@ import {
   Info,
   Search,
   PenLine,
-  HelpCircle,
 } from 'lucide-react';
 import './settings.css';
 import { readShowFieldHints, saveShowFieldHints } from '../../fieldHints';
@@ -27,7 +26,6 @@ import RoleAccess from './roleAccess';
 import SystemData from './systemData';
 import SystemRules from './systemRules';
 import MaintenanceMode from './maintenanceMode';
-import PolicyTour from './PolicyTour';
 import apiFetch from '../../apiFetch';
 import { DEFAULT_SYSTEM_NAME, SYSTEM_NAME_MAX, setSystemName, useSystemName } from '../../systemName';
 
@@ -471,7 +469,7 @@ function Settings({
   const [policyFilter, setPolicyFilter] = useState('all');
   // 2026-12-05 (team): sort dropdown + "Need help" product tour (the help text panel was removed).
   const [policySort, setPolicySort] = useState('name-asc');
-  const [tourOpen, setTourOpen] = useState(false);
+  // "Need help" tour: the top-bar button on every tab (PageTour, 2026-12-05).
   const policyRef = useRef(null);
   const hasLeadTime = (row) => (row.leadTimeDays !== '' && row.leadTimeDays != null)
     || row.supplierLeadTimeDays != null || row.defaultLeadTimeDays != null;
@@ -593,19 +591,16 @@ function Settings({
               <span><i className="is-critical" />Critical</span>
               <span><i className="is-over" />Overstock</span>
             </span>
-            <button type="button" className="sp-help-link" onClick={() => setTourOpen(true)} aria-haspopup="dialog">
-              <HelpCircle size={13} aria-hidden="true" /> Need help
-            </button>
           </div>
 
           {/* Scrollable list (header row stays visible) */}
           <div className="s-policy-scroll" role="table" aria-label="Safety stock policy by product">
             <div className="s-policy-head" role="row">
               <span role="columnheader">Product<small>{visibleRows.length} of {rows.length}</small></span>
-              <span role="columnheader" data-tour="col-safety">Safety stock<small>extra units kept</small></span>
-              <span role="columnheader" data-tour="col-point">Reorder point<small>with lead time (days)</small></span>
-              <span role="columnheader" data-tour="col-status">Status levels<small>Low · Critical</small></span>
-              <span role="columnheader" data-tour="col-max">Maximum<small>Overstock above</small></span>
+              <span role="columnheader" data-tour="col-safety">Safety stock<small className="hint-text">extra units kept</small></span>
+              <span role="columnheader" data-tour="col-point">Reorder point<small className="hint-text">with lead time (days)</small></span>
+              <span role="columnheader" data-tour="col-status">Status levels<small className="hint-text">Low · Critical</small></span>
+              <span role="columnheader" data-tour="col-max">Maximum<small className="hint-text">Overstock above</small></span>
               <span role="columnheader" aria-label="Reset" />
             </div>
 
@@ -869,7 +864,7 @@ function Settings({
                   {serviceLevelDraft !== savedServiceLevel ? ` · service level ${serviceLevelDraft}%` : ''} — not applied yet
                 </span>
               )}
-              {!saveError && !dirty && !saved && <span className="sp-footer-hint">Edit any number, then Apply Policy. Changes update every page.</span>}
+              {!saveError && !dirty && !saved && <span className="sp-footer-hint hint-text">Edit any number, then Apply Policy. Changes update every page.</span>}
               {!saveError && saved && !dirty && <span className="s-saved-flag"><Check size={12} /> Policy applied</span>}
             </span>
             <button
@@ -892,7 +887,6 @@ function Settings({
           </footer>
         </div>
       )}
-      {tourOpen && <PolicyTour rootRef={policyRef} onClose={() => setTourOpen(false)} />}
     </section>
   );
 
@@ -1041,7 +1035,7 @@ function Settings({
           <span className="s-pref-icon" aria-hidden="true"><Info size={15} /></span>
           <div className="s-pref-text">
             <span className="s-pref-title" id="s-hints-title">Show field descriptions</span>
-            <span className="s-pref-desc">Short helper notes under inputs (like “About 20–25% of the unit cost per year”) and the short descriptions above tables, like the Reorder List’s.</span>
+            <span className="s-pref-desc">Short helper notes under inputs (like “About 20–25% of the unit cost per year”) the short descriptions above tables and cards, and the line under each page title. Errors and numbers always stay.</span>
           </div>
           <button
             type="button"
