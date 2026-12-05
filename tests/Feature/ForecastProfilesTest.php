@@ -18,11 +18,15 @@ use Tests\TestCase;
 class ForecastProfilesTest extends TestCase
 {
     use RefreshDatabase;
-    use AuthenticatesBusinessApi;
+    // The trait signs in inside its own setUp(); keep it under another name
+    // so this class's setUp() can run it first (it was skipped → 401).
+    use AuthenticatesBusinessApi {
+        setUp as signInSetUp;
+    }
 
     protected function setUp(): void
     {
-        parent::setUp();
+        $this->signInSetUp();
         config(['forecast.auto_profile' => true]);
         $this->travelTo(Carbon::parse('2026-12-15 04:00:00'));
     }
