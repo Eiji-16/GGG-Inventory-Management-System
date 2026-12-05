@@ -1921,3 +1921,52 @@
     max-height: calc(calc(100vh / var(--ui-zoom, 1)) - 150px);
     object-fit: contain;
 }
+
+/* ===== RESTOCK REPORT LAYOUT — FIX (2026-12-05 16:30, team screenshot) =====
+   The old 9-column widths (2026-11-03 "COMPACT") were squeezing the new
+   7-column table: cost boxes ~40px wide and the floating labels broke into
+   "ORD ER". These rules win on laptops; phones keep the card layout. */
+@media (min-width: 901px) {
+    .ra-bulk-modal.rb-modal { width: min(1060px, 100%); padding: 16px 18px; gap: 10px; }
+    .rb-modal .rb-table { table-layout: fixed; width: 100%; font-size: 12.5px; }
+    .rb-modal .rb-table th:nth-child(1) { width: 29% !important; }
+    .rb-modal .rb-table th:nth-child(2) { width: 11% !important; }
+    .rb-modal .rb-table th:nth-child(3) { width: 22% !important; }
+    .rb-modal .rb-table th:nth-child(4) { width: 11% !important; }
+    .rb-modal .rb-table th:nth-child(5) { width: 12% !important; }
+    .rb-modal .rb-table th:nth-child(6) { width: 11% !important; }
+    .rb-modal .rb-table th:nth-child(7) { width: 44px !important; }
+    .rb-modal .rb-table th {
+        padding: 9px 8px !important;
+        font-size: 10.5px;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+    }
+    .rb-modal .rb-table td { padding: 11px 8px !important; overflow: visible; }
+    .rb-modal .rb-table td[data-label="Product"] { overflow: hidden; }
+    .rb-modal .rb-float .ra-bulk-input {
+        width: 92px !important;
+        max-width: none;
+        height: 36px;
+        min-height: 36px;
+        padding: 0 10px !important;
+        font-size: 13px;
+    }
+    .rb-modal .rb-owner .ra-bulk-input.ra-bulk-owner {
+        width: 86px !important;
+        max-width: none;
+        height: 36px;
+        min-height: 36px;
+        font-size: 13px;
+    }
+    .rb-modal .rb-demand-input .ra-bulk-input { width: 80px !important; max-width: none; height: 28px; min-height: 28px; }
+    .rb-modal .rb-suggest .ra-bulk-qty { font-size: 18px; }
+    .rb-modal .ra-bulk-scroll { max-height: min(380px, calc(52vh / var(--ui-zoom, 1))); }
+}
+.rb-float > span {
+    text-transform: none;
+    letter-spacing: 0;
+    white-space: nowrap;
+    font-weight: 500;
+}
+.rb-chip { display: inline-block; }

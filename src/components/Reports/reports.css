@@ -1598,3 +1598,100 @@ strong.rr-bar-value { color: var(--text-primary); font-weight: 700; }
     .rr-grid.is-intro .rr-area,
     .rr-grid.is-intro .rr-spark svg { animation: none; }
 }
+
+/* ==========================================================================
+   REPORTS — GLASS LOOK (2026-12-05, team: "professional, lively, glassy")
+   Frosted cards over a soft coloured glow, a light top edge, a gentle lift
+   on hover. Colours come from the theme variables, so every theme works
+   (light themes get a lighter frost). Nothing moves on the 5-second refresh.
+   ========================================================================== */
+.rr-grid { position: relative; isolation: isolate; }
+.rr-grid::before {
+    content: '';
+    position: absolute;
+    inset: -24px -12px;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(38% 46% at 12% 8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+        radial-gradient(34% 42% at 88% 30%, color-mix(in srgb, var(--info-color, #60a5fa) 13%, transparent), transparent 72%),
+        radial-gradient(40% 40% at 50% 100%, color-mix(in srgb, var(--accent-high, #22c55e) 9%, transparent), transparent 72%);
+    filter: blur(8px);
+}
+.rr-grid > .rr-card {
+    background:
+        radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 55%),
+        linear-gradient(160deg,
+            color-mix(in srgb, var(--bg-card) 80%, transparent),
+            color-mix(in srgb, var(--bg-card) 64%, transparent));
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+    border: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent),
+        0 8px 26px -14px rgba(0, 0, 0, 0.55);
+}
+.rr-grid > .rr-card.rr-clickable:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent),
+        0 14px 32px -14px color-mix(in srgb, var(--accent) 35%, rgba(0, 0, 0, 0.6));
+}
+/* The Inventory Value card stands out a little (main number of the page). */
+.rr-grid > .rr-card.rr-hero {
+    background:
+        radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+        radial-gradient(70% 90% at 100% 100%, color-mix(in srgb, var(--accent-high, #22c55e) 10%, transparent), transparent 65%),
+        linear-gradient(160deg,
+            color-mix(in srgb, var(--bg-card) 82%, transparent),
+            color-mix(in srgb, var(--bg-card) 66%, transparent));
+}
+/* Section titles: a small accent dot so each card reads as one block. */
+.rr-card-head h3 { display: inline-flex; align-items: center; gap: 7px; }
+.rr-card-head h3::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+/* Table tabs and the small switches: frosted pills. */
+.rr-tabs button.is-on {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border-radius: 8px;
+    box-shadow: none;
+}
+/* Light themes: a lighter frost and softer shadow. */
+:root:is([data-theme="soft-white"], [data-theme="lavender"], [data-theme="citrus"], [data-theme="olive"]) .rr-grid > .rr-card {
+    background:
+        radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 55%),
+        linear-gradient(160deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.62));
+    border-color: rgba(0, 0, 0, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 24px -16px rgba(15, 23, 42, 0.35);
+}
+
+/* Stock Changes: the highlight was cut on the left/right (the row reached
+   past the list's edge). Now each row is a full rounded pill inside it. */
+.rr-changes .rr-rows { gap: 3px; }
+.rr-change-row {
+    margin: 0;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+}
+.rr-change-row.is-marked {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.rr-change-row:hover,
+.rr-change-row.is-marked:hover {
+    background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+    border-color: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+    .rr-grid > .rr-card { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--bg-card); }
+    .rr-grid::before { display: none; }
+}

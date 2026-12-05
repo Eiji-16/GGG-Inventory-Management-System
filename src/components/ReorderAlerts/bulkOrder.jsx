@@ -361,7 +361,7 @@ export default function BulkOrder({ items, onClose, onSaved }) {
 
   return createPortal(
     <div className="ra-modal-overlay" onClick={requestClose}>
-      <div className="ra-modal ra-bulk-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="ra-bulk-title">
+      <div className="ra-modal ra-bulk-modal rb-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="ra-bulk-title">
         {/* ===== LAYOUT (2026-12-05, team reference picture) =====
             Title + "Bulk Edit Costs" on top; one tidy row per product:
             Product · Inventory · Costs (Order / Hold) · Suggested · Order Qty ·

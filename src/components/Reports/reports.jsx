@@ -732,7 +732,7 @@ function StockHealthKpi({ rows, onOpen, span }) {
 /* ===== CARD: Stock Changes (every movement with its changes) ===== */
 function StockChangesCard({ report, formatCurrency, onOpen, onOpenPrices, periodText, span }) {
   const [show, setShow] = useState('all');
-  const [listRef, fit] = useFitCount(40, { min: 3, max: 14, fallback: 6 });
+  const [listRef, fit] = useFitCount(43, { min: 3, max: 14, fallback: 6 });
   const { ordered, marks, priceChanges, edited } = useMemo(() => entryChanges(report, formatCurrency), [report, formatCurrency]);
   const newestFirst = [...ordered].reverse();
   const list = show === 'all' ? newestFirst : newestFirst.filter((entry) => (marks.get(entry.id) || []).length > 0);
@@ -785,7 +785,7 @@ function StockChangesCard({ report, formatCurrency, onOpen, onOpenPrices, period
       </div>
       <div className="rr-foot">
         <span>{list.length ? `Showing ${rows.length.toLocaleString()} of ${list.length.toLocaleString()} · newest first` : 'Nothing to show'}</span>
-        {onOpen && <span className="rr-open">View all <ChevronRight size={12} /></span>}
+        {/* 2026-12-05 (team): "View all" removed — the card itself and "View ›" open the report. */}
       </div>
     </div>
   );
@@ -821,7 +821,7 @@ function MoversCard({ fastSlow, loading, onOpen, periodText, span }) {
       </div>
       <div className="rr-foot">
         <span>Units sold · Stock Out + Past Sales</span>
-        {onOpen && <span className="rr-open">View report <ChevronRight size={12} /></span>}
+        {/* 2026-12-05 (team): "View report" removed — click the card to open the report. */}
       </div>
     </div>
   );
@@ -914,8 +914,15 @@ function buildTableTabs(report, sectionByKey, formatCurrency, isToday) {
       rows: calculations.rows.map((row) => pick.map((i) => row[i])),
     });
   }
-  return tabs;
+  return tabs.filter((tab) => !REMOVED_TABLE_TABS.has(tab.key));
 }
+
+/* 2026-12-05 (team: "remove what is already in the KPI cards"): these tabs
+   repeated a card — Inventory Aging (Aging Stock card), Needs Reorder and
+   Overstock (Stock Health donut), Price Changes (Stock Changes card →
+   "N price changes"). Their reports stay: open them from those cards or
+   the Export report file. */
+const REMOVED_TABLE_TABS = new Set(['inventoryAging', 'reorderPoint', 'overstock', 'priceChanges']);
 
 /* Short column titles for the small table (2026-12-04, polish): long ones
    were cut ("ANNUAL DEMA…"). Hover shows the full title; the pop-up and
