@@ -124,11 +124,11 @@ class PolishFollowUpsTest extends TestCase
         $product = collect($this->getJson('/api/products')->json())->firstWhere('id', 'PRD-F');
         $this->assertSame('Weighted Moving Average', $product['forecastMethod']);
 
-        $this->putJson('/api/forecasts/methods/PRD-F', ['method' => 'smoothing'])->assertOk();
+        $this->putJson('/api/forecasts/methods/PRD-F', ['method' => 'regression'])->assertOk();
         $row = collect($this->getJson('/api/reports')->json('demandForecast.rows'))->firstWhere('productId', 'PRD-F');
-        $this->assertSame('Exponential Smoothing', $row['formula']);
+        $this->assertSame('Trend (Linear Regression)', $row['formula']);
         $product = collect($this->getJson('/api/products')->json())->firstWhere('id', 'PRD-F');
-        $this->assertSame('Exponential Smoothing', $product['forecastMethod']);
+        $this->assertSame('Trend (Linear Regression)', $product['forecastMethod']);
     }
 
     public function test_annual_demand_counts_each_seasonal_event_only_for_its_own_dates(): void

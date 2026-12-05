@@ -12,7 +12,7 @@ use Tests\TestCase;
 
 /**
  * Phase 9 (2026-12-04): forecast methods per product (Weighted Moving Average
- * stays the default), comparison with average error, demand profile, the
+ * stays the default; client's PDF approaches only since 2026-12-05), demand profile, the
  * no-sales fallback and a new product borrowing a similar product × %.
  */
 class ForecastMethodsTest extends TestCase
@@ -40,8 +40,6 @@ class ForecastMethodsTest extends TestCase
 
     public function test_the_formulas_match_hand_calculations(): void
     {
-        // Roadmap example: previous forecast 38, actual 42, α 0.3 → 39.2.
-        $this->assertEqualsWithDelta(39.2, SalesForecastService::exponentialSmoothing([38, 42]), 0.0001);
         $this->assertEqualsWithDelta(40, SalesForecastService::linearRegression([10, 20, 30]), 0.0001);
         $this->assertEqualsWithDelta(5, SalesForecastService::linearRegression([5, 5, 5]), 0.0001);
 
@@ -60,13 +58,13 @@ class ForecastMethodsTest extends TestCase
         $this->assertSame('wma', $default['method']);
         $this->assertEquals(70, $default['baseForecast']);                      // (30 + 120 + 270) ÷ 6
 
-        $this->putJson('/api/forecasts/methods/PRD-F', ['method' => 'smoothing'])->assertOk()->assertJsonPath('chosen', 'smoothing');
-        $smooth = $this->forecast('PRD-F');
-        $this->assertSame('smoothing', $smooth['method']);
-        $this->assertEquals(54.3, $smooth['baseForecast']);                     // 30 → 39 → 54.3
+        // Exponential Smoothing is not one of the client's formulas (removed 2026-12-05).
+        $this->putJson('/api/forecasts/methods/PRD-F', ['method' => 'smoothing'])->assertUnprocessable();
 
-        $this->putJson('/api/forecasts/methods/PRD-F', ['method' => 'regression'])->assertOk();
-        $this->assertEquals(120, $this->forecast('PRD-F')['baseForecast']);     // line 30, 60, 90 → 120
+        $this->putJson('/api/forecasts/methods/PRD-F', ['method' => 'regression'])->assertOk()->assertJsonPath('chosen', 'regression');
+        $trend = $this->forecast('PRD-F');
+        $this->assertSame('regression', $trend['method']);
+        $this->assertEquals(120, $trend['baseForecast']);                       // line 30, 60, 90 → 120
 
         $this->putJson('/api/forecasts/methods/PRD-F', ['method' => 'seasonal'])->assertUnprocessable();   // needs 12+ months
         $this->putJson('/api/forecasts/methods/PRD-F', ['method' => 'wma'])->assertOk();
@@ -74,18 +72,19 @@ class ForecastMethodsTest extends TestCase
         $this->assertDatabaseHas('activity_logs', ['action' => 'forecast.method']);
     }
 
-    public function test_comparison_profile_and_most_accurate_method(): void
+    public function test_formula_list_profile_and_suggested_method(): void
     {
         $this->travelTo(Carbon::parse('2026-12-15 04:00:00'));
         $this->product('PRD-C', ['2026-09-10' => 30, '2026-10-10' => 60, '2026-11-10' => 90]);
 
         $data = $this->getJson('/api/forecasts/methods?product=PRD-C')->assertOk()->json();
-        $this->assertCount(5, $data['methods']);
-        $this->assertSame('regression', $data['mostAccurate']);                 // forecast 90 for November, exactly right
+        // Only the client's PDF approaches: moving average, trend, seasonality index, similar product.
+        $this->assertSame(['wma', 'regression', 'seasonal', 'similar'], array_column($data['methods'], 'key'));
+        $this->assertArrayNotHasKey('mostAccurate', $data);
         $this->assertContains('trending_up', $data['profile']['labels']);
         $this->assertContains('jumpy', $data['profile']['labels']);             // variability 33.3%
         $this->assertEquals(33.3, $data['profile']['variability']);
-        $this->assertSame('smoothing', $data['profile']['suggested']);
+        $this->assertSame('regression', $data['profile']['suggested']);          // trending → recent months (trend)
         $seasonal = collect($data['methods'])->firstWhere('key', 'seasonal');
         $this->assertFalse($seasonal['available']);
     }
@@ -115,5 +114,22 @@ class ForecastMethodsTest extends TestCase
         $this->assertEquals(84, $result['baseForecast']);                       // 70 × 120%
 
         $this->putJson('/api/forecasts/methods/PRD-12', ['method' => 'similar', 'similarProductId' => 'PRD-12'])->assertUnprocessable();
+    }
+
+    public function test_trend_uses_only_the_recent_months_and_an_old_smoothing_choice_falls_back(): void
+    {
+        // 8 months: 100 ×2 then 10, 20, 30, 40, 50, 60 → the line through the last 6 only → 70.
+        $this->assertEqualsWithDelta(70, SalesForecastService::linearRegression([10, 20, 30, 40, 50, 60]), 0.0001);
+        $this->travelTo(Carbon::parse('2026-12-15 04:00:00'));
+        $p = $this->product('PRD-T', [
+            '2026-03-10' => 100, '2026-04-10' => 100, '2026-05-10' => 10, '2026-06-10' => 20,
+            '2026-07-10' => 30, '2026-08-10' => 40, '2026-09-10' => 50, '2026-10-10' => 60, '2026-11-10' => 70,
+        ]);
+        $this->putJson('/api/forecasts/methods/PRD-T', ['method' => 'regression'])->assertOk();
+        $this->assertEquals(80, $this->forecast('PRD-T')['baseForecast']);       // last 6: 20…70 → 80
+
+        // A product saved with Exponential Smoothing before 2026-12-05 uses the Weighted Moving Average now.
+        $p->forceFill(['forecast_method' => 'smoothing'])->save();
+        $this->assertSame('wma', $this->forecast('PRD-T')['method']);
     }
 }

@@ -18,8 +18,7 @@ const FORECAST_METHOD = 'Weighted Moving Average';
 const FORECAST_METHOD_NOTE = 'Uses the three most recent completed periods with weights 1, 2 and 3; the newest period receives the greatest weight.';
 /* The full forecast table explains the formula in use (2026-12-04, Phase 9 follow-up). */
 const METHOD_NOTES = {
-  smoothing: 'next forecast = 0.3 × the latest month + 0.7 × the previous forecast, so recent months count more but older months still matter.',
-  regression: 'a straight trend line through all completed months (least squares), carried one month ahead.',
+  regression: 'a straight trend line through the last 6 completed months only (least squares), carried one month ahead — the client\'s PDF: trending products use recent data.',
   seasonal: 'the last 12 months’ average × this month’s season factor (that month’s average ÷ the average of all months). Needs 12 or more months.',
   similar: 'a new product borrows a similar product’s forecast × the chosen percentage.',
 };
@@ -923,7 +922,7 @@ export default function DemandForecastDesign({
                             ? <>{forecast.fallback.note} ({(forecast.fallback.units || []).map((u, i) => `${u ?? 0}×${i + 1}`).join(' + ')}) ÷ 6 = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>
                             : forecast.method === 'similar' && forecast.similar
                               ? <>{forecast.similar.productName}’s forecast {Number(forecast.similar.base).toFixed(1)} × {forecast.similar.factorPct}% = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>
-                              : <>{({ smoothing: '0.3 × latest month + 0.7 × previous forecast', regression: 'straight trend line through all months', seasonal: 'last 12 months’ average × this month’s season factor' })[forecast.method]} = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>}
+                              : <>{({ regression: 'trend line through the last 6 months', seasonal: 'last 12 months’ average × this month’s season factor' })[forecast.method]} = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>}
                           {forecast.seasonalEnabled ? <> → <strong className="fx-calc-adj">{Number(adjustedDemand).toFixed(1)}</strong> with {formatSigned(effectivePct, 1)}% seasonal</> : null}
                         </span>
                       </p>

@@ -790,26 +790,30 @@ class SalesForecastService
         return $weightTotal > 0 ? $weightedTotal / $weightTotal : 0.0;
     }
 
-    /* ===== FORECAST METHODS (2026-12-04, Phase 9 — professor's PDF) =====
+    /* ===== FORECAST METHODS (2026-12-04, Phase 9; aligned 2026-12-05 to the client's PDF) =====
        Monthly forecasts only (weekly / yearly keep the Weighted Moving Average).
        Weighted Moving Average stays the default for every product; another
        method is used only when chosen for that product (products.forecast_method).
-       The PDF names these methods but gives no formulas, so the standard ones are used:
-         Exponential Smoothing  next = 0.3 × latest actual + 0.7 × previous forecast
-         Linear Regression      least-squares straight line through the months, next month on the line
+       Only the PDF's approaches ("What Demand Data to Use": steady → average of
+       past sales, trending → recent data / trend, seasonal → same season ×
+       index, new → similar product × factor). 2026-12-05 (team: "stick to the
+       client's formulas"): Exponential Smoothing and the average-error
+       comparison were removed; a product that had Exponential Smoothing saved
+       goes back to the Weighted Moving Average. Standard formulas:
+         Trend (Linear Regression)  least-squares straight line through the RECENT months (last 6), next month on the line
          Seasonality Index      (average of the last 12 months) × (that calendar month's average ÷ average of all months); 12+ months
          Similar product × %    the similar product's forecast × factor (new products)
        No-sales fallback (§5.7): when the last 3 completed months all sold 0, the
        same 3 months last year are used (0 with a note if those are empty too). */
-    public const SMOOTHING_ALPHA = 0.3;
+    /** Trend line: only the recent months (PDF: trending → "use recent data"). */
+    public const TREND_MONTHS = 6;
     public const METHOD_NAMES = [
         'wma' => 'Weighted Moving Average',
-        'smoothing' => 'Exponential Smoothing',
-        'regression' => 'Linear Regression',
+        'regression' => 'Trend (Linear Regression)',
         'seasonal' => 'Seasonality Index',
         'similar' => 'Similar product × %',
     ];
-    public const METHODS = ['wma', 'smoothing', 'regression', 'seasonal', 'similar'];
+    public const METHODS = ['wma', 'regression', 'seasonal', 'similar'];
 
     /** @return array{method: string, forecast: float, fallback: ?array, similar?: ?array}|null  null = today's Weighted Moving Average */
     public function monthMethod(Product $product, array $history): ?array
@@ -849,23 +853,10 @@ class SalesForecastService
 
         return match ($method) {
             'wma' => $this->weightedMovingAverage($units),
-            'smoothing' => self::exponentialSmoothing($units),
-            'regression' => self::linearRegression($units),
+            'regression' => self::linearRegression(array_slice(array_values($units), -self::TREND_MONTHS)),
             'seasonal' => count($units) >= 12 ? self::seasonalIndexForecast($units, $dates, $targetMonth) : null,
             default => null,
         };
-    }
-
-    /** F(1) = first actual; F(t+1) = α × actual(t) + (1 − α) × F(t); returns the forecast after the last month. */
-    public static function exponentialSmoothing(array $units, float $alpha = self::SMOOTHING_ALPHA): float
-    {
-        $values = array_values($units);
-        $forecast = (float) ($values[0] ?? 0);
-        foreach ($values as $actual) {
-            $forecast = $alpha * (float) $actual + (1 - $alpha) * $forecast;
-        }
-
-        return $forecast;
     }
 
     /** Least-squares line y = a + b·x through x = 1..n; returns the value at x = n + 1. */
@@ -992,20 +983,19 @@ class SalesForecastService
             }
         }
         [$suggested, $reason] = match (true) {
-            in_array('new', $labels, true) => ['similar', 'New products: use a similar product ± a factor.'],
-            in_array('seasonal', $labels, true) => ['seasonal', 'Seasonal products: use the same season ± a factor (seasonality index).'],
-            in_array('trending_up', $labels, true), in_array('trending_down', $labels, true) => ['smoothing', 'Trending products: follow the recent months more closely.'],
-            in_array('jumpy', $labels, true) => ['regression', 'Jumpy sales: use as much data as possible (all months).'],
-            default => ['wma', 'Steady sales: the Weighted Moving Average works well.'],
+            in_array('new', $labels, true) => ['similar', 'New products: use a similar product ± a factor (and market research).'],
+            in_array('seasonal', $labels, true) => ['seasonal', 'Seasonal products: use the same season of earlier years × a seasonality index.'],
+            in_array('trending_up', $labels, true), in_array('trending_down', $labels, true) => ['regression', 'Trending products: use only the recent months to follow the trend.'],
+            default => ['wma', 'Steady or jumpy sales (no trend): use the average of past sales.'],
         };
 
         return ['labels' => $labels, 'variability' => $variability, 'suggested' => $suggested, 'reason' => $reason];
     }
 
     /**
-     * Comparison table: each method forecasts each of the last (up to) 6
-     * completed months from the months before it; average error = average of
-     * |actual − forecast| ÷ actual (months with 0 sales are skipped).
+     * The Formula dropdown (2026-12-05, aligned to the client's PDF): each
+     * method's next-month forecast, the demand profile and the suggested
+     * method. No accuracy ranking (not part of the client's method).
      */
     public function methodComparison(Product $product): array
     {
@@ -1015,26 +1005,14 @@ class SalesForecastService
         $next = (string) $history['nextPeriod'];
         $n = count($units);
         $rows = [];
-        foreach (['wma' => 3, 'smoothing' => 2, 'regression' => 2, 'seasonal' => 12] as $key => $minimum) {
+        foreach (['wma', 'regression', 'seasonal'] as $key) {
             $available = $n >= 1 && ($key !== 'seasonal' || $n >= 12);
-            $errors = [];
-            for ($t = max($minimum, $n - 6); $t < $n; $t++) {
-                if ($units[$t] <= 0) {
-                    continue;
-                }
-                $value = $this->methodForecast($key, array_slice($units, 0, $t), array_slice($dates, 0, $t), $dates[$t]);
-                if ($value !== null) {
-                    $errors[] = abs($units[$t] - max(0, $value)) / $units[$t];
-                }
-            }
             $nextValue = $available ? $this->methodForecast($key, $units, $dates, $next) : null;
             $rows[] = [
                 'key' => $key,
                 'name' => self::METHOD_NAMES[$key],
                 'available' => $available,
                 'reason' => $available ? null : ($key === 'seasonal' ? 'Needs 12 or more months of sales' : 'No sales yet'),
-                'averageError' => $errors ? round(array_sum($errors) / count($errors) * 100, 1) : null,
-                'testedMonths' => count($errors),
                 'nextForecast' => $nextValue === null ? null : round(max(0, $nextValue), 1),
             ];
         }
@@ -1043,23 +1021,15 @@ class SalesForecastService
             'key' => 'similar', 'name' => self::METHOD_NAMES['similar'],
             'available' => $n < 3,
             'reason' => $n < 3 ? null : 'For new products (under 3 months of sales)',
-            'averageError' => null, 'testedMonths' => 0,
             'nextForecast' => $similar['forecast'] ?? null,
         ];
-        $best = null;
-        foreach ($rows as $row) {
-            if ($row['available'] && $row['averageError'] !== null && ($best === null || $row['averageError'] < $best['averageError'])) {
-                $best = $row;
-            }
-        }
 
         return [
             'productId' => $product->code,
             'nextPeriod' => $next,
             'dataPoints' => $n,
-            'alpha' => self::SMOOTHING_ALPHA,
+            'trendMonths' => self::TREND_MONTHS,
             'methods' => $rows,
-            'mostAccurate' => $best['key'] ?? null,
             'chosen' => in_array($product->forecast_method, self::METHODS, true) ? $product->forecast_method : 'wma',
             'profile' => self::demandProfile($units, $dates),
             'fallback' => $this->noSalesFallback($units, $dates),

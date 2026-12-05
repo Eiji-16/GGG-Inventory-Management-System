@@ -5,11 +5,13 @@ import { PageToast } from '../../utils/toast';
 /* ===== FORMULA DROPDOWN (2026-12-04, Phase 9 — professor's PDF) =====
    Sits beside the product search (team: "a drop down beside the search bar
    on what formula it is using"). The button shows the method in use; the
-   menu compares every method on the last months (average error, next
-   forecast, Most accurate, Suggested from the demand profile) and lets an
-   Admin / Super Admin switch. Everything is worked out on the server
+   menu lists the client's PDF approaches with their next forecast, the
+   demand profile and the Suggested method, and lets an Admin / Super Admin
+   switch. Everything is worked out on the server
    (SalesForecastService::methodComparison); this only shows it.
-   Weighted Moving Average stays the default for every product. */
+   Weighted Moving Average stays the default for every product.
+   2026-12-05 (team: "stick to the client's formulas"): Exponential Smoothing
+   and the average-error / Most accurate comparison were removed. */
 
 const LABELS = {
   steady: { text: 'Steady', tone: 'good', tip: 'Variability under 25%: sales stay close to their average.' },
@@ -21,8 +23,7 @@ const LABELS = {
 };
 const HOW = {
   wma: 'last 3 months, weights 1-2-3',
-  smoothing: '0.3 × latest month + 0.7 × previous forecast',
-  regression: 'straight trend line through all months',
+  regression: 'trend line through the last 6 months (recent data)',
   seasonal: 'last 12 months × that month’s season factor',
   similar: 'a similar product’s forecast × %',
 };
@@ -103,10 +104,9 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
         disabled={!data}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={data ? `Forecast formula in use for this product${data.mostAccurate && data.mostAccurate !== data.chosen ? ' — another formula is more accurate, open to compare' : ''}` : 'Loading…'}
+        title={data ? 'Forecast formula in use for this product' : 'Loading…'}
       >
         <span>{data ? inUse?.name : 'Loading…'}</span>
-        {data?.mostAccurate && data.mostAccurate !== data.chosen && <i className="fm-dot" aria-label="A more accurate formula is available" />}
         <span className="fm-caret" aria-hidden="true">▾</span>
       </button>
 
@@ -139,13 +139,11 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
                 <span className="fm-option-name">
                   {m.name}
                   {m.key === data.chosen && <em>In use</em>}
-                  {data.mostAccurate === m.key && <em className="is-best">Most accurate</em>}
                   {profile.suggested === m.key && <em className="is-suggested">Suggested</em>}
                   {m.key === 'wma' && <em className="is-muted">default</em>}
                 </span>
                 <span className="fm-option-how">{m.available ? HOW[m.key] : m.reason}</span>
                 <span className="fm-option-nums">
-                  <span>{m.averageError != null ? `${m.averageError}% error` : '— error'}</span>
                   <b>{m.nextForecast != null ? Number(m.nextForecast).toLocaleString() : '—'}</b>
                 </span>
                 {busy === m.key && <span className="fm-option-how">Saving…</span>}
@@ -187,7 +185,7 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
             </div>
           )}
           <p className="fm-cap">
-            Average error = average of |actual − forecast| ÷ actual, testing each formula on the last months. {canChoose ? 'The formula you pick is saved for this product and used everywhere (Calculate Now, annual demand, Dashboard, Reports).' : 'An Admin or the Super Admin can change the formula.'}
+            From the client's PDF: steady → average of past sales, trending → recent months, seasonal → same season × index, new → similar product × %. {canChoose ? 'The formula you pick is saved for this product and used everywhere (Calculate Now, annual demand, Dashboard, Reports).' : 'An Admin or the Super Admin can change the formula.'}
           </p>
         </div>
       )}
