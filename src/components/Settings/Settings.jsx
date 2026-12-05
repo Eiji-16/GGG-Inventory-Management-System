@@ -11,6 +11,7 @@ import {
   Info,
   Search,
   PenLine,
+  HelpCircle,
 } from 'lucide-react';
 import './settings.css';
 import { readShowFieldHints, saveShowFieldHints } from '../../fieldHints';
@@ -26,6 +27,7 @@ import RoleAccess from './roleAccess';
 import SystemData from './systemData';
 import SystemRules from './systemRules';
 import MaintenanceMode from './maintenanceMode';
+import PolicyTour from './PolicyTour';
 import apiFetch from '../../apiFetch';
 import { DEFAULT_SYSTEM_NAME, SYSTEM_NAME_MAX, setSystemName, useSystemName } from '../../systemName';
 
@@ -467,7 +469,13 @@ function Settings({
      on changed rows and a footer that says how many products changed. The
      save logic below is unchanged. */
   const [policyFilter, setPolicyFilter] = useState('all');
-  const [showPolicyHelp, setShowPolicyHelp] = useState(false);
+  // 2026-12-05 (team): sort dropdown + "Need help" product tour (the help text panel was removed).
+  const [policySort, setPolicySort] = useState('name-asc');
+  const [tourOpen, setTourOpen] = useState(false);
+  const policyRef = useRef(null);
+  const hasLeadTime = (row) => (row.leadTimeDays !== '' && row.leadTimeDays != null)
+    || row.supplierLeadTimeDays != null || row.defaultLeadTimeDays != null;
+  const hasSales = (row) => (Number(row.demandFromHistory) || 0) > 0;
   const isRowChanged = (row) => JSON.stringify(draft[row.productId]) !== JSON.stringify(safetyStock?.[row.productId]);
   const changedCount = rows.filter(isRowChanged).length;
   const policyCounts = {
@@ -476,13 +484,17 @@ function Settings({
     manualMax: rows.filter((row) => row.maxMode === 'manual').length,
     safetyFormula: rows.filter((row) => row.safetyMode === 'calculated' || row.safetyMode === 'days').length,
     changed: changedCount,
+    noLeadTime: rows.filter((row) => !hasLeadTime(row)).length,
+    noSales: rows.filter((row) => !hasSales(row)).length,
   };
   const matchesFilter = (row) => (
     policyFilter === 'manualStatus' ? row.statusMode === 'manual'
       : policyFilter === 'manualMax' ? row.maxMode === 'manual'
         : policyFilter === 'safetyFormula' ? (row.safetyMode === 'calculated' || row.safetyMode === 'days')
           : policyFilter === 'changed' ? isRowChanged(row)
-            : true
+            : policyFilter === 'noLeadTime' ? !hasLeadTime(row)
+              : policyFilter === 'noSales' ? !hasSales(row)
+                : true
   );
   const visibleRows = rows.filter((row) => matchesFilter(row) && (!policyQueryText || [
     row.productId,
@@ -491,18 +503,42 @@ function Settings({
     row.brand,
     row.model,
     row.supplierName,
-  ].some((field) => String(field || '').toLowerCase().includes(policyQueryText))));
+  ].some((field) => String(field || '').toLowerCase().includes(policyQueryText))))
+    .sort((a, b) => {
+      if (policySort === 'point-desc' || policySort === 'point-asc') {
+        const diff = (Number(previewFor(a).point) || 0) - (Number(previewFor(b).point) || 0);
+        if (diff !== 0) return policySort === 'point-desc' ? -diff : diff;
+      }
+      const byName = String(a.productName || '').localeCompare(String(b.productName || ''), undefined, { sensitivity: 'base', numeric: true });
+      return policySort === 'name-desc' ? -byName : byName;
+    });
+  const filterOptions = [
+    { value: 'all', label: 'All products', sub: String(policyCounts.all) },
+    { value: 'changed', label: 'Edited — not applied yet', sub: String(policyCounts.changed) },
+    { value: 'manualStatus', label: 'Manual status levels', sub: String(policyCounts.manualStatus) },
+    { value: 'manualMax', label: 'Manual maximum', sub: String(policyCounts.manualMax) },
+    { value: 'safetyFormula', label: 'Safety stock by Formula / Days', sub: String(policyCounts.safetyFormula) },
+    { value: 'noLeadTime', label: 'No lead time set', sub: String(policyCounts.noLeadTime) },
+    { value: 'noSales', label: 'No sales in 12 months', sub: String(policyCounts.noSales) },
+  ];
+  const sortOptions = [
+    { value: 'name-asc', label: 'Product A–Z' },
+    { value: 'name-desc', label: 'Product Z–A' },
+    { value: 'point-desc', label: 'Reorder point: high to low' },
+    { value: 'point-asc', label: 'Reorder point: low to high' },
+  ];
 
   /* ===== SAFETY STOCK POLICY (the card; also the whole Stock Policy tab) ===== */
   const policySection = (
-    <section className={`s-card s-policy${advancedOpen ? ' is-open' : ''}${isSuperAdmin ? '' : ' is-locked'}${policyPage ? ' is-page' : ''}`} aria-labelledby="s-policy-title">
+    <section className={`s-card s-policy${advancedOpen ? ' is-open' : ''}${isSuperAdmin ? '' : ' is-locked'}${policyPage ? ' is-page' : ''}`} aria-labelledby="s-policy-title" ref={policyRef}>
 
       {advancedOpen && (
         <div className="s-policy-body" id="s-policy-body">
           {/* Toolbar: search, filters, service level */}
           <div className="sp-toolbar">
-            <label className="sp-search">
-              <Search size={14} aria-hidden="true" />
+            {/* 2026-12-05 (team): same expanding search as the other pages (icon → opens on click). */}
+            <div className="s-search xs-search sp-search" data-tour="search">
+              <Search size={13} aria-hidden="true" />
               <input
                 autoComplete="off"
                 type="search"
@@ -511,11 +547,29 @@ function Settings({
                 onChange={(e) => setPolicyQuery(e.target.value)}
                 aria-label="Search products in the stock policy"
               />
-            </label>
+            </div>
+            <div className="sp-select" data-tour="filter">
+              <CustomSelect
+                id="sp-filter"
+                className="sp-filter-select"
+                value={policyFilter}
+                onChange={setPolicyFilter}
+                ariaLabel="Filter products"
+                options={filterOptions}
+              />
+              <CustomSelect
+                id="sp-sort"
+                className="sp-sort-select"
+                value={policySort}
+                onChange={setPolicySort}
+                ariaLabel="Sort products"
+                options={sortOptions}
+              />
+            </div>
             {/* Service level only matters for safety stock set to Formula, so it
                 shows only when a product uses Formula (2026-12-04, team). */}
             {rows.some((row) => row.safetyMode === 'calculated') && (
-            <div className="sp-service" title="Service level: how sure the Formula safety stock should be that stock lasts until the delivery arrives (95% = runs out in about 1 of 20 waits). Higher = more extra units. Only affects products whose safety stock is set to Formula.">
+            <div className="sp-service" data-tour="service" title="Service level: how sure the Formula safety stock should be that stock lasts until the delivery arrives (95% = runs out in about 1 of 20 waits). Higher = more extra units. Only affects products whose safety stock is set to Formula.">
               <span className="sp-service-label">Service level</span>
               <div className="s-mode-toggle" role="radiogroup" aria-label="Service level for the calculated safety stock">
                 {['90', '95', '97.5', '99'].map((level) => (
@@ -533,40 +587,25 @@ function Settings({
               </div>
             </div>
             )}
-            <span className="sp-legend" aria-label="Stock status colours">
+            <span className="sp-legend" aria-label="Stock status colours" data-tour="legend">
               <span><i className="is-healthy" />Healthy</span>
               <span><i className="is-low" />Low</span>
               <span><i className="is-critical" />Critical</span>
               <span><i className="is-over" />Overstock</span>
             </span>
-            <button type="button" className="sp-help-link" onClick={() => setShowPolicyHelp((open) => !open)} aria-expanded={showPolicyHelp}>
-              <Info size={13} aria-hidden="true" /> {showPolicyHelp ? 'Hide help' : 'How it works'}
+            <button type="button" className="sp-help-link" onClick={() => setTourOpen(true)} aria-haspopup="dialog">
+              <HelpCircle size={13} aria-hidden="true" /> Need help
             </button>
-          </div>
-
-          {/* How it works: opened from the toolbar link, closed by default. */}
-          <div className={`sp-help${showPolicyHelp ? ' is-open' : ''}`} hidden={!showPolicyHelp}>
-            {showPolicyHelp && (
-              <dl className="sp-help-list">
-                <div><dt>Safety stock</dt><dd>Extra units kept for late deliveries or a busy week. <b>Typed</b> = your number · <b>Formula</b> = worked out from past sales and the service level · <b>Days</b> = days of sales.</dd></div>
-                <div><dt>Lead time</dt><dd>Days from ordering to arrival. Leave it blank to use the supplier’s lead time.</dd></div>
-                <div><dt>Reorder point</dt><dd>Safety stock + daily sales × lead time. At or below it the product is <b>Low</b> and appears in the Reorder List.</dd></div>
-                <div><dt>Status levels</dt><dd><b>Formula</b>: Low at the reorder point, Critical at safety stock. <b>Manual</b>: type your own Low and Critical numbers.</dd></div>
-                <div><dt>Service level</dt><dd>Only for safety stock set to <b>Formula</b>: how sure the system should be that stock lasts until the delivery arrives. 95% = runs out in about 1 of 20 waits; 99% = about 1 of 100, but needs more extra units.</dd></div>
-                <div><dt>Maximum</dt><dd>Safety stock + daily sales × (lead time + days between purchases), or a number you type. Above it the product shows as <b>Overstock</b>.</dd></div>
-              </dl>
-            )}
           </div>
 
           {/* Scrollable list (header row stays visible) */}
           <div className="s-policy-scroll" role="table" aria-label="Safety stock policy by product">
             <div className="s-policy-head" role="row">
               <span role="columnheader">Product<small>{visibleRows.length} of {rows.length}</small></span>
-              <span role="columnheader">Safety stock<small>extra units kept</small></span>
-              <span role="columnheader">Lead time<small>days</small></span>
-              <span role="columnheader">Reorder point<small>Low starts here</small></span>
-              <span role="columnheader">Status levels<small>Low · Critical</small></span>
-              <span role="columnheader">Maximum<small>Overstock above</small></span>
+              <span role="columnheader" data-tour="col-safety">Safety stock<small>extra units kept</small></span>
+              <span role="columnheader" data-tour="col-point">Reorder point<small>with lead time (days)</small></span>
+              <span role="columnheader" data-tour="col-status">Status levels<small>Low · Critical</small></span>
+              <span role="columnheader" data-tour="col-max">Maximum<small>Overstock above</small></span>
               <span role="columnheader" aria-label="Reset" />
             </div>
 
@@ -643,30 +682,38 @@ function Settings({
                     {(inputError('safetyStock') || inputError('safetyDays')) && <small id={`s-policy-error-${row.productId}-safetyStock`} className="s-policy-input-error">{inputError('safetyStock') || inputError('safetyDays')}</small>}
                   </div>
 
-                  <div className="s-policy-input-wrap">
-                    <input
-                      type="number"
-                      min="0"
-                      max="365"
-                      step="1"
-                      value={row.leadTimeDays ?? ''}
-                      onChange={(e) => editRow(row.productId, 'leadTimeDays', e.target.value)}
-                      aria-label={`Lead time override in days for ${row.productName}`}
-                      aria-invalid={Boolean(inputError('leadTimeDays'))}
-                      aria-describedby={inputError('leadTimeDays') ? `s-policy-error-${row.productId}-leadTimeDays` : undefined}
-                      placeholder={row.supplierLeadTimeDays != null
-                        ? `${row.supplierLeadTimeDays} (supplier)`
-                        : row.defaultLeadTimeDays != null ? `${row.defaultLeadTimeDays} (default)` : 'not set'}
-                      title={inputError('leadTimeDays') || (row.supplierName ? `Supplier: ${row.supplierName}` : 'No supplier linked')}
-                    />
-                    {inputError('leadTimeDays') && <small id={`s-policy-error-${row.productId}-leadTimeDays`} className="s-policy-input-error">{inputError('leadTimeDays')}</small>}
-                  </div>
-
-                  <span className="s-policy-point" title={preview.detail}>
+                  {/* 2026-12-05 (team): the Lead time column was folded into the reorder
+                      point (reorder point = safety stock + daily sales × lead time).
+                      Blank = the supplier's (or the default) lead time. */}
+                  <div className="s-policy-point" title={preview.detail}>
                     {/* Long numbers slide instead of being cut off (2026-11-18). */}
                     <strong><MarqueeText>{preview.point}</MarqueeText></strong>
-                    <small>{preview.detail}</small>
-                  </span>
+                    <label
+                      className={`sp-lead${inputError('leadTimeDays') ? ' has-error' : ''}`}
+                      title={inputError('leadTimeDays') || (row.leadTimeDays !== '' && row.leadTimeDays != null
+                        ? 'Lead time typed for this product. Clear it to use the supplier’s lead time.'
+                        : row.supplierLeadTimeDays != null ? `Supplier lead time (${row.supplierName}). Type a number to change it for this product.`
+                          : row.defaultLeadTimeDays != null ? 'Default lead time (Settings). Type a number to change it for this product.' : 'No lead time set — type the days from ordering to arrival.')}
+                    >
+                      <span className="sp-lead-label">Lead</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="365"
+                        step="1"
+                        value={row.leadTimeDays ?? ''}
+                        onChange={(e) => editRow(row.productId, 'leadTimeDays', e.target.value)}
+                        aria-label={`Lead time override in days for ${row.productName}`}
+                        aria-invalid={Boolean(inputError('leadTimeDays'))}
+                        aria-describedby={inputError('leadTimeDays') ? `s-policy-error-${row.productId}-leadTimeDays` : undefined}
+                        placeholder={row.supplierLeadTimeDays != null
+                          ? String(row.supplierLeadTimeDays)
+                          : row.defaultLeadTimeDays != null ? String(row.defaultLeadTimeDays) : '—'}
+                      />
+                      <span className="sp-lead-unit">days</span>
+                    </label>
+                    {inputError('leadTimeDays') && <small id={`s-policy-error-${row.productId}-leadTimeDays`} className="s-policy-input-error">{inputError('leadTimeDays')}</small>}
+                  </div>
 
                   <div className="s-policy-status">
                     {/* Switch and the status ranges on the top line (2026-12-04, team). */}
@@ -836,6 +883,7 @@ function Settings({
             <button
               type="button"
               className="s-primary-btn"
+              data-tour="apply"
               onClick={applyChanges}
               disabled={!dirty || saving || policyLoading || Boolean(policyError)}
             >
@@ -844,6 +892,7 @@ function Settings({
           </footer>
         </div>
       )}
+      {tourOpen && <PolicyTour rootRef={policyRef} onClose={() => setTourOpen(false)} />}
     </section>
   );
 

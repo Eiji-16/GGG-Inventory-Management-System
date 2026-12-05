@@ -1724,3 +1724,72 @@ strong.rr-bar-value { color: var(--text-primary); font-weight: 700; }
     background: color-mix(in srgb, var(--accent) 14%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
 }
+
+/* ===== REPORTS — POLISH 3 (2026-12-05 17:40, team screenshots) ===== */
+/* 1. Background glow: it still ended in a straight line at the top and left
+      edge of the grid (the glow was strong right at the edge). Now the glow
+      sits further inside and the layer itself fades out on every side. */
+.rr-grid::before {
+    background:
+        radial-gradient(40% 36% at 26% 30%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 100%),
+        radial-gradient(34% 32% at 76% 52%, color-mix(in srgb, var(--info-color, #60a5fa) 9%, transparent), transparent 100%);
+    -webkit-mask-image:
+        linear-gradient(to right, transparent, #000 14%, #000 86%, transparent),
+        linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image:
+        linear-gradient(to right, transparent, #000 14%, #000 86%, transparent),
+        linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+    mask-composite: intersect;
+}
+
+/* 2. Table tabs: same look as the Reorder List | Arrivals switch — a small
+      framed group, the chosen tab filled (white in Dark, theme colour elsewhere). */
+.rr-table-card .rr-tabs {
+    display: inline-flex;
+    align-self: flex-start;
+    flex: none;
+    gap: 4px;
+    width: fit-content;
+    max-width: 100%;
+    margin: 8px 0 8px;
+    padding: 4px;
+    background: var(--static-bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+}
+.rr-table-card .rr-tabs button {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: transparent;
+    border-radius: 7px;
+    box-shadow: none;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+.rr-table-card .rr-tabs button:hover { color: var(--text-primary); background: transparent; }
+.rr-table-card .rr-tabs button.is-on {
+    color: var(--btn-fill-text, #0B1426);
+    background: var(--btn-fill-bg, var(--accent));
+    box-shadow: none;
+}
+.rr-table-card .rr-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) {
+    .rr-table-card .rr-tabs { margin: 6px 0; }
+    .rr-table-card .rr-tabs button { padding: 5px 10px; }
+}
+
+/* 3. Stock Health KPI: with Overstock there are up to 6 counts, and the
+      last one was cut. Now they sit in a tidy grid (3 per row). */
+.rr-health-kpi-legend {
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    gap: 1px 10px;
+    overflow: visible;
+    font-size: 11.5px;
+    line-height: 1.3;
+}
+.rr-health-kpi .rr-health-kpi-text { gap: 3px; }

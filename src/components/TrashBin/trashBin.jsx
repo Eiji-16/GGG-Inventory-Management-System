@@ -245,19 +245,20 @@ function TrashBin({ isActive = false, refreshKey = 0, onRestored, embedded = fal
 
   return (
     <div className={`sc-table-parent tb-page${embedded ? ' tb-page-embedded' : ''}`}>
-      {!restoreOnly && (
-      <div className="tb-tabs tb-space-tabs" role="tablist" aria-label="Retention area">
-        <button type="button" role="tab" aria-selected={space === 'trash'} className={space === 'trash' ? 'is-active' : ''} onClick={() => changeSpace('trash')}>
-          <Trash2 size={13} aria-hidden="true" /> Trash Bin
-        </button>
-        <button type="button" role="tab" aria-selected={space === 'archive'} className={space === 'archive' ? 'is-active' : ''} onClick={() => changeSpace('archive')}>
-          <Archive size={13} aria-hidden="true" /> Archive
-        </button>
-      </div>
-      )}
-
       <div className="tb-toolbar">
-        <div className="tb-tabs" role="tablist" aria-label="What to show">
+        {/* 2026-12-05 (team): Trash Bin | Archive sit in the same row as the kind tabs. */}
+        {!restoreOnly && (
+        <div className="tb-tabs tb-space-tabs" role="tablist" aria-label="Retention area">
+          <button type="button" role="tab" aria-selected={space === 'trash'} className={space === 'trash' ? 'is-active' : ''} onClick={() => changeSpace('trash')}>
+            <Trash2 size={13} aria-hidden="true" /> Trash Bin
+          </button>
+          <button type="button" role="tab" aria-selected={space === 'archive'} className={space === 'archive' ? 'is-active' : ''} onClick={() => changeSpace('archive')}>
+            <Archive size={13} aria-hidden="true" /> Archive
+          </button>
+        </div>
+        )}
+
+        <div className="tb-tabs tb-kind-tabs" role="tablist" aria-label="What to show">
           {kindTabs.map(({ key, label, Icon }) => (
             <button
               key={key}

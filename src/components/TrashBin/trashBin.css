@@ -310,3 +310,26 @@
 
 /* "Deleted by" list (2026-11-11): opens 10px further to the left. */
 .tb-deleted-by-select .cs-menu { left: -10px; }
+
+/* ===== ONE ROW (2026-12-05, team: "1 row only") =====
+   Trash Bin | Archive, the kind tabs, the search and "Deleted by" share one
+   row on laptops. The space tabs get a thin divider after them; when the
+   search opens, the "Deleted by" label hides so nothing wraps. */
+.tb-toolbar .tb-space-tabs { margin: 0; flex: 0 0 auto; }
+@media (min-width: 1101px) {
+    .tb-toolbar { flex-wrap: nowrap; gap: 8px; }
+    .tb-toolbar .tb-tabs button { padding: 6px 9px; gap: 5px; }
+    .tb-toolbar .tb-kind-tabs { flex: 0 1 auto; min-width: 0; }
+    .tb-toolbar-tools { flex: 1 1 auto; min-width: 0; gap: 8px; }
+    .tb-toolbar .tb-search.xs-search { --xs-open: 11rem; }
+    .tb-toolbar-tools:has(.tb-search:focus-within) .tb-filter > span,
+    .tb-toolbar-tools:has(.tb-search input:not(:placeholder-shown)) .tb-filter > span { display: none; }
+}
+@media (min-width: 641px) and (max-width: 1100px) {
+    /* Row 1: Trash Bin | Archive + kind tabs (scroll sideways if needed); row 2: search + filter. */
+    .tb-toolbar .tb-space-tabs { flex: 0 0 auto; width: auto; }
+    .tb-toolbar .tb-kind-tabs { flex: 1 1 0; min-width: 0; width: auto; }
+}
+@media (max-width: 640px) {
+    .tb-toolbar .tb-space-tabs { width: 100%; }
+}
