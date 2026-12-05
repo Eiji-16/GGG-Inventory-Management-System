@@ -26,6 +26,7 @@ import {
   Trash2,
   PanelLeft,
   ShieldCheck,
+  Wrench,
 } from 'lucide-react'; /* ===== ICONS ===== */
 
 import './landingPage.css'; /* ===== STYLES ===== */
@@ -734,6 +735,24 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   /* 2026-11-11: how many access requests are waiting — shown as a number
      on the Staffs button in the sidebar (same look as the Reorder List). */
   const [accountRequestCount, setAccountRequestCount] = useState(0);
+
+  /* ===== MAINTENANCE MODE PILL (2026-12-05, Super Admin) =====
+     While maintenance mode is ON (Settings), the Super Admin sees a small
+     "Maintenance mode is ON" pill in the top bar (click = Settings), so it
+     isn't left on by mistake. Everyone else is signed out by the server.
+     Loaded once, then updated by the Settings card ("ggg-maintenance-changed"). */
+  const [maintenanceOn, setMaintenanceOn] = useState(false);
+  useEffect(() => {
+    if (!isSuperAdminRole) { setMaintenanceOn(false); return undefined; }
+    let active = true;
+    apiFetch('/api/settings/system', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => { if (active && data) setMaintenanceOn(Boolean(data.maintenanceMode)); })
+      .catch(() => {});
+    const onChange = (event) => setMaintenanceOn(Boolean(event.detail));
+    window.addEventListener('ggg-maintenance-changed', onChange);
+    return () => { active = false; window.removeEventListener('ggg-maintenance-changed', onChange); };
+  }, [isSuperAdminRole]);
   useEffect(() => {
     if (!canSeeAccountRequests) {
       setAccountRequestCount(0);
@@ -1332,6 +1351,17 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                   Empty spot a page can fill with its own header buttons, beside
                   the title (Reports & Analytics: period chip + Export report). */}
               <div id="page-header-actions" className="page-header-actions" />
+              {isSuperAdminRole && maintenanceOn && (
+                <button
+                  type="button"
+                  className="maintenance-pill"
+                  title="Only you can use the system right now. Open Settings to turn it off."
+                  onClick={() => handleNavigate('Setting')}
+                >
+                  <Wrench size={13} aria-hidden="true" />
+                  <span>Maintenance mode is ON</span>
+                </button>
+              )}
               {can('notifications.view') && (
               <div className="notif-wrapper" ref={notifRef}>
                 <button

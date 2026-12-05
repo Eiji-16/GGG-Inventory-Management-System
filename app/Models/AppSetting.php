@@ -85,6 +85,32 @@ class AppSetting extends Model
         return $name !== '' ? mb_substr($name, 0, self::SYSTEM_NAME_MAX) : self::DEFAULT_SYSTEM_NAME;
     }
 
+    /* ===== MAINTENANCE MODE (2026-12-05, Settings, Super Admin) =====
+       "maintenance_mode" = "1" while ON: everyone except the Super Admin is
+       signed out and cannot sign in. "maintenance_until" = optional ISO time
+       shown in the message ("Expected back: …"); it never switches the mode
+       off by itself, the Super Admin does that. No migration (app_settings). */
+    public static function maintenanceOn(): bool
+    {
+        return static::get('maintenance_mode') === '1';
+    }
+
+    /** The "until" time, or null when not set or already passed. */
+    public static function maintenanceUntil(): ?\Illuminate\Support\Carbon
+    {
+        $value = static::get('maintenance_until');
+        if ($value === null || $value === '') {
+            return null;
+        }
+        try {
+            $until = \Illuminate\Support\Carbon::parse($value);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $until->isFuture() ? $until : null;
+    }
+
     /** The currency every screen and report displays amounts in. */
     public static function currency(): string
     {

@@ -1025,6 +1025,30 @@ body {
 }
 .page-header-actions:empty { display: none; }
 
+/* ===== MAINTENANCE MODE PILL (2026-12-05, Super Admin) ===== */
+.maintenance-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, #f59e0b 45%, transparent);
+    background: color-mix(in srgb, #f59e0b 14%, transparent);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.maintenance-pill svg { color: #f59e0b; flex: none; }
+.maintenance-pill:hover { background: color-mix(in srgb, #f59e0b 22%, transparent); }
+.maintenance-pill:focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; }
+@media (max-width: 640px) {
+    /* Phones: icon only (the title says what it is). */
+    .maintenance-pill { padding: 6px; }
+    .maintenance-pill span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+
 /* Hamburger + drawer close button are hidden on desktop, shown on mobile.
    Uses !important + higher specificity so the base `.sidebar-item button`
    display:flex rule can't force the close button visible on desktop. */

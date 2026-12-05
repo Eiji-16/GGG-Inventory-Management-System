@@ -35,6 +35,13 @@ class EnsureActiveUser
             return $this->signOut($request, AccountSignout::ENDED);
         }
 
+        // Maintenance mode (2026-12-05): everyone except the Super Admin is
+        // signed out on their next request (the 5-second data check makes
+        // that happen within a few seconds) and sees the maintenance pop-up.
+        if ($user->role !== \App\Models\User::ROLE_SUPER_ADMIN && \App\Models\AppSetting::maintenanceOn()) {
+            return $this->signOut($request, AccountSignout::MAINTENANCE);
+        }
+
         $request->session()->put('_account_auth_version', (int) $user->auth_version);
 
         return $next($request);

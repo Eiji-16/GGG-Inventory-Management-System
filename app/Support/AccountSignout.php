@@ -26,6 +26,9 @@ class AccountSignout
     // device, and only one device may be signed in at a time.
     public const SIGNED_IN_ELSEWHERE = 'account_signed_in_elsewhere';
 
+    // 2026-12-05: the Super Admin turned on maintenance mode (Settings).
+    public const MAINTENANCE = 'system_maintenance';
+
     private const PREFIX = 'account_signout:';
 
     public static function remember(string $sessionId, string $reason): void
@@ -48,6 +51,10 @@ class AccountSignout
     /** The JSON answer the screen understands (see src/layouts/App.jsx). */
     public static function payload(string $reason): array
     {
+        if ($reason === self::MAINTENANCE) {
+            return self::maintenancePayload();
+        }
+
         $message = match ($reason) {
             self::DEACTIVATED => 'Your account has been deactivated by a Super Admin. You have been signed out. Please contact the Super Admin if you think this is a mistake.',
             self::DELETED => 'Your account has been deleted by a Super Admin. You have been signed out and can no longer use this account.',
@@ -58,5 +65,21 @@ class AccountSignout
         };
 
         return ['code' => $reason, 'message' => $message];
+    }
+
+    /** Maintenance mode answer: fixed message + the optional "until" time. */
+    public static function maintenancePayload(): array
+    {
+        $until = \App\Models\AppSetting::maintenanceUntil();
+        $message = 'The system is under maintenance. Please come back later.';
+        if ($until) {
+            $message .= ' Expected back: '.$until->copy()->setTimezone('Asia/Manila')->format('M j, Y g:i A').'.';
+        }
+
+        return [
+            'code' => self::MAINTENANCE,
+            'message' => $message,
+            'until' => $until?->toIso8601String(),
+        ];
     }
 }

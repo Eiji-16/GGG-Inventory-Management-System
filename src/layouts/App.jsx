@@ -69,6 +69,8 @@ function MainApp() {
     // null, 'account_deactivated' or 'account_deleted'.
     const [deactivationNotice, setDeactivationNotice] = useState(null);
     const [deactivationCountdown, setDeactivationCountdown] = useState(5);
+    // 2026-12-05: the server's maintenance message (it can include "Expected back: …").
+    const [maintenanceMessage, setMaintenanceMessage] = useState('');
 
     useLayoutEffect(() => {
         document.documentElement.setAttribute('data-theme', theme);
@@ -84,7 +86,7 @@ function MainApp() {
 
                 if (response.status === 401) {
                     const data = await response.json().catch(() => ({}));
-                    showSignedOutNotice(data.code);
+                    showSignedOutNotice(data.code, data.message);
                     setAuthStatus('guest');
                     return;
                 }
@@ -130,7 +132,7 @@ function MainApp() {
                 if (disposed) return;
                 if (response.status === 401 || response.status === 403) {
                     const data = await response.json().catch(() => ({}));
-                    showSignedOutNotice(data.code);
+                    showSignedOutNotice(data.code, data.message);
                     setUser(null);
                     setError('');
                     setAuthStatus('guest');
@@ -166,12 +168,14 @@ function MainApp() {
 
     // The account was deactivated or deleted while signed in: show the pop-up
     // (its "Okay" button unlocks after 5 seconds).
-    function showSignedOutNotice(code) {
+    function showSignedOutNotice(code, message) {
         // 2026-11-16: also when the password was changed on another device, or
         // a Super Admin reset two-step sign-in for this account.
         // 2026-12-04 (panel revision 1.7): also when the account signed in on
         // another device (only one device can be signed in at a time).
-        if (!['account_deactivated', 'account_deleted', 'account_password_changed', 'account_two_factor_reset', 'account_signed_in_elsewhere'].includes(code)) return;
+        // 2026-12-05: also when the Super Admin turned on maintenance mode.
+        if (!['account_deactivated', 'account_deleted', 'account_password_changed', 'account_two_factor_reset', 'account_signed_in_elsewhere', 'system_maintenance'].includes(code)) return;
+        setMaintenanceMessage(code === 'system_maintenance' ? (message || '') : '');
         setDeactivationCountdown(5);
         setDeactivationNotice(code);
     }
@@ -296,6 +300,7 @@ function MainApp() {
                                 account_password_changed: 'PASSWORD CHANGED',
                                 account_two_factor_reset: 'SIGN-IN SECURITY',
                                 account_signed_in_elsewhere: 'SIGNED IN ON ANOTHER DEVICE',
+                                system_maintenance: 'UNDER MAINTENANCE',
                             }[deactivationNotice] || 'ACCOUNT DEACTIVATED'}
                         </p>
                         <h1 id="app-deactivation-title">You’ve been signed out</h1>
@@ -305,10 +310,12 @@ function MainApp() {
                                 account_password_changed: 'The password of this account was changed on another device, so this session has ended. Sign in with the new password.',
                                 account_two_factor_reset: 'A Super Admin reset two-step sign-in for this account, so this session has ended. Sign in again and connect your authenticator app.',
                                 account_signed_in_elsewhere: 'You were signed out because your account signed in on another device. For security, only one device can be signed in at a time.',
+                                system_maintenance: maintenanceMessage || 'The system is under maintenance. Please come back later.',
                             }[deactivationNotice] || 'Your account has been deactivated by a Super Admin, so this session has ended.'}
-                            {deactivationNotice === 'account_signed_in_elsewhere'
-                                ? ' If this wasn’t you, sign in again and change your password right away.'
-                                : ' Please contact the Super Admin if you think this is a mistake.'}
+                            {{
+                                account_signed_in_elsewhere: ' If this wasn’t you, sign in again and change your password right away.',
+                                system_maintenance: ' Your saved information is safe.',
+                            }[deactivationNotice] ?? ' Please contact the Super Admin if you think this is a mistake.'}
                         </p>
                         <button
                             className="app-error-retry app-deactivation-ok"

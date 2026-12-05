@@ -25,6 +25,7 @@ import CustomSelect from '../Forecasting/CustomSelect';
 import RoleAccess from './roleAccess';
 import SystemData from './systemData';
 import SystemRules from './systemRules';
+import MaintenanceMode from './maintenanceMode';
 import apiFetch from '../../apiFetch';
 import { DEFAULT_SYSTEM_NAME, SYSTEM_NAME_MAX, setSystemName, useSystemName } from '../../systemName';
 
@@ -1014,6 +1015,9 @@ function Settings({
 
       {/* ===== SECURITY AND DEFAULTS (Super Admin only, 2026-11-11) ===== */}
       <SystemRules />
+
+      {/* ===== MAINTENANCE MODE (Super Admin only, 2026-12-05) ===== */}
+      <MaintenanceMode />
 
       {/* ===== DATA & SYSTEM: backup, import, reset (Super Admin only) ===== */}
       <SystemData />

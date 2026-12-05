@@ -45,6 +45,12 @@ class AuthController extends Controller
             return response()->json(['message' => 'This account has been deactivated. Contact a Super Admin.'], 403);
         }
 
+        // Maintenance mode (2026-12-05): only the Super Admin can sign in.
+        // Checked before the second step, so nobody types a code for nothing.
+        if ($blocked = $this->maintenanceBlock($user)) {
+            return $blocked;
+        }
+
         // 2026-11-11: "Require the authenticator app for every account" is on
         // (Settings) and this account has none yet: it must set one up now.
         // Nobody is signed in until the QR code is scanned and a code typed.
@@ -379,6 +385,11 @@ class AuthController extends Controller
 
     private function completeLogin(Request $request, User $user, bool $viaTwoFactor = false, string $method = 'app', bool $remember = false): JsonResponse
     {
+        // Maintenance turned on while this person was typing their code.
+        if ($blocked = $this->maintenanceBlock($user)) {
+            return $blocked;
+        }
+
         Auth::login($user);
         $request->session()->regenerate();
         $request->session()->put('_account_auth_version', (int) $user->auth_version);
@@ -412,6 +423,16 @@ class AuthController extends Controller
             'user' => $this->userPayload($user),
             'csrfToken' => csrf_token(),
         ]);
+    }
+
+    /** 503 "under maintenance" for everyone except the Super Admin, else null. */
+    private function maintenanceBlock(User $user): ?JsonResponse
+    {
+        if ($user->role === User::ROLE_SUPER_ADMIN || ! \App\Models\AppSetting::maintenanceOn()) {
+            return null;
+        }
+
+        return response()->json(\App\Support\AccountSignout::maintenancePayload(), 503);
     }
 
     /* ===== ONE ACTIVE SIGN-IN PER ACCOUNT (2026-12-04, panel revision 1.7) =====

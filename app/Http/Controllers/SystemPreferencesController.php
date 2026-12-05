@@ -16,8 +16,9 @@ use Illuminate\Http\Request;
  *                           Super Admin also gets the last backup time.
  * PUT /api/settings/system  Super Admin only (route): save either value.
  *
- * Saved in app_settings (no migration): "default_lead_time_days" and
- * "require_authenticator" ("1" = on).
+ * Saved in app_settings (no migration): "default_lead_time_days",
+ * "require_authenticator" ("1" = on), and since 2026-12-05 maintenance mode:
+ * "maintenance_mode" ("1" = on) + "maintenance_until" (optional ISO time).
  */
 class SystemPreferencesController extends Controller
 {
@@ -29,6 +30,9 @@ class SystemPreferencesController extends Controller
         $body = [
             'defaultLeadTimeDays' => AppSetting::defaultLeadTimeDays(),
             'requireAuthenticator' => AppSetting::requireAuthenticator(),
+            // Maintenance mode (2026-12-05): only the Super Admin can get here while it is on.
+            'maintenanceMode' => AppSetting::maintenanceOn(),
+            'maintenanceUntil' => AppSetting::maintenanceUntil()?->toIso8601String(),
         ];
 
         if ($request->user()?->role === User::ROLE_SUPER_ADMIN) {
@@ -56,7 +60,11 @@ class SystemPreferencesController extends Controller
         $data = $request->validate([
             'defaultLeadTimeDays' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:365'],
             'requireAuthenticator' => ['sometimes', 'boolean'],
+            'maintenanceMode' => ['sometimes', 'boolean'],
+            'maintenanceUntil' => ['sometimes', 'nullable', 'date', 'after:now'],
         ], [
+            'maintenanceUntil.after' => 'The "until" time must be later than now.',
+            'maintenanceUntil.date' => 'Choose a valid date and time.',
             'defaultLeadTimeDays.max' => 'The default lead time cannot exceed 365 days.',
             'defaultLeadTimeDays.integer' => 'Enter the default lead time as a whole number of days.',
         ]);
@@ -83,6 +91,27 @@ class SystemPreferencesController extends Controller
                 ActivityLog::record('settings.require_2fa', $after
                     ? 'Turned on: every account must use two-step sign-in (authenticator app or email codes)'
                     : 'Turned off: two-step sign-in is no longer required', 'shield');
+            }
+        }
+
+        if (array_key_exists('maintenanceUntil', $data)) {
+            $until = $data['maintenanceUntil'] ? \Illuminate\Support\Carbon::parse($data['maintenanceUntil']) : null;
+            AppSetting::put('maintenance_until', $until?->toIso8601String());
+        }
+
+        if (array_key_exists('maintenanceMode', $data)) {
+            $before = AppSetting::maintenanceOn();
+            $after = (bool) $data['maintenanceMode'];
+            AppSetting::put('maintenance_mode', $after ? '1' : '0');
+            if (! $after) {
+                AppSetting::put('maintenance_until', null);   // the next time starts clean
+            }
+            if ($before !== $after) {
+                $until = AppSetting::maintenanceUntil();
+                ActivityLog::record('settings.maintenance', $after
+                    ? 'Turned on maintenance mode: everyone except the Super Admin was signed out'
+                        .($until ? ' (expected back '.$until->copy()->setTimezone('Asia/Manila')->format('M j, Y g:i A').')' : '')
+                    : 'Turned off maintenance mode: everyone can sign in again', 'shield');
             }
         }
 
