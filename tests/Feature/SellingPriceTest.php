@@ -21,9 +21,9 @@ class SellingPriceTest extends TestCase
 
     private function setPrice(string $code, ?float $price): void
     {
-        $this->putJson("/api/products/{$code}", ['sellingPrice' => $price])
-            ->assertOk()
-            ->assertJsonPath('sellingPrice', $price);
+        $response = $this->putJson("/api/products/{$code}", ['sellingPrice' => $price])->assertOk();
+        // JSON sends 10.0 as 10, so compare the value, not the exact type.
+        $this->assertEquals($price, $response->json('sellingPrice'));
     }
 
     private function sell(string $code, float $price, int $sourceId): void
