@@ -134,6 +134,8 @@ export default function ReorderAlerts({
   const [deliveryQuery, setDeliveryQuery] = useState('');
   const [newDeliveries, setNewDeliveries] = useState(0);
   const [deliveriesRevision, setDeliveriesRevision] = useState(0);
+  // Spot under the box where Deliveries puts its page buttons.
+  const [deliveriesFooterEl, setDeliveriesFooterEl] = useState(null);
 
   /* ===== LIGHT UP A PRODUCT FROM THE DASHBOARD =====
      Clicking a product in the Dashboard's Reorder List card opens this page:
@@ -499,7 +501,8 @@ export default function ReorderAlerts({
 
       <div className="ra-card">
         <div className="ra-card-head">
-          <div>
+          {/* 2026-12-05 (team): the description sits beside the two tabs to save space. */}
+          <div className="ra-head-title">
             <div className="ra-view-tabs" role="tablist" aria-label="Reorder List view">
               <button type="button" role="tab" aria-selected={view === 'reorder'} className={view === 'reorder' ? 'is-active' : ''} onClick={() => setView('reorder')}>
                 <ClipboardList size={13} aria-hidden="true" /> Reorder List
@@ -509,7 +512,7 @@ export default function ReorderAlerts({
                 {newDeliveries > 0 && <span className="ra-tab-count" aria-label={`${newDeliveries} new`}>{newDeliveries}</span>}
               </button>
             </div>
-            <p>{view === 'reorder'
+            <p className="ra-head-note">{view === 'reorder'
               ? 'Products that have reached their reorder point (safety stock + demand during lead time) and need restocking.'
               : 'When products arrived (with Undo for a mis-click), and what is still on the way.'}</p>
           </div>
@@ -606,6 +609,7 @@ export default function ReorderAlerts({
             query={deliveryQuery}
             incomingRows={incomingRows}
             catalogRevision={`${catalogRevision}-${deliveriesRevision}`}
+            footerSlot={deliveriesFooterEl}
             canUndo={canReceive}
             canReceive={canReceive}
             canCancel={canOpenCalculator}
@@ -825,6 +829,7 @@ export default function ReorderAlerts({
       </div>
       {/* Page bar under the box, like Products (2026-11-18). */}
       {!loading && view === 'reorder' && <RowsFooter pager={pager} noun={pager.total === 1 ? 'product' : 'products'} label="Products per page" className="rows-footer-outside" />}
+      <div ref={setDeliveriesFooterEl} className="ra-deliveries-footer" hidden={view !== 'deliveries'} />
     </div>
   );
 }

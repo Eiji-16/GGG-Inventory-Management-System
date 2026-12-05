@@ -4,6 +4,7 @@ import { PackageCheck, Undo2 } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import { PageToast } from '../../utils/toast';
 import { useCurrency } from '../../CurrencyContext';
+import { usePagedRows, RowsFooter } from '../RowsPicker/RowsPicker';
 
 /* ===== DELIVERIES (2026-12-05, Sir Lester "when the product arrived" +
    Purchase Order Tracking; team: a tabulated history like Stock Control, with Undo) =====
@@ -34,6 +35,7 @@ export default function Deliveries({
   query = '',
   incomingRows = [],
   catalogRevision = 0,
+  footerSlot = null,
   canUndo = false,
   canReceive = false,
   canCancel = false,
@@ -95,6 +97,11 @@ export default function Deliveries({
   const received = useMemo(() => rows.filter((row) => matches(row.productName, row.productId, row.variantName, row.recordedBy)), [rows, q]); // eslint-disable-line react-hooks/exhaustive-deps
   const incoming = incomingRows.filter((row) => matches(row.name, row.id, row.supplierName));
 
+  /* Page buttons under the box, like the Reorder List (2026-12-05, team). */
+  const receivedPager = usePagedRows('deliveries-received', received, { options: ['10', '25', '50'], resetKey: q });
+  const incomingPager = usePagedRows('deliveries-incoming', incoming, { options: ['10', '25', '50'], resetKey: q });
+  const activePager = tab === 'received' ? receivedPager : incomingPager;
+
   const undo = async () => {
     if (!undoTarget) return;
     setUndoBusy(true);
@@ -142,7 +149,7 @@ export default function Deliveries({
                 <tr><td colSpan={canUndo ? 9 : 8} className="ra-empty">Loading deliveries…</td></tr>
               ) : received.length === 0 ? (
                 <tr><td colSpan={canUndo ? 9 : 8} className="ra-empty">{rows.length === 0 ? 'No deliveries recorded yet.' : 'No deliveries match your search.'}</td></tr>
-              ) : received.map((row) => (
+              ) : receivedPager.visible.map((row) => (
                 <tr
                   key={row.id}
                   className={`${isNew(row) ? 'is-new' : ''}${row.undone ? ' is-undone' : ''}`.trim() || undefined}
@@ -200,16 +207,15 @@ export default function Deliveries({
                 <th className="ra-left">Product</th>
                 <th>Requested</th>
                 <th>Expected</th>
-                <th>Arrived</th>
-                <th>Still coming</th>
+                <th>Qty</th>
                 <th>Status</th>
                 {(canReceive || canCancel) && <th>Action</th>}
               </tr>
             </thead>
             <tbody>
               {incoming.length === 0 ? (
-                <tr><td colSpan={7} className="ra-empty">{incomingRows.length === 0 ? 'Nothing is on the way. Save a Restock Report to track a delivery here.' : 'Nothing on the way matches your search.'}</td></tr>
-              ) : incoming.map((row) => (
+                <tr><td colSpan={(canReceive || canCancel) ? 6 : 5} className="ra-empty">{incomingRows.length === 0 ? 'Nothing is on the way. Save a Restock Report to track a delivery here.' : 'Nothing on the way matches your search.'}</td></tr>
+              ) : incomingPager.visible.map((row) => (
                 <tr key={row.id}>
                   <td className="m-title ra-left" data-label="Product">
                     <span className="ra-product">
@@ -219,8 +225,15 @@ export default function Deliveries({
                   </td>
                   <td className="ra-num" data-label="Requested">{shortDay(row.requestedAt)}</td>
                   <td className={`ra-num${row.late ? ' ra-took-late' : ''}`} data-label="Expected">{row.expectedAt ? shortDay(row.expectedAt) : '—'}</td>
-                  <td className="ra-num" data-label="Arrived">{Number(row.received).toLocaleString()} of {Number(row.requested).toLocaleString()}</td>
-                  <td className="ra-num ra-strong" data-label="Still coming">{Number(row.incoming).toLocaleString()}</td>
+                  {/* 2026-12-05 (team): "Arrived x of y" and "Still coming" columns removed —
+                      one Qty column = units still on the way (hover shows a partial delivery). */}
+                  <td
+                    className="ra-num ra-strong"
+                    data-label="Qty"
+                    title={Number(row.received) > 0 ? `${Number(row.received).toLocaleString()} of ${Number(row.requested).toLocaleString()} already arrived` : undefined}
+                  >
+                    {Number(row.incoming).toLocaleString()}
+                  </td>
                   <td className="ra-num m-peek" data-label="Status">
                     {row.late
                       ? <span className="ra-delivery-status is-late">Late{row.lateDays ? ` · ${row.lateDays} day${row.lateDays === 1 ? '' : 's'}` : ''}</span>
@@ -248,6 +261,18 @@ export default function Deliveries({
             </tbody>
           </table>
         </div>
+      )}
+
+      {footerSlot && !(tab === 'received' && loading) && createPortal(
+        <RowsFooter
+          pager={activePager}
+          noun={tab === 'received'
+            ? (activePager.total === 1 ? 'delivery' : 'deliveries')
+            : (activePager.total === 1 ? 'product on the way' : 'products on the way')}
+          label="Rows per page"
+          className="rows-footer-outside"
+        />,
+        footerSlot,
       )}
 
       {undoTarget && createPortal(
