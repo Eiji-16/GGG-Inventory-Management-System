@@ -243,13 +243,7 @@ class ProductController extends Controller
         }
         $product->update($changes);
         if (array_key_exists('selling_price', $changes)) {
-            $sellingAfter = $changes['selling_price'] !== null ? round((float) $changes['selling_price'], 2) : null;
-            if ($sellingAfter !== $sellingBefore) {
-                $show = fn (?float $v) => $v === null ? 'none' : number_format($v, 2);
-                \App\Models\ActivityLog::record('product.selling_price',
-                    "Selling price of {$product->name}: {$show($sellingBefore)} → {$show($sellingAfter)} (past sales keep their own price)",
-                    'boxes', ['product' => $product->name, 'from' => $sellingBefore, 'to' => $sellingAfter]);
-            }
+            $this->logSellingPrice($product, $sellingBefore, $changes['selling_price']);
         }
 
         // Variants can be set or cleared (empty list), so handle them here too.
@@ -272,6 +266,45 @@ class ProductController extends Controller
         }
 
         return response()->json($this->format($product->fresh()->load(['supplier', 'safetyStock'])));
+    }
+
+    /**
+     * PUT /api/products/{code}/selling-price {sellingPrice} (2026-12-05).
+     * From Stock Control's "Edit this past entry" window → "Use ₱N for new
+     * sales": sets the price new sales use; past sales are never changed.
+     * Open to roles that may edit stock entries or products (route).
+     */
+    public function setSellingPrice(Request $request, string $code)
+    {
+        $data = $request->validate([
+            'sellingPrice' => ['present', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+        ]);
+        if (! Product::hasSellingPriceColumn()) {
+            throw ValidationException::withMessages([
+                'sellingPrice' => 'The database is not updated yet. Run php artisan migrate, then try again.',
+            ]);
+        }
+        $product = Product::where('code', $code)->firstOrFail();
+        $before = $product->selling_price !== null ? round((float) $product->selling_price, 2) : null;
+        $product->update(['selling_price' => $data['sellingPrice']]);
+        $this->logSellingPrice($product, $before, $data['sellingPrice']);
+
+        return response()->json([
+            'id' => $product->code,
+            'sellingPrice' => $product->selling_price !== null ? round((float) $product->selling_price, 2) : null,
+        ]);
+    }
+
+    private function logSellingPrice(Product $product, ?float $before, mixed $afterValue): void
+    {
+        $after = $afterValue !== null && $afterValue !== '' ? round((float) $afterValue, 2) : null;
+        if ($after === $before) {
+            return;
+        }
+        $show = fn (?float $v) => $v === null ? 'none' : number_format($v, 2);
+        \App\Models\ActivityLog::record('product.selling_price',
+            "Selling price of {$product->name}: {$show($before)} → {$show($after)} (past sales keep their own price)",
+            'boxes', ['product' => $product->name, 'productId' => $product->code, 'from' => $before, 'to' => $after]);
     }
 
     /** GET /products/{code}/image — the product's photo (also for deleted products' history). */

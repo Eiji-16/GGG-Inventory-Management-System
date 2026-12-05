@@ -73,4 +73,28 @@ class SellingPriceTest extends TestCase
         // Left out = kept.
         $this->putJson("/api/products/{$code}", ['category' => 'Parts'])->assertOk()->assertJsonPath('sellingPrice', null);
     }
+
+    public function test_use_for_new_sales_from_the_edit_window_keeps_the_past_sale(): void
+    {
+        // Stock Control "Edit this past entry" → price 10 → 12 → "Use for new sales":
+        // the screen saves the Selling price and leaves the old sale at 10.
+        $this->travelTo(Carbon::parse('2026-12-05 03:30:00'));
+        $product = Product::create(['code' => 'PRD-E', 'name' => 'Edit Window Item', 'stock_on_hand' => 0]);
+        $this->postJson('/api/stock-movements', [
+            'productId' => 'PRD-E', 'type' => 'Stock In', 'qty' => 5, 'unitPrice' => 6, 'date' => '2026-12-05',
+        ])->assertSuccessful();
+        $source = (int) StockMovement::where('product_id', $product->id)->value('id');
+        $this->sell('PRD-E', 10, $source);
+
+        $this->putJson('/api/products/PRD-E/selling-price', ['sellingPrice' => 12])
+            ->assertOk()
+            ->assertJsonPath('sellingPrice', 12);
+        $this->sell('PRD-E', 12, $source);
+
+        $prices = StockMovement::where('product_id', $product->id)->where('movement_type', 'out')
+            ->orderBy('id')->pluck('unit_price')->map(fn ($p) => (float) $p)->all();
+        $this->assertSame([10.0, 12.0], $prices);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'product.selling_price']);
+        $this->putJson('/api/products/PRD-E/selling-price', ['sellingPrice' => -1])->assertUnprocessable();
+    }
 }
