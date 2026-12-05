@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { shopTodayKey } from '../../utils/exportPeriod';
 import MarqueeText from '../../utils/marqueeText';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, BellRing, Calculator, Check, ClipboardList, FileText, PackageCheck, PackageX, Repeat, Search, TrendingDown, Truck, UserX } from 'lucide-react';
+import { AlertTriangle, BellRing, Calculator, Check, ClipboardList, FileText, PackageCheck, PackageX, Repeat, Search, Truck, UserX } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import { PageToast } from '../../utils/toast';
 import './reorderAlerts.css';
@@ -512,7 +512,7 @@ export default function ReorderAlerts({
                 {newDeliveries > 0 && <span className="ra-tab-count" aria-label={`${newDeliveries} new`}>{newDeliveries}</span>}
               </button>
             </div>
-            <p className="ra-head-note">{view === 'reorder'
+            <p className="ra-head-note hint-text">{view === 'reorder'
               ? 'Products that have reached their reorder point (safety stock + demand during lead time) and need restocking.'
               : 'When products arrived (with Undo for a mis-click), and what is still on the way.'}</p>
           </div>
@@ -706,7 +706,7 @@ export default function ReorderAlerts({
                   <td className="m-peek" data-label="Status">
                     <span className="ra-status-cell">
                       <span className="ra-status-row">
-                        <span className={`ra-status ${item.status === 'Out of Stock' ? 'is-out' : 'is-low'}`} title={`Low at ${item.points.low}${item.points.mode === 'manual' ? ' (set manually)' : ''} · safety stock ${item.safety}`}>
+                        <span className={`ra-status ${item.status === 'Out of Stock' ? 'is-out' : 'is-low'}`} title={`Low at ${item.points.low}${item.points.mode === 'manual' ? ' (set manually)' : ''} · safety stock ${item.safety}${item.trendingDown ? ` · sales trending down (${item.trendingDown.units.map((u) => Number(u).toLocaleString()).join(' → ')})` : ''}`}>
                           <AlertTriangle size={11} aria-hidden="true" /> {item.status}
                         </span>
                         {requestsByProduct[item.id] && (
@@ -721,12 +721,8 @@ export default function ReorderAlerts({
                           <span>Being replaced by {item.replacedBy.productName} — check before restocking</span>
                         </small>
                       )}
-                      {item.trendingDown && (
-                        <small className="ra-product-note" title={`Units sold in the last 3 completed months: ${item.trendingDown.units.map((u) => Number(u).toLocaleString()).join(' → ')}. The forecast (Weighted Moving Average) still leans on the higher months, so it may be too high.`}>
-                          <TrendingDown size={10} aria-hidden="true" />
-                          <span>Sales trending down ({item.trendingDown.units.map((u) => Number(u).toLocaleString()).join(' → ')}) — the forecast may be too high</span>
-                        </small>
-                      )}
+                      {/* 2026-12-05 (team): the "Sales trending down" line was removed from the
+                         Status cell (not needed here); it is only in the status badge's hover tip. */}
                     </span>
                   </td>
                   <td data-label="Action">

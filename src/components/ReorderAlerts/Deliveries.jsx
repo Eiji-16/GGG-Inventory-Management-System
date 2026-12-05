@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PackageCheck, Undo2 } from 'lucide-react';
+import { PackageCheck, Undo2, X } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import { PageToast } from '../../utils/toast';
 import { useCurrency } from '../../CurrencyContext';
@@ -238,7 +238,7 @@ export default function Deliveries({
                     {row.late
                       ? <span className="ra-delivery-status is-late">Late{row.lateDays ? ` · ${row.lateDays} day${row.lateDays === 1 ? '' : 's'}` : ''}</span>
                       : <span className="ra-delivery-status">On the way</span>}
-                    {row.covers && <small className="ra-covered">Covers the reorder point</small>}
+                    {/* 2026-12-05 (team): "Covers the reorder point" removed from the Status cell. */}
                   </td>
                   {(canReceive || canCancel) && (
                     <td className="ra-num" data-label="Action">
@@ -250,7 +250,7 @@ export default function Deliveries({
                         )}
                         {canCancel && (
                           <button type="button" className="ra-cancel-incoming" onClick={() => onCancel?.(row)} title="The delivery won't come: stop showing this incoming stock">
-                            Cancel
+                            <X size={12} aria-hidden="true" /> Cancel
                           </button>
                         )}
                       </span>

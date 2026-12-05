@@ -992,7 +992,7 @@ function Settings({
           <span className="s-pref-icon" aria-hidden="true"><Info size={15} /></span>
           <div className="s-pref-text">
             <span className="s-pref-title" id="s-hints-title">Show field descriptions</span>
-            <span className="s-pref-desc">Short helper notes under inputs, like “About 20–25% of the unit cost per year”.</span>
+            <span className="s-pref-desc">Short helper notes under inputs (like “About 20–25% of the unit cost per year”) and the short descriptions above tables, like the Reorder List’s.</span>
           </div>
           <button
             type="button"

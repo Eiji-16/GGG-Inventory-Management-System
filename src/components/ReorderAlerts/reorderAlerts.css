@@ -1780,3 +1780,17 @@
 @media (max-width: 640px) {
     .ra-card-head .ra-head-title { flex-direction: column; align-items: stretch; gap: 6px; }
 }
+
+/* ===== TIGHTER CARD HEAD + CANCEL ICON (2026-12-05 15:00, team) =====
+   Less space above and below the tabs / description, still room to breathe.
+   The description follows Settings → "Show field descriptions" (class hint-text). */
+.ra-card { padding-top: 12px; }
+.ra-card-head { margin-bottom: 9px; gap: 10px; }
+.ra-view-tabs { padding: 3px; }
+.ra-view-tabs button { padding: 5px 11px; }
+.ra-cancel-incoming {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+.ra-cancel-incoming > svg { flex: none; }
