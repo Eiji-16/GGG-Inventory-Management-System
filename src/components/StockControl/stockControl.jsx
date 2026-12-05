@@ -317,9 +317,6 @@ function StockControl({
   /* History tab (2026-12-05, team): tick several entries (delete them together)
      and show only one user's entries. '' = all users. */
   const [historySelected, setHistorySelected] = useState(new Set());
-  /* "Edit this past entry" changed a sale's price (2026-12-05): ask whether it is
-     the price for NEW sales (the product's Selling price) or a fix of that old sale. */
-  const [priceChoice, setPriceChoice] = useState(null);
   const [historyUser, setHistoryUser] = useState('');
   const [query, setQuery] = useState('');
   const [showActivity, setShowActivity] = useState(false);
@@ -1517,7 +1514,7 @@ function StockControl({
     });
   };
 
-  const handleSave = async (e, { confirmed = false, priceMode = null } = {}) => {
+  const handleSave = async (e, { confirmed = false } = {}) => {
     // The product box is a themed dropdown now (no browser "required" check).
     if (!formData.productId) {
       e?.preventDefault?.();
@@ -1542,18 +1539,14 @@ function StockControl({
        and keeps the entry's quantity as it is. Stock is changed with the
        − / + buttons in the QTY column, not here. */
     if (editId !== null) {
-      /* A sale's price was changed (2026-12-05, team): first ask what it means.
-         "Use for new sales" saves it as the product's Selling price and leaves
-         this past sale at its own price; "Change only this past sale" = old behaviour. */
+      /* A sale's price was changed (2026-12-05, team): it becomes the price for
+         NEW sales (the product's Selling price) and this past sale keeps its own
+         price. No pop-up (team: keep it simple). */
       const original = stockFromDatabase.find((row) => row.id === editId);
       const typedPrice = formData.unitPrice === '' ? null : Number(formData.unitPrice);
       const oldPrice = original?.unitPrice != null ? Number(original.unitPrice) : null;
       const saleRepriced = original && original.type === 'Stock Out' && typedPrice !== null && typedPrice !== oldPrice;
-      if (saleRepriced && !priceMode) {
-        setPriceChoice({ oldPrice, newPrice: typedPrice, productId: original.productId, productName: original.productName });
-        return;
-      }
-      const forNewSales = saleRepriced && priceMode === 'new-sales';
+      const forNewSales = saleRepriced;
       const otherDetailsChanged = original && (
         String(original.variantName || '') !== String(formData.variantName || '')
         || String(original.notes || '') !== String(formData.notes || '')
@@ -1591,7 +1584,6 @@ function StockControl({
             throw new Error(validationError || `Save failed (${response.status}).`);
           }
         }
-        setPriceChoice(null);
         if (forNewSales) {
           setMergeNotice(`New sales of ${original.productName} will use ${formatCurrency(typedPrice)}. Past sales keep their own price.`);
         }
@@ -1601,7 +1593,6 @@ function StockControl({
         await loadStockActivities();
         if (historyProduct && historyProduct !== '—') await loadStockActivities(historyProduct);
       } catch (error) {
-        setPriceChoice(null);
         setStockError(error.message || 'Could not save the changes.');
       }
       return;
@@ -2496,7 +2487,7 @@ function StockControl({
                         className="sc-table-action-btn sc-edit-btn"
                         onClick={() => openEditModal(id)}
                         aria-label="Edit this past entry"
-                        title="Edit this past entry (changing a sale's price asks if it is the price for new sales)"
+                        title="Edit this past entry (a new sale price is used for the next sales; this sale keeps its price)"
                         type="button"
                       >
                         <Edit size={14} />
@@ -2708,7 +2699,7 @@ function StockControl({
                   </h3>
                   <p className="sc-modal-subtitle">
                     {editId !== null
-                      ? 'This entry was already recorded. Changing a sale\'s price asks if it is the price for new sales (past sales keep theirs) or a fix of this one sale. To change the quantity, use − / + in the QTY column.'
+                      ? 'This entry was already recorded. A new price on a sale becomes the price for the next sales; this sale keeps the price it was sold at. To change the quantity, use − / + in the QTY column.'
                       : canSetOpeningStock
                         ? 'This product has no movements yet. Set its starting quantity on hand.'
                         : 'Pick a product, choose Stock In or Stock Out, then enter how many.'}
@@ -3178,42 +3169,6 @@ function StockControl({
 
       {/* ===== MOVEMENT HISTORY ===== */}
       {/* ===== SAFETY STOCK CONFIRMATION ===== */}
-      {/* ===== PRICE CHANGED IN "EDIT THIS PAST ENTRY" (2026-12-05) ===== */}
-      {priceChoice && createPortal(
-        <div className="sc-modal-overlay sc-confirm-overlay" onClick={() => setPriceChoice(null)}>
-          <div
-            className="sc-modal sc-confirm-modal"
-            onClick={(e) => e.stopPropagation()}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="sc-price-choice-title"
-            aria-describedby="sc-price-choice-text"
-          >
-            <span className="sc-confirm-icon" aria-hidden="true"><AlertTriangle size={22} /></span>
-            <h3 id="sc-price-choice-title">Use {formatCurrency(priceChoice.newPrice)} for new sales?</h3>
-            <p id="sc-price-choice-text">
-              This entry is a sale that already happened at {priceChoice.oldPrice != null ? formatCurrency(priceChoice.oldPrice) : 'no price'}.
-              <span className="sc-confirm-detail">
-                <strong>Use for new sales</strong>: {priceChoice.productName}&rsquo;s next sales will be {formatCurrency(priceChoice.newPrice)}. This past sale stays {priceChoice.oldPrice != null ? formatCurrency(priceChoice.oldPrice) : 'as it is'}.
-              </span>
-              <span className="sc-confirm-detail">
-                <strong>Change only this past sale</strong>: fixes a mistake on this one sale (it becomes {formatCurrency(priceChoice.newPrice)}). New sales are not affected.
-              </span>
-            </p>
-            <div className="sc-modal-actions">
-              <button type="button" className="sc-modal-cancel-btn" onClick={() => setPriceChoice(null)}>Cancel</button>
-              <button type="button" className="sc-modal-cancel-btn" onClick={() => handleSave(null, { priceMode: 'this-sale' })}>
-                Change only this past sale
-              </button>
-              <button type="button" className="sc-modal-save-btn" onClick={() => handleSave(null, { priceMode: 'new-sales' })} autoFocus>
-                Use for new sales
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
       {confirmDelete && createPortal(
         <div className="sc-modal-overlay sc-confirm-overlay" onClick={() => !deleteBusy && setConfirmDelete(null)}>
           <div
