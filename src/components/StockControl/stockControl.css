@@ -2875,3 +2875,11 @@
 @media (max-width: 640px) {
     .sc-user-filter { flex: 1 1 140px; }
 }
+
+/* ===== PRICE CELL — editable like QTY (2026-12-05, team) ===== */
+.sc-price-control { gap: 0.3rem; }
+.sc-price-symbol { font-size: 11px; color: var(--text-muted); }
+.sc-table .sc-qty-input.sc-price-input { width: 4.4rem; text-align: right; padding-right: 0.4rem; }
+@media (max-width: 640px) {
+    .sc-table .sc-qty-input.sc-price-input { width: 3.9rem; }
+}

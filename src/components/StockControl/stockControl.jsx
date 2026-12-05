@@ -1703,6 +1703,13 @@ function StockControl({
      same-day row. Stock remains a product-wide balance. */
   // Draft amount per row id, e.g. { 12: +3, 15: -2 }. Not saved until ✓.
   const [pendingQty, setPendingQty] = useState({});
+  /* ===== PRICE CELL (2026-12-05, team: "make the price adjustable like the QTY") =====
+     The Stock tab's Price = the price the NEXT sale uses (the product's Selling
+     price, else the last selling price). Type a new price → ✓ saves it for new
+     sales; past sales keep their own price. ↺ / Esc discards. Keyed by product. */
+  const [typedPrice, setTypedPrice] = useState({});
+  const [priceBusy, setPriceBusy] = useState(new Set());
+  const clearTypedPrice = (productId) => setTypedPrice((prev) => { const next = { ...prev }; delete next[productId]; return next; });
   const pendingFor = (rowId) => pendingQty[rowId] || 0;
 
   const stepPending = (row, direction) => {
@@ -1916,6 +1923,45 @@ function StockControl({
   const sellingPriceOf = (productId) => {
     const value = productById.get(productId)?.sellingPrice;
     return value == null || value === '' || !(Number(value) >= 0) ? null : Number(value);
+  };
+
+  /* Price the next sale of this product uses (shown in the Stock tab's Price cell). */
+  const nextSalePriceFor = (productId, rowPrice) => sellingPriceOf(productId)
+    ?? lastPriceFor(productId, 'Stock Out')
+    ?? (rowPrice != null ? Number(rowPrice) : null);
+
+  const saveSellingPrice = async (stock) => {
+    const raw = typedPrice[stock.productId];
+    if (raw === undefined) return;
+    const price = raw.trim() === '' ? NaN : Number(raw.replace(/,/g, ''));
+    if (!Number.isFinite(price) || price < 0 || price > 99999.99) {
+      setStockError('Enter a price from 0 to 99,999.99.');
+      return;
+    }
+    const rounded = Math.round(price * 100) / 100;
+    if (rounded === nextSalePriceFor(stock.productId, stock.unitPrice)) { clearTypedPrice(stock.productId); return; }
+    setPriceBusy((prev) => new Set(prev).add(stock.productId));
+    try {
+      const response = await apiFetch(`/api/products/${encodeURIComponent(stock.productId)}/selling-price`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ sellingPrice: rounded }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const firstError = result.errors ? Object.values(result.errors).flat()[0] : result.message;
+        throw new Error(firstError || `Could not save the price (${response.status}).`);
+      }
+      clearTypedPrice(stock.productId);
+      setStockError('');
+      setMergeNotice(`New sales of ${stock.productName} will use ${formatCurrency(rounded)}. Past sales keep their own price.`);
+      await refreshStockData();
+      onInventoryChanged?.();
+    } catch (error) {
+      setStockError(error.message || 'Could not save the price.');
+    } finally {
+      setPriceBusy((prev) => { const next = new Set(prev); next.delete(stock.productId); return next; });
+    }
   };
 
   const lastPriceFor = (productId, type) => {
@@ -2259,7 +2305,7 @@ function StockControl({
               <th>Variant</th>
               <th>Type</th>
               <th className="sc-th-quantity" title="Stock on hand for this product + variant. − / + save a Stock In / Stock Out; typing the real count saves a Correction.">QTY</th>
-              <th className="sc-th-quantity" title="Unit price recorded on this transaction (cost on Stock In, selling price on Stock Out).">Price</th>
+              <th className="sc-th-quantity" title={canEditStock ? 'Selling price for the next sales. Type a new price and press ✓; past sales keep their own price (see History).' : 'Unit price recorded on this transaction (cost on Stock In, selling price on Stock Out).'}>Price</th>
               <th>Reorder Point</th>
               <th className="sc-th-left">Notes</th>
               <th>Recorded by</th>
@@ -2408,6 +2454,62 @@ function StockControl({
                     const fallbackPrice = stock.unitPrice == null && stock.type === 'Adjustment'
                       ? lastStockInPriceByKey.get(variantKeyOf(stock))
                       : undefined;
+                    /* Editable price (2026-12-05): the price the next sale uses. */
+                    if (canEditStock && !stock.productDeleted) {
+                      const current = nextSalePriceFor(stock.productId, stock.unitPrice ?? fallbackPrice);
+                      const typing = typedPrice[stock.productId] !== undefined;
+                      const value = typing ? typedPrice[stock.productId] : (current != null ? current.toFixed(2) : '');
+                      const typedNumber = typing && typedPrice[stock.productId].trim() !== '' ? Number(typedPrice[stock.productId].replace(/,/g, '')) : null;
+                      const changed = typing && typedNumber !== null && Number.isFinite(typedNumber)
+                        && Math.round(typedNumber * 100) / 100 !== current;
+                      const busy = priceBusy.has(stock.productId);
+                      return (
+                        <td className="sc-td-nowrap" data-label="Price">
+                          <span className={`sc-qty-control sc-price-control${changed ? ' has-pending' : ''}`}>
+                            <button
+                              type="button"
+                              className="sc-qty-btn sc-qty-reset"
+                              onClick={() => clearTypedPrice(stock.productId)}
+                              disabled={busy || !typing}
+                              aria-label={`Discard the new price for ${stock.productName}`}
+                              title="Discard the typed price"
+                            >
+                              <RotateCcw size={12} aria-hidden="true" />
+                            </button>
+                            <span className="sc-price-symbol" aria-hidden="true">{currencySymbol}</span>
+                            <input
+                              className={`sc-qty-input sc-price-input${changed ? ' is-count' : ''}`}
+                              type="text"
+                              inputMode="decimal"
+                              value={value}
+                              placeholder="0.00"
+                              onChange={(e) => {
+                                const next = e.target.value.replace(/[^0-9.,]/g, '');
+                                setTypedPrice((prev) => ({ ...prev, [stock.productId]: next }));
+                              }}
+                              onFocus={(e) => e.target.select()}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') { e.preventDefault(); saveSellingPrice(stock); }
+                                if (e.key === 'Escape') clearTypedPrice(stock.productId);
+                              }}
+                              disabled={busy}
+                              aria-label={`Selling price of ${stock.productName} for the next sales`}
+                              title={`Price the next sale of ${stock.productName} uses${sellingPriceOf(stock.productId) == null ? ' (the last selling price)' : ''}. Type a new price and press ✓ — past sales keep their own price.`}
+                            />
+                            <button
+                              type="button"
+                              className="sc-qty-btn sc-qty-apply"
+                              onClick={() => saveSellingPrice(stock)}
+                              disabled={busy || !changed}
+                              aria-label={changed ? `Save the new price for ${stock.productName}` : 'No price change to save'}
+                              title={changed ? `Use ${formatCurrency(typedNumber)} for the next sales` : 'Type a new price, then press ✓'}
+                            >
+                              {busy ? '…' : <Check size={12} strokeWidth={3} />}
+                            </button>
+                          </span>
+                        </td>
+                      );
+                    }
                     return (
                       <td
                         className="sc-td-nowrap"
