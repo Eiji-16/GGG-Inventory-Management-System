@@ -1735,3 +1735,93 @@
         border-radius: 0.75rem;
     }
 }
+
+/* ===== ECONOMIC ORDER QUANTITY POP-UP (2026-12-05, team) =====
+   CalculatorModal.jsx: the calculator opens on top of the page (Reorder List,
+   Stock Control, Forecasting) instead of a Forecasting tab. Its own result /
+   History windows (.ac-modal-overlay) open above this one. */
+.ac-popup-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.48);
+    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(5px);
+}
+.ac-popup {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 920px;
+    max-height: calc(90vh / var(--ui-zoom, 1));
+    overflow: hidden;
+    background: var(--bg-card, #fff);
+    border: 0.5px solid var(--border-strong, #111);
+    border-radius: 0.75rem;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+    animation: acResultEnter 0.18s ease-out;
+}
+.ac-popup-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0.75rem 1rem;
+    border-bottom: 0.5px solid var(--hairline);
+}
+.ac-popup-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border-radius: 8px;
+    color: var(--text-primary);
+    background: var(--overlay-medium);
+}
+.ac-popup-titles { flex: 1 1 auto; min-width: 0; }
+.ac-popup-titles h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.ac-popup-titles p {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ac-popup-slot { display: flex; align-items: center; flex: none; }
+.ac-popup-slot:empty { display: none; }
+.ac-popup-slot .eq-header-actions { margin: 0; }
+.ac-popup-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border: none;
+    border-radius: 50%;
+    color: var(--text-primary);
+    background: var(--overlay-medium);
+    cursor: pointer;
+}
+.ac-popup-close:hover { background: var(--overlay-strong, var(--overlay-medium)); }
+.ac-popup-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ac-popup-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.ac-popup-body .ac-root { max-width: none; margin: 0; background: transparent; }
+@media (max-width: 640px) {
+    .ac-popup-overlay { padding: 0; align-items: flex-end; }
+    .ac-popup { max-height: 94vh; border-radius: 0.9rem 0.9rem 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ac-popup { animation: none; }
+}

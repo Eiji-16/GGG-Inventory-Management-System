@@ -38,6 +38,7 @@ import SalesForecasting from '../Forecasting/forecasting'; /* ===== FORECASTING 
 import ReportAnalytics from '../Reports/reports'; /* ===== REPORTS ===== */
 import StockManagement from '../StockControl/stockControl'; /* ===== STOCK ===== */
 import ReorderAlerts from '../ReorderAlerts/reorderAlerts'; /* ===== REORDER ALERTS ===== */
+import CalculatorModal from '../AutoCalculator/CalculatorModal'; /* ===== ECONOMIC ORDER QUANTITY POP-UP ===== */
 import Settings from '../Settings/Settings'; /* ===== SETTINGS ===== */
 import Profile from '../Profile/profile'; /* ===== PROFILE ===== */
 import Staffs from '../Staffs/staffs'; /* ===== STAFFS ===== */
@@ -539,6 +540,8 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   const mainContentRef = useRef(null);
   const viewScrollPositions = useRef({});
   const [handoff, setHandoff] = useState(() => readSavedEoqHandoff(user?.id)); /* ===== HANDOFF ===== */
+  /* Economic Order Quantity pop-up (2026-12-05): { request, key } while open. */
+  const [calculatorPopup, setCalculatorPopup] = useState(null);
   const [safetyStock, setSafetyStock] = useState(SAFETY_STOCK_DEFAULTS); /* ===== SAFETY STOCK ===== */
   const [policyLoading, setPolicyLoading] = useState(true);
   const [policyError, setPolicyError] = useState('');
@@ -987,6 +990,15 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   };
 
   const handleNavigate = (requestedView, payload = null, { fromHistory = false } = {}) => {
+    /* 2026-12-05 (team): 'Auto-Calculator' (Reorder List "Calculate Now", Stock
+       Control's shortcut, Forecasting "Compute Order Quantity") opens the
+       Economic Order Quantity pop-up on the page the user is on — no tab change. */
+    if (requestedView === 'Auto-Calculator') {
+      if (canAccess('Auto-Calculator')) {
+        setCalculatorPopup((previous) => ({ request: payload || {}, key: (previous?.key || 0) + 1 }));
+      }
+      return;
+    }
     // The calculator now lives inside Forecasting (Economic Order Quantity
     // tab). "Order Now" and the Stock Control shortcut still asks for
     // 'Auto-Calculator': open Forecasting with that product instead.
@@ -1585,7 +1597,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                     catalogRevision={policyRefreshKey}
                     onInventoryChanged={() => setPolicyRefreshKey((key) => key + 1)}
                     currentUserName={user?.name || ''}
-                    canComputeEoq={canAccess('Auto-Calculator') && canAccess('Forecasting')}
+                    canComputeEoq={canAccess('Auto-Calculator')}
                     canClearStock={can('stock.clear')}
                     canAddStock={can('stock.create')}
                     canEditStock={can('stock.edit')}
@@ -1603,10 +1615,9 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                     safetyStock={safetyStock}
                     catalogRevision={policyRefreshKey}
                     canComputeEoq={canAccess('Auto-Calculator')}
-                    /* "Calculate Now" opens the calculator tab INSIDE Forecasting,
-                       so it also needs Forecasting (2026-11-10). The Restock
-                       Report only needs the calculator box. */
-                    canOpenCalculator={canAccess('Auto-Calculator') && canAccess('Forecasting')}
+                    /* 2026-12-05: "Calculate Now" opens the calculator pop-up on this
+                       page, so only the calculator box is needed (was + Forecasting). */
+                    canOpenCalculator={canAccess('Auto-Calculator')}
                     canNotify={can('reorder.notify')}
                     canManageRequests={can('reorder.requests')}
                     canReceive={can('reorder.receive')}
@@ -1705,6 +1716,21 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
             </main>
         </div>
       </div>
+      {calculatorPopup && canAccess('Auto-Calculator') && (
+        <CalculatorModal
+          key={calculatorPopup.key}
+          request={calculatorPopup.request}
+          onClose={() => setCalculatorPopup(null)}
+          currentUser={user?.name || ''}
+          currentUserId={user?.id || ''}
+          safetyStock={safetyStock}
+          catalogRevision={policyRefreshKey}
+          allowSaveCosts={can('calculator.save_costs')}
+          canViewHistory={can('calculator.history')}
+          canExport={can('calculator.export')}
+        />
+      )}
+
       {isLogoModalOpen && isSuperAdminUser && createPortal(
         <div className="logout-confirm-overlay" onClick={closeLogoModal}>
           <section

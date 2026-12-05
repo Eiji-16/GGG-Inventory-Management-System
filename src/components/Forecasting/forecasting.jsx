@@ -8,7 +8,6 @@ import './forecasting.css';
 import apiFetch from '../../apiFetch';
 import exportReportWorkbook, { printReportPdf } from '../../utils/exportReportWorkbook';
 import PastSalesPanel from './pastSales';
-import AutoCalculator from '../AutoCalculator/autoCal';
 import CustomSelect from './CustomSelect';
 import ProductSearchPicker from './ProductSearchPicker';
 import EventRangeCalendar, { formatEventDate } from './EventRangeCalendar';
@@ -280,13 +279,9 @@ export default function DemandForecastDesign({
   canExportEoq = true,
 }) {
   const [view, setView] = useState('forecast');
-  // What the Economic Order Quantity tab should fill in (forecast or Order Now).
-  const [eoqHandoff, setEoqHandoff] = useState(null);
   const [products, setProducts] = useState([]);
   const [productId, setProductId] = useState('');
   const [productSearch, setProductSearch] = useState('');
-  // Where the calculator puts its intro line and History button (2026-11-07).
-  const [eoqHeaderSlot, setEoqHeaderSlot] = useState(null);
   const [selectedPeriodType, setSelectedPeriodType] = useState('month');
   const [history, setHistory] = useState(null);
   const [forecast, setForecast] = useState(null);
@@ -411,15 +406,13 @@ export default function DemandForecastDesign({
       setView('forecast');
       return;
     }
-    if (!handoff?.productId || !canComputeEoq) return;
-    setProductId(String(handoff.productId));
-    setEoqHandoff(handoff);
-    setView('eoq');
-  }, [handoff, canComputeEoq]);
+    /* 2026-12-05: the calculator is a pop-up now (landingPage.jsx), so a
+       calculator handoff never comes here; an old saved one only picks the product. */
+    if (handoff?.productId) setProductId(String(handoff.productId));
+  }, [handoff]);
 
   const chooseProduct = useCallback((value) => {
     onClearEoqHandoff?.();
-    setEoqHandoff(null);
     setProductId(value);
   }, [onClearEoqHandoff]);
 
@@ -494,8 +487,9 @@ export default function DemandForecastDesign({
       return;
     }
 
-    // Same page: open the Economic Order Quantity tab with this forecast.
-    setEoqHandoff({
+    // 2026-12-05: opens the Economic Order Quantity pop-up with this forecast
+    // (the calculator tab was removed from Forecasting).
+    onNavigate?.('Auto-Calculator', {
       type: 'forecast-eoq',
       productId: selectedProduct.id,
       productName: selectedProduct.name,
@@ -514,7 +508,6 @@ export default function DemandForecastDesign({
       source: 'forecast',
       createdAt: new Date().toISOString(),
     });
-    setView('eoq');
   };
 
   /* ===== EXPORT ===== */
@@ -752,11 +745,6 @@ export default function DemandForecastDesign({
               Past Sales
             </button>
             )}
-            {canComputeEoq && (
-            <button type="button" role="tab" aria-selected={view === 'eoq'} className={view === 'eoq' ? 'is-active' : ''} onClick={() => setView('eoq')}>
-              Economic Order Quantity
-            </button>
-            )}
             <button type="button" role="tab" aria-selected={view === 'seasonal'} className={view === 'seasonal' ? 'is-active' : ''} onClick={() => setView('seasonal')}>
               Seasonal Adjustments
               {events.filter((event) => event.status === 'Active').length > 0 && (
@@ -765,41 +753,8 @@ export default function DemandForecastDesign({
             </button>
           </div>
 
-          {/* ===== ECONOMIC ORDER QUANTITY (the former calculator page) =====
-              Same calculator, same formula; the product is picked here once. */}
-          {view === 'eoq' && canComputeEoq && (
-            <div className="fx-layout fx-eoq-layout">
-              <div className="fx-toolbar">
-                {/* Product search on the right (2026-11-10), same as Sales Forecasting. */}
-                <ProductSearchPicker
-                  id="eoq-product"
-                  label="Search"
-                  products={products}
-                  value={productId || ''}
-                  disabled={loadingProducts}
-                  onChange={(value) => chooseProduct(String(value))}
-                />
-                <div className="fx-eoq-header-slot" ref={setEoqHeaderSlot} />
-              </div>
-              <AutoCalculator
-                embedded
-                headerSlot={eoqHeaderSlot}
-                productId={productId}
-                onNavigate={onNavigate}
-                handoff={eoqHandoff}
-                onClearHandoff={() => { setEoqHandoff(null); onClearEoqHandoff?.(); }}
-                currentUser={currentUser}
-                currentUserId={currentUserId}
-                {...(safetyStock ? { safetyStock } : {})}
-                catalogRevision={catalogRevision}
-                allowSaveCosts={canSaveEoqCosts}
-                canViewHistory={canViewEoqHistory}
-                canExport={canExportEoq}
-                canOpenForecasting={false}
-              />
-            </div>
-          )}
-
+          {/* 2026-12-05 (team): the Economic Order Quantity tab was removed — the
+              calculator opens as a pop-up from "Compute Order Quantity". */}
           {view === 'forecast' && (
             <div className="fx-layout">
               {/* ===== TOOLBAR ===== */}
@@ -1013,7 +968,7 @@ export default function DemandForecastDesign({
                 </div>
                 {forecast && canComputeEoq && (
                   <p className="fx-handoff">
-                    Opens the Economic Order Quantity tab with {annualDemand.toLocaleString()} units/year as annual demand
+                    Opens the Economic Order Quantity calculator with {annualDemand.toLocaleString()} units/year as annual demand
                     {' '}(base forecast × {annualDetail?.periodsPerYear ?? annualPeriods}{yearlyEventPct ? ', each seasonal event only on its own dates' : ''}).
                     {' '}<span title="The forecast answers 'how many will we SELL in a month'. The Economic Order Quantity answers 'how many should we BUY each time we restock' (it usually covers more than one month, so the two numbers are not the same).">
                       Forecast = units sold per month · Economic Order Quantity = units bought per purchase, so they are different numbers.
