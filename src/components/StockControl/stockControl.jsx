@@ -318,6 +318,9 @@ function StockControl({
      and show only one user's entries. '' = all users. */
   const [historySelected, setHistorySelected] = useState(new Set());
   const [historyUser, setHistoryUser] = useState('');
+  /* "New" entries (2026-12-05, team): highlighted until this user reads them —
+     click the row, or "Mark all as read". Saved per user on the server. */
+  const [readState, setReadState] = useState(null);   // { readAt, readIds: Set }
   const [query, setQuery] = useState('');
   const [showActivity, setShowActivity] = useState(false);
   const [activityLog, setActivityLog] = useState([]);
@@ -876,6 +879,15 @@ function StockControl({
   const chooseRows = (next) => { setRowsChoice(next); setPage(1); setHistoryPage(1); };
   // A new search or sort starts again at page 1.
   useEffect(() => { setPage(1); setHistoryPage(1); }, [query, sortBy, sortDir, historyUser]);
+  // "New" entries: this user's read state, loaded once (2026-12-05).
+  useEffect(() => {
+    let active = true;
+    fetch('/api/stock-read', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => { if (active && data) setReadState({ readAt: data.readAt, readIds: new Set(data.readIds || []) }); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   // History ticks only count for entries that still show (search / user filter).
   useEffect(() => {
     const shown = new Set(historyRows.map(({ id }) => id));
@@ -1161,6 +1173,33 @@ function StockControl({
   /* ===== HISTORY: TICK SEVERAL ENTRIES (2026-12-05) =====
      "Select all" = the entries on this page that can be deleted (entries of a
      deleted product are kept as history only). */
+  const readAtTime = readState?.readAt ? new Date(readState.readAt).getTime() : null;
+  const isNewEntry = (row) => readAtTime !== null && row.createdAt
+    && new Date(row.createdAt).getTime() > readAtTime && !readState.readIds.has(row.id);
+  const newEntryCount = readAtTime === null ? 0 : stockFromDatabase.filter((row) => isNewEntry(row)).length;
+  const saveRead = async (body) => {
+    try {
+      const response = await apiFetch('/api/stock-read', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setReadState({ readAt: data.readAt, readIds: new Set(data.readIds || []) });
+      }
+    } catch { /* stays highlighted; the next click tries again */ }
+  };
+  const markEntryRead = (row) => {
+    if (!isNewEntry(row)) return;
+    setReadState((prev) => (prev ? { ...prev, readIds: new Set(prev.readIds).add(row.id) } : prev));
+    saveRead({ id: row.id });
+  };
+  const markAllRead = () => {
+    setReadState((prev) => (prev ? { readAt: new Date().toISOString(), readIds: new Set() } : prev));
+    saveRead({ all: true });
+  };
+
   const historyTickableRows = historyPageRows.filter(({ row }) => !row.productDeleted);
   const historyAllSelected = historyTickableRows.length > 0
     && historyTickableRows.every(({ id }) => historySelected.has(id));
@@ -2102,6 +2141,7 @@ function StockControl({
           </button>
           <button type="button" role="tab" aria-selected={view === 'history'} className={view === 'history' ? 'is-active' : ''} onClick={() => setView('history')}>
             <History size={13} aria-hidden="true" /> History
+            {newEntryCount > 0 && <span className="sc-new-count" aria-label={`${newEntryCount} new`}>{newEntryCount}</span>}
           </button>
         </div>
 
@@ -2196,7 +2236,7 @@ function StockControl({
               value={historyUser}
               onChange={setHistoryUser}
               ariaLabel="Filter by user"
-              searchable={historyUserOptions.length > 8}
+              searchable
               searchPlaceholder="Search users…"
               options={historyUserOptions}
             />
@@ -2228,6 +2268,17 @@ function StockControl({
           >
             <p>Clear stock ({selectedProductIds.length})</p>
             <Eraser size={12} />
+          </button>
+        )}
+        {view === 'history' && newEntryCount > 0 && (
+          <button
+            className="sc-add-btn sc-mark-read-btn"
+            onClick={markAllRead}
+            type="button"
+            title={`${newEntryCount} new entr${newEntryCount === 1 ? 'y' : 'ies'} since you last read the history. Click a row to mark only that one.`}
+          >
+            <Check size={12} strokeWidth={3} aria-hidden="true" />
+            <p>Mark all as read ({newEntryCount})</p>
           </button>
         )}
         {canAddStock && (
@@ -2696,7 +2747,16 @@ function StockControl({
               const after = variantData.afterById.get(id) ?? 0;
               const before = after - change;
               return (
-                <tr key={id} className={historySelected.has(id) ? 'is-selected' : undefined}>
+                <tr
+                  key={id}
+                  className={`${historySelected.has(id) ? 'is-selected' : ''}${isNewEntry(stock) ? ' is-new' : ''}`.trim() || undefined}
+                  onClick={(event) => {
+                    // Clicking a new row marks it as read (not when ticking or deleting).
+                    if (event.target.closest('button, input, a')) return;
+                    markEntryRead(stock);
+                  }}
+                  title={isNewEntry(stock) ? 'New since you last read the history — click to mark as read' : undefined}
+                >
                   {canDeleteStock && (
                     <td className="sc-td-check m-keep">
                       {!stock.productDeleted && (
@@ -2709,7 +2769,10 @@ function StockControl({
                       )}
                     </td>
                   )}
-                  <td className="sc-td-nowrap" data-label="Date & time">{entryWhen(stock)}</td>
+                  <td className="sc-td-nowrap" data-label="Date & time">
+                    {isNewEntry(stock) && <span className="sc-new-pill">New</span>}
+                    {entryWhen(stock)}
+                  </td>
                   <td className="sc-td-left m-title" data-label="Product">
                     {stock.productName}
                     {stock.productDeleted && <small className="sc-deleted-tag"> (deleted product)</small>}

@@ -1058,6 +1058,11 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
     if (backView) window.history.back();   // the browser history move opens that tab (see popstate below)
     else handleNavigate('Dashboard');
   };
+  /* Forward (2026-12-05): the tab the user went back from, if any (like a browser). */
+  const forwardView = tabTrail.current[currentStep + 1] && canAccess(tabTrail.current[currentStep + 1])
+    ? tabTrail.current[currentStep + 1]
+    : null;
+  const goForward = () => { if (forwardView) window.history.forward(); };
 
   /* Browser Back / Forward and the phone's back gesture (2026-12-03). */
   const navigateRef = useRef(handleNavigate);
@@ -1317,11 +1322,17 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                 <Menu size={18} />
               </button>
 
-              {/* ===== BACK BUTTON (2026-12-03, panel) — every tab except the Dashboard =====
-                  Goes back to the tab the user came from, or to the Dashboard. */}
-              {activeView !== 'Dashboard' && (
-                <BackButton onBack={goBack} targetName={VIEW_NAMES[backView] || 'Dashboard'} />
-              )}
+              {/* ===== BACK / FORWARD (2026-12-03 panel; 2026-12-05 redesign) =====
+                  ‹ goes back to the tab the user came from (or the Dashboard);
+                  › goes forward again after Back. On the Dashboard, ‹ works only
+                  when there is an earlier tab. */}
+              <BackButton
+                onBack={goBack}
+                targetName={VIEW_NAMES[backView] || 'Dashboard'}
+                canBack={activeView !== 'Dashboard' || Boolean(backView)}
+                onForward={goForward}
+                forwardName={forwardView ? VIEW_NAMES[forwardView] || forwardView : null}
+              />
 
               <div className="page-title-row">
                 <p>

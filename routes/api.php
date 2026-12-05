@@ -43,6 +43,9 @@ Route::middleware(['web', 'auth', 'active'])->group(function (): void {
     // One product's price batches today (Stock Control → Movement History, 2026-12-04).
     Route::get('/price-batches', [ReportController::class, 'priceBatches'])->middleware('feature:stock.view|reorder.view');
     Route::get('/stock-activities', [StockMovementController::class, 'activities'])->middleware('feature:stock.history');
+    // "New" entries highlighted in Stock Control → History, per user (2026-12-05).
+    Route::get('/stock-read', [\App\Http\Controllers\StockReadController::class, 'show'])->middleware('feature:stock.view');
+    Route::put('/stock-read', [\App\Http\Controllers\StockReadController::class, 'update'])->middleware('feature:stock.view');
     Route::get('/safety-stock', [SafetyStockController::class, 'index']);
 
     // Stock Control — each action has its own Role Access box.

@@ -2879,7 +2879,42 @@
 /* ===== PRICE CELL — editable like QTY (2026-12-05, team) ===== */
 .sc-price-control { gap: 0.3rem; }
 .sc-price-symbol { font-size: 11px; color: var(--text-muted); }
-.sc-table .sc-qty-input.sc-price-input { width: 4.4rem; text-align: right; padding-right: 0.4rem; }
+.sc-table .sc-qty-input.sc-price-input { width: 4.4rem; text-align: center; padding: 0 0.25rem; }
 @media (max-width: 640px) {
     .sc-table .sc-qty-input.sc-price-input { width: 3.9rem; }
 }
+
+/* ===== NEW ENTRIES IN HISTORY (2026-12-05, team) =====
+   Highlighted until read: click the row, or "Mark all as read". */
+.sc-history-table tbody tr.is-new { cursor: pointer; }
+.sc-history-table tbody tr.is-new td { background: color-mix(in srgb, var(--accent, #e8c547) 11%, transparent); }
+.sc-history-table tbody tr.is-new:hover td { background: color-mix(in srgb, var(--accent, #e8c547) 17%, transparent); }
+.sc-new-pill {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    color: var(--text-primary);
+    background: color-mix(in srgb, var(--accent, #e8c547) 30%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent, #e8c547) 55%, transparent);
+    vertical-align: 1px;
+}
+.sc-new-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    margin-left: 5px;
+    padding: 0 4px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #1a1a1a;
+    background: var(--accent, #e8c547);
+}
+.sc-mark-read-btn { gap: 6px; white-space: nowrap; }
+.sc-mark-read-btn p { margin: 0; }
