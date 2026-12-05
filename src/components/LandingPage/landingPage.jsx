@@ -1549,6 +1549,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                     canViewSuppliers={can('suppliers.view')}
                     canManageSuppliers={can('suppliers.manage')}
                     canMarkReplaced={isSuperAdminRole}
+                    canImportProducts={isSuperAdminRole}
                   />
                 </div>
               )}

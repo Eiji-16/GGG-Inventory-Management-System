@@ -11,6 +11,7 @@ import apiFetch from '../../apiFetch';
 import exportReportWorkbook from '../../utils/exportReportWorkbook';
 import { buildTablePdf, downloadBlob } from '../../utils/simplePdf';
 import ExportMenu from '../ExportMenu/ExportMenu';
+import ProductImport from './ProductImport';
 import useFillToBottom from '../../utils/fillToBottom';
 import RowsPicker, { useRowsChoice, rowsFor } from '../RowsPicker/RowsPicker';
 import { uiZoom } from '../../fontSize';
@@ -212,6 +213,8 @@ function ProductSupplier({
   canManageSuppliers = true,
   // Super Admin only: mark a product as being replaced by a newer one (2026-12-04).
   canMarkReplaced = false,
+  // Super Admin only: import many products from Excel (2026-12-05, Phase 13).
+  canImportProducts = false,
   dataRevision = 0,
   handoff = null,
 }) {
@@ -855,6 +858,12 @@ function ProductSupplier({
             <X size={12} aria-hidden="true" />
             <span className="ps-sr-only"> (remove category filter)</span>
           </button>
+        )}
+        {canImportProducts && (
+          <ProductImport
+            suppliers={suppliers}
+            onImported={() => { setProductsRetry((n) => n + 1); onCatalogChange?.(); }}
+          />
         )}
         {canExportProducts && (
         <ExportMenu

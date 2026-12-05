@@ -56,6 +56,8 @@ Route::middleware(['web', 'auth', 'active'])->group(function (): void {
 
     // Products & Suppliers
     Route::post('/products', [ProductController::class, 'store'])->middleware('feature:products.create');
+    // Overall product import from Excel (2026-12-05, Phase 13): Super Admin only; commit=false = preview.
+    Route::post('/products/import', [\App\Http\Controllers\ProductImportController::class, 'import'])->middleware('role:super_admin');
     Route::match(['put', 'patch'], '/products/{product}', [ProductController::class, 'update'])->middleware('feature:products.edit');
     Route::delete('/products/{product}', [ProductController::class, 'destroy'])->middleware('feature:products.delete');
     // The supplier list is also needed by the Add/Edit Product form.
