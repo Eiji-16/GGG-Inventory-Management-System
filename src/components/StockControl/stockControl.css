@@ -2918,3 +2918,21 @@
 }
 .sc-mark-read-btn { gap: 6px; white-space: nowrap; }
 .sc-mark-read-btn p { margin: 0; }
+
+/* ===== PINNED ACTIONS CELL FOLLOWS EVERY ROW HIGHLIGHT (2026-12-05, team) =====
+   The Actions column is pinned on a solid background (--sc-cell), so a row
+   tint stopped at that column ("the highlight gets cut"). Every row tint now
+   also sets --sc-cell, so the pinned cell shows the same colour. */
+@media (min-width: 901px) {
+    /* History: new entries (and their hover) and ticked rows. */
+    .sc-history-table tbody tr.is-new { --sc-cell: color-mix(in srgb, var(--accent, #e8c547) 11%, var(--bg-card)); }
+    .sc-history-table tbody tr.is-new:hover { --sc-cell: color-mix(in srgb, var(--accent, #e8c547) 17%, var(--bg-card)); }
+    .sc-history-table tbody tr.is-selected > td,
+    .sc-history-table tbody tr.is-selected > td.sc-td-actions {
+        background-color: var(--background-icon-active-color-theme) !important;
+    }
+    /* Stock tab: the Low tint uses the theme's colour, like the rest of the row. */
+    .sc-table tbody tr.sc-row-low { --sc-cell: color-mix(in srgb, var(--accent-med) 7%, var(--bg-card)); }
+    :root:is([data-theme="soft-white"], [data-theme="lavender"], [data-theme="citrus"], [data-theme="olive"]) .sc-table tbody tr.sc-row-critical { --sc-cell: color-mix(in srgb, var(--accent-low) 6%, var(--bg-card)); }
+    :root:is([data-theme="soft-white"], [data-theme="lavender"], [data-theme="citrus"], [data-theme="olive"]) .sc-table tbody tr.sc-row-outofstock { --sc-cell: color-mix(in srgb, var(--accent-low) 10%, var(--bg-card)); }
+}
