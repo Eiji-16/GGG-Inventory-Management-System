@@ -132,6 +132,9 @@ class RoleAccessService
         'autoCalculator' => 'reports.tab.order_quantity',
         'inventoryAging' => 'reports.tab.inventory_aging',
         'reorderPoint'   => 'reports.tab.reorder_point',
+        // Phase 12 (2026-12-05): the inventory KPIs use stock values, so they
+        // follow the Stock Summary box (no new Role Access box needed).
+        'inventoryKpis'  => 'reports.tab.stock_summary',
     ];
 
     /** Staff defaults = what Staff could do before Role Access existed. */

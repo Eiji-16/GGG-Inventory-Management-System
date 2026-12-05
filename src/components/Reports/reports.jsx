@@ -869,6 +869,18 @@ function buildTableTabs(report, sectionByKey, formatCurrency, isToday) {
   if (overstock) {
     tabs.push({ key: 'overstock', label: 'Overstock', reportKey: 'overstock', note: 'most over first', headers: overstock.headers, rows: overstock.rows });
   }
+  // Phase 12 (2026-12-05): at-risk stock from the PDF's last slide.
+  const atRisk = sectionByKey.get('inventoryKpis');
+  if (atRisk) {
+    tabs.push({
+      key: 'inventoryKpis',
+      label: 'At-Risk Stock',
+      reportKey: 'inventoryKpis',
+      note: 'aging and slow first',
+      headers: ['Product', 'Days', 'Sold', 'Sell-Through', 'Status'],
+      rows: atRisk.rows.map((r) => [r[0], r[3], r[4], r[5], r[7]]),
+    });
+  }
   const prices = sectionByKey.get('priceChanges');
   if (prices) {
     tabs.push({
@@ -1011,6 +1023,17 @@ function overstockNote(r) {
     r.replacedBy ? `Being replaced by ${r.replacedBy}` : null,
     r.trendingDown ? 'Sales trending down' : null,
   ].filter(Boolean).join(' · ') || '—';
+}
+
+/* One line with the PDF's KPIs (2026-12-05, Phase 12). */
+function kpiSummaryText(k, formatCurrency) {
+  return [
+    `Inventory turnover ${k.turnover != null ? `${k.turnover}×` : '—'}`,
+    `Sell-through ${k.sellThrough != null ? `${k.sellThrough}%` : '—'}`,
+    `Cost per unit ${k.costPerUnit != null ? formatCurrency(k.costPerUnit) : '—'}`,
+    `Aging over 90 days ${k.agingOver90Pct != null ? `${k.agingOver90Pct}%` : '—'}`,
+    `${Number(k.atRisk || 0)} at risk`,
+  ].join(' · ');
 }
 
 function buildSections(report, formatCurrency) {
@@ -1194,6 +1217,35 @@ function buildSections(report, formatCurrency) {
       ]),
       period ? `No product was above its maximum level on ${endDay}.` : 'No product is above its maximum level.');
   }
+  /* ===== INVENTORY KPIs (2026-12-05, Phase 12 — last slide of the PDF) =====
+     The server works out every number (price batches, First In, First Out):
+     turnover, sell-through, cost per unit, aging over 90 days, at-risk table. */
+  if (report?.inventoryKpis) {
+    const k = report.inventoryKpis.kpis || {};
+    const b = report.inventoryKpis.agingBuckets || {};
+    const when = period ? ` (${span})` : '';
+    add('inventoryKpis', 'Inventory KPIs and At-Risk Stock',
+      `${kpiSummaryText(k, formatCurrency)}${when}. Inventory turnover = cost of goods sold ÷ average stock value (cost of goods sold = stock value at the start + cost of Stock In − stock value at the end). Sell-through = units sold ÷ (units at the start + units received). Cost per unit = cost of Stock In ÷ units received. Aging = value of the batches older than 90 days ÷ total value (0–30 days ${formatCurrency(b['0-30'] || 0)} · 31–60 ${formatCurrency(b['31-60'] || 0)} · 61–90 ${formatCurrency(b['61-90'] || 0)} · over 90 ${formatCurrency(b['90+'] || 0)}). Status: Aging stock = oldest batch over 90 days; Slow moving = sell-through below 20%.`,
+      ['Product', 'Category', period ? `Stock on ${endDay}` : 'Stock', 'Oldest Batch (days)', 'Units Sold', 'Sell-Through', 'Value', 'Status'],
+      (report.inventoryKpis.rows || []).map((r) => [
+        r.product, r.category,
+        Number(r.stock).toLocaleString(),
+        r.ageDays,
+        Number(r.sold).toLocaleString(),
+        r.sellThrough != null ? `${r.sellThrough}%` : '—',
+        r.value != null ? formatCurrency(r.value) : '—',
+        r.status,
+      ]),
+      period ? `No stock on hand on ${endDay}.` : 'No stock on hand.');
+    add('sellThroughByCategory', 'Sell-Through by Category',
+      `Units sold ÷ (units at the start + units received) for each category${when}.`,
+      ['Category', 'Units Sold', 'Units Available', 'Sell-Through'],
+      (report.inventoryKpis.byCategory || []).map((c) => [
+        c.category, Number(c.sold).toLocaleString(), Number(c.available).toLocaleString(),
+        c.sellThrough != null ? `${c.sellThrough}%` : '—',
+      ]),
+      'No products found.');
+  }
   /* Two extra views made from the Stock Summary rows, so every card on the
      page opens a different report. */
   if (report?.stockSummary) {
@@ -1332,7 +1384,7 @@ const fileNameOf = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').re
    The server builds the reports for the chosen period, so the totals in the
    file match the period (nothing is only filtered on screen).
    Products by Category and Stock Health are made from the Stock Summary. */
-const SOURCE_SECTION = { categoryBreakdown: 'stockSummary', stockHealth: 'stockSummary', stockEntries: 'stockSummary', overstock: 'stockSummary', priceChanges: 'stockSummary' };
+const SOURCE_SECTION = { categoryBreakdown: 'stockSummary', stockHealth: 'stockSummary', stockEntries: 'stockSummary', overstock: 'stockSummary', priceChanges: 'stockSummary', sellThroughByCategory: 'inventoryKpis' };
 const PERIOD_NOTE = {
   priceChanges: 'Every new or edited price in the period (buying and selling), with the old and the new price.',
   stockEntries: 'One row per stock entry in the period, with its unit price and what changed (price, edit, correction).',
@@ -1342,6 +1394,8 @@ const PERIOD_NOTE = {
   overstock: 'Lists the products that were above their maximum level on the last day of the period (today\'s settings).',
   reorderPoint: 'Lists the products that were at or below their reorder point on the last day of the period.',
   inventoryAging: 'Ages the stock each product had on the last day of the period.',
+  inventoryKpis: 'Turnover, sell-through and cost per unit use the whole period; aging and the at-risk table use the stock on the last day.',
+  sellThroughByCategory: 'Units sold in the period ÷ (units at the start + units received in the period).',
   demandForecast: 'The forecast always looks ahead (this month). The file adds the units sold in the period.',
 };
 const DEFAULT_PERIOD_NOTE = 'Only the records inside the period go into the file.';

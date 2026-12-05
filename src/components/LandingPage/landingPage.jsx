@@ -550,6 +550,12 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   const [policyRefreshKey, setPolicyRefreshKey] = useState(0);
   /* Goes up whenever someone changes data on any computer (see AUTO-REFRESH). */
   const [dataRevision, setDataRevision] = useState(0);
+  /* ===== AUTO-REFRESH ONLY THE OPEN PAGE (2026-12-05, Phase 10) =====
+     When the data changes, only the page on screen reloads. A page opened
+     earlier but now hidden keeps the revision it last saw, and catches up
+     (one reload) when it is opened again. Before, every opened page reloaded
+     its data on every change, even while hidden. */
+  const seenRevisionRef = useRef({});
   const [notifications, setNotifications] = useState([]); /* ===== NOTIFICATION STATE ===== */
   const [reorderAlertCount, setReorderAlertCount] = useState(0); /* ===== SIDEBAR BADGE ===== */
   const notificationPreferenceKey = `ggg-inventory-notifications:${user?.id ?? user?.email ?? 'account'}`;
@@ -978,6 +984,13 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   };
 
   /* ===== NAVIGATION ===== */
+  const revisionFor = (view) => {
+    if (view === activeView || seenRevisionRef.current[view] === undefined) {
+      seenRevisionRef.current[view] = dataRevision;
+    }
+    return seenRevisionRef.current[view];
+  };
+
   const handleNavigate = (requestedView, payload = null, { fromHistory = false } = {}) => {
     // The calculator now lives inside Forecasting (Economic Order Quantity
     // tab). "Order Now" and the Stock Control shortcut still asks for
@@ -1516,7 +1529,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                     onNavigate={handleNavigate}
                     canOpen={canAccess}
                     fetchSummary={fetchDashboardSummary}
-                    dataRevision={dataRevision}
+                    dataRevision={revisionFor('Dashboard')}
                     isSuperAdmin={role === 'super_admin'}
                     safetyStock={safetyStock}
                     isActive={activeView === 'Dashboard'}
@@ -1527,7 +1540,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                 <div className="app-view-panel" hidden={activeView !== 'Product-Supplier'}>
                   <ProductSupplier
                     handoff={handoff}
-                    dataRevision={dataRevision}
+                    dataRevision={revisionFor('Product-Supplier')}
                     onCatalogChange={() => setPolicyRefreshKey((key) => key + 1)}
                     canAddProduct={can('products.create')}
                     canEditProduct={can('products.edit')}
@@ -1609,7 +1622,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                 <div className="app-view-panel" hidden={activeView !== 'Reports'}>
                   <ReportAnalytics
                     safetyStock={safetyStock}
-                    refreshKey={`${policyRefreshKey}-${dataRevision}`}
+                    refreshKey={`${policyRefreshKey}-${revisionFor('Reports')}`}
                     isActive={activeView === 'Reports'}
                     canTab={(key) => can(`reports.tab.${key}`)}
                     canExport={can('reports.export')}
@@ -1621,7 +1634,7 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                 <div className="app-view-panel" hidden={activeView !== 'Trash-Archive'}>
                   <TrashBin
                     isActive={activeView === 'Trash-Archive'}
-                    refreshKey={`${policyRefreshKey}-${dataRevision}`}
+                    refreshKey={`${policyRefreshKey}-${revisionFor('Trash-Archive')}`}
                     onRestored={() => setPolicyRefreshKey((key) => key + 1)}
                     restoreOnly={!isSuperAdminRole}
                   />

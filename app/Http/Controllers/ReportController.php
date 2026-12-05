@@ -79,6 +79,8 @@ class ReportController extends Controller
                 'autoCalculator' => fn () => $this->autoCalculatorLog($from, $to),
                 'inventoryAging' => fn () => $this->inventoryAgingAsOf($products, $stockLedger(), $to),
                 'reorderPoint'   => fn () => $this->reorderPointAsOf($products, $stockLedger()),
+                // Phase 12 (2026-12-05): KPIs from the professor's PDF.
+                'inventoryKpis'  => fn () => $this->inventoryKpis($products, $stockLedger(), $from, $to),
             ];
         } else {
             $builders = [
@@ -323,7 +325,16 @@ class ReportController extends Controller
          still wins for the whole stock.
        Worked out from the stock entries, so no new table is needed.
        @return array<int, array{lots: array, value: float, priced: int, unpriced: int, hasPrice: bool}> */
+    /** Speed (2026-12-05): the same batches asked twice in one request are worked out once. */
+    private array $priceLotsCache = [];
+
     private function priceLots($products, array $stockByProduct, ?Carbon $asOf = null): array
+    {
+        $cacheKey = ($asOf?->toDateString() ?? 'now').'|'.md5(json_encode($stockByProduct)).'|'.md5(implode(',', collect($products)->pluck('id')->all()));
+        return $this->priceLotsCache[$cacheKey] ??= $this->computePriceLots($products, $stockByProduct, $asOf);
+    }
+
+    private function computePriceLots($products, array $stockByProduct, ?Carbon $asOf = null): array
     {
         $fallback = $this->unitCosts($products, $asOf);   // product cost, else latest Stock In price
         // One product (Stock Control's Movement History): read only its entries.
@@ -1147,6 +1158,139 @@ class ReportController extends Controller
 
         return ['rows' => $rows];
     }
+    /* ===== INVENTORY KPIs (2026-12-05, Phase 12 — last slide of the PDF) =====
+       For the period (the screen: last 8 weeks; exports: any period):
+       - Cost of goods sold = stock value at the start + cost of Stock In in
+         the period − stock value at the end (the standard accounting formula;
+         values use the price batches, First In, First Out).
+       - Inventory turnover = cost of goods sold ÷ average stock value
+         ((start + end) ÷ 2). "2.5×" = the average stock was sold 2.5 times.
+       - Sell-through rate = units sold ÷ (units at the start + units
+         received) × 100 — the share of the stock that was available in the
+         period that got sold (never above 100%).
+       - Cost per unit = cost of Stock In ÷ units received (priced entries).
+       - Aging inventory over 90 days = value of the batches still on hand
+         that arrived more than 90 days before the last day ÷ total value.
+       - At-risk table: each product in stock, oldest batch age, units sold,
+         sell-through, value; status Aging stock (oldest batch > 90 days),
+         Slow moving (sell-through below 20%), else Healthy.
+       Corrections are not sales or purchases. No new table. */
+    public const AT_RISK_AGE_DAYS = 90;
+    public const SLOW_SELL_THROUGH_PCT = 20.0;
+
+    private function inventoryKpis($products, array $ledger, Carbon $from, Carbon $to): array
+    {
+        $endLots = $this->priceLots($products, array_map(fn ($l) => $l['end'], $ledger), $to);
+        $startLots = $this->priceLots($products, array_map(fn ($l) => max(0, $l['start']), $ledger), $from->copy()->subDay());
+
+        // Cost of every Stock In inside the period (corrections excluded).
+        $purchases = StockMovement::query()
+            ->where('movement_type', 'in')
+            ->where('is_adjustment', false)
+            ->where('movement_date', '>=', $from->toDateString())
+            ->where('movement_date', '<', $to->copy()->addDay()->toDateString())
+            ->where('unit_price', '>', 0)
+            ->selectRaw('product_id, SUM(qty) as units, SUM(qty * unit_price) as cost')
+            ->groupBy('product_id')
+            ->get()
+            ->keyBy('product_id');
+
+        $startValue = 0.0;
+        $endValue = 0.0;
+        $purchaseCost = 0.0;
+        $pricedReceived = 0;
+        $unitsStart = 0;
+        $unitsIn = 0;
+        $unitsOut = 0;
+        $buckets = ['0-30' => 0.0, '31-60' => 0.0, '61-90' => 0.0, '90+' => 0.0];
+        $categories = [];
+        $rows = [];
+
+        foreach ($products as $p) {
+            $l = $ledger[$p->id];
+            $startValue += $startLots[$p->id]['value'];
+            $endValue += $endLots[$p->id]['value'];
+            $bought = $purchases->get($p->id);
+            if ($bought) {
+                $purchaseCost += (float) $bought->cost;
+                $pricedReceived += (int) $bought->units;
+            }
+            $available = max(0, $l['start']) + $l['in'];
+            $unitsStart += max(0, $l['start']);
+            $unitsIn += $l['in'];
+            $unitsOut += $l['out'];
+
+            $category = $p->category ?: '—';
+            $categories[$category] ??= ['category' => $category, 'sold' => 0, 'available' => 0];
+            $categories[$category]['sold'] += $l['out'];
+            $categories[$category]['available'] += $available;
+
+            $stock = (int) $l['end'];
+            if ($stock <= 0) {
+                continue;
+            }
+            // Age of each batch still on hand, on the period's last day.
+            $created = $p->created_at ? Carbon::parse($p->created_at->toDateString()) : $to->copy();
+            $oldest = 0;
+            foreach ($endLots[$p->id]['lots'] as $lot) {
+                $since = $lot['since'] ? Carbon::parse($lot['since']) : $created;
+                $age = max(0, (int) $since->diffInDays($to, false));
+                $oldest = max($oldest, $age);
+                $lotValue = $lot['price'] !== null ? $lot['qty'] * $lot['price'] : 0.0;
+                $bucket = $age > 90 ? '90+' : ($age > 60 ? '61-90' : ($age > 30 ? '31-60' : '0-30'));
+                $buckets[$bucket] += $lotValue;
+            }
+            $sellThrough = $available > 0 ? round($l['out'] / $available * 100, 1) : null;
+            $status = $oldest > self::AT_RISK_AGE_DAYS
+                ? 'Aging stock'
+                : ($sellThrough !== null && $sellThrough < self::SLOW_SELL_THROUGH_PCT ? 'Slow moving' : 'Healthy');
+            $rows[] = [
+                'productId'   => $p->code,
+                'product'     => $p->name,
+                'category'    => $category,
+                'stock'       => $stock,
+                'ageDays'     => $oldest,
+                'sold'        => $l['out'],
+                'sellThrough' => $sellThrough,
+                'value'       => $endLots[$p->id]['hasPrice'] ? $endLots[$p->id]['value'] : null,
+                'status'      => $status,
+            ];
+        }
+
+        $order = ['Aging stock' => 0, 'Slow moving' => 1, 'Healthy' => 2];
+        usort($rows, fn ($a, $b) => [$order[$a['status']], -($a['value'] ?? 0)] <=> [$order[$b['status']], -($b['value'] ?? 0)]);
+
+        $cogs = max(0.0, $startValue + $purchaseCost - $endValue);
+        $average = ($startValue + $endValue) / 2;
+        $totalAged = array_sum($buckets);
+
+        $byCategory = array_values(array_map(fn ($c) => $c + [
+            'sellThrough' => $c['available'] > 0 ? round($c['sold'] / $c['available'] * 100, 1) : null,
+        ], $categories));
+        usort($byCategory, fn ($a, $b) => ($b['sellThrough'] ?? -1) <=> ($a['sellThrough'] ?? -1));
+
+        return [
+            'kpis' => [
+                'costOfGoodsSold'    => round($cogs, 2),
+                'startValue'         => round($startValue, 2),
+                'endValue'           => round($endValue, 2),
+                'purchaseCost'       => round($purchaseCost, 2),
+                'averageValue'       => round($average, 2),
+                'turnover'           => $average > 0 ? round($cogs / $average, 2) : null,
+                'unitsSold'          => $unitsOut,
+                'unitsReceived'      => $unitsIn,
+                'unitsAtStart'       => $unitsStart,
+                'sellThrough'        => ($unitsStart + $unitsIn) > 0 ? round($unitsOut / ($unitsStart + $unitsIn) * 100, 1) : null,
+                'costPerUnit'        => $pricedReceived > 0 ? round($purchaseCost / $pricedReceived, 2) : null,
+                'agingOver90Pct'     => $totalAged > 0 ? round($buckets['90+'] / $totalAged * 100, 1) : null,
+                'atRisk'             => count(array_filter($rows, fn ($r) => $r['status'] !== 'Healthy')),
+            ],
+            'agingBuckets' => array_map(fn ($v) => round($v, 2), $buckets),
+            'byCategory'   => $byCategory,
+            'rows'         => $rows,
+        ];
+    }
+
     /**
      * Inventory Aging on the last day of an export period (2026-12-03):
      * products with stock that day, aged from their latest Stock In on or
