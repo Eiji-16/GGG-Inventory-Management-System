@@ -171,22 +171,17 @@ function addressForView(view) {
   return window.location.pathname + window.location.search + hashForView(view);
 }
 
-/* ===== BACK BUTTON TRAIL (2026-12-03) =====
+/* ===== BACK / FORWARD TRAIL (2026-12-03; fresh every sign-in 2026-12-05) =====
    Each tab the user opens is one browser history step; the step number is
-   kept in history.state.gggIndex and the tab of each step in this list
-   (saved for this browser tab, so it survives a page refresh). The Back
-   button goes to the step before = the tab the user came from. */
-const TRAIL_KEY = 'ggg-tab-trail';
-function loadTrail() {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(TRAIL_KEY) || '[]');
-    return Array.isArray(saved) ? saved : [];
-  } catch { return []; }
-}
-function saveTrail(trail) {
-  try { sessionStorage.setItem(TRAIL_KEY, JSON.stringify(trail)); } catch { /* storage off: Back still works */ }
-}
-const historyStep = () => (typeof window !== 'undefined' && Number.isInteger(window.history.state?.gggIndex) ? window.history.state.gggIndex : 0);
+   kept in history.state.gggIndex and the tab of each step in this list.
+   2026-12-05 (team): the trail starts EMPTY at every sign-in (and page load):
+   no Back / Forward until a tab is opened. Each sign-in gets its own id
+   (history.state.gggSession), so steps from an earlier sign-in are ignored. */
+const TRAIL_KEY = 'ggg-tab-trail';   // old saved trail (before 2026-12-05) — only removed now
+const NAV_SESSION = { id: null };
+const historyStep = () => (typeof window !== 'undefined'
+  && window.history.state?.gggSession === NAV_SESSION.id
+  && Number.isInteger(window.history.state?.gggIndex) ? window.history.state.gggIndex : 0);
 
 function eoqHandoffStorageKey(userId) {
   return `ggg-inventory-forecast-eoq:${userId}`;
@@ -1029,14 +1024,20 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
     // tab. Moves that came from Back/Forward themselves do not add a step.
     if (!fromHistory && window.location.hash !== hashForView(view)) {
       const step = historyStep() + 1;
-      window.history.pushState({ gggView: view, gggIndex: step }, '', addressForView(view));
+      window.history.pushState({ gggView: view, gggIndex: step, gggSession: NAV_SESSION.id }, '', addressForView(view));
       tabTrail.current = [...tabTrail.current.slice(0, step), view];
-      saveTrail(tabTrail.current);
     }
   };
 
   /* Back button: the tab of the previous history step, or the Dashboard. */
-  const tabTrail = useRef(loadTrail());
+  // A new id for this sign-in / page load: the trail starts fresh (2026-12-05).
+  const navSessionRef = useRef(null);
+  if (navSessionRef.current === null) {
+    navSessionRef.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    NAV_SESSION.id = navSessionRef.current;
+    try { sessionStorage.removeItem(TRAIL_KEY); } catch { /* nothing to clear */ }
+  }
+  const tabTrail = useRef([]);
   const currentStep = historyStep();
   const backView = currentStep > 0 && tabTrail.current[currentStep - 1] && canAccess(tabTrail.current[currentStep - 1])
     ? tabTrail.current[currentStep - 1]
@@ -1068,7 +1069,17 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   const navigateRef = useRef(handleNavigate);
   navigateRef.current = handleNavigate;
   useEffect(() => {
-    const onHistoryMove = () => navigateRef.current(viewFromAddress(), null, { fromHistory: true });
+    const onHistoryMove = () => {
+      // A browser step from before this sign-in (2026-12-05): stay on this
+      // sign-in's first tab instead of walking into the old trail.
+      if (window.history.state?.gggSession !== NAV_SESSION.id) {
+        const start = tabTrail.current[0] || 'Dashboard';
+        window.history.replaceState({ gggView: start, gggIndex: 0, gggSession: NAV_SESSION.id }, '', addressForView(start));
+        navigateRef.current(start, null, { fromHistory: true });
+        return;
+      }
+      navigateRef.current(viewFromAddress(), null, { fromHistory: true });
+    };
     window.addEventListener('popstate', onHistoryMove);
     return () => window.removeEventListener('popstate', onHistoryMove);
   }, []);
@@ -1078,12 +1089,13 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
      tab part is removed, so the next sign-in starts on the Dashboard. */
   useEffect(() => {
     const step = historyStep();
-    if (window.location.hash !== hashForView(activeView) || window.history.state?.gggIndex !== step) {
-      window.history.replaceState({ ...(window.history.state || {}), gggView: activeView, gggIndex: step }, '', addressForView(activeView));
+    if (window.location.hash !== hashForView(activeView)
+      || window.history.state?.gggIndex !== step
+      || window.history.state?.gggSession !== NAV_SESSION.id) {
+      window.history.replaceState({ ...(window.history.state || {}), gggView: activeView, gggIndex: step, gggSession: NAV_SESSION.id }, '', addressForView(activeView));
     }
     if (tabTrail.current[step] !== activeView) {
       tabTrail.current = [...tabTrail.current.slice(0, step), activeView];
-      saveTrail(tabTrail.current);
     }
   }, [activeView]);
   useEffect(() => () => {
