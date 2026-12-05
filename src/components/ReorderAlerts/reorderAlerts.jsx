@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { shopTodayKey } from '../../utils/exportPeriod';
 import MarqueeText from '../../utils/marqueeText';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, BellRing, Calculator, Check, ClipboardList, FileText, PackageCheck, PackageX, Repeat, Search, TrendingDown, UserX } from 'lucide-react';
+import { AlertTriangle, BellRing, Calculator, Check, ClipboardList, FileText, PackageCheck, PackageX, Repeat, Search, TrendingDown, Truck, UserX } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import { PageToast } from '../../utils/toast';
 import './reorderAlerts.css';
@@ -10,6 +10,7 @@ import { reorderPointFor, safetyPointFor, statusPointsFor, SAFETY_STOCK_DEFAULTS
 import { buildForecastHandoff } from '../../utils/forecastHandoff';
 import BulkOrder from './bulkOrder';
 import ReceiveDelivery from './ReceiveDelivery';
+import Deliveries from './Deliveries';
 import MobileSelectBar from '../MobileSelectBar/MobileSelectBar';
 import SearchSuggestions from '../SearchSuggestions/SearchSuggestions';
 import { usePagedRows, RowsFooter } from '../RowsPicker/RowsPicker';
@@ -124,6 +125,15 @@ export default function ReorderAlerts({
   // "Mark as received": the product whose delivery is being recorded.
   const [receiveItem, setReceiveItem] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  /* ===== REORDER LIST | DELIVERIES (2026-12-05, team) =====
+     Like Stock Control's Stock | History: the second tab lists when products
+     arrived (with Undo) and what is still on the way, so the Reorder List
+     table is less crowded. */
+  const [view, setView] = useState('reorder');
+  const [deliveryTab, setDeliveryTab] = useState('received');
+  const [deliveryQuery, setDeliveryQuery] = useState('');
+  const [newDeliveries, setNewDeliveries] = useState(0);
+  const [deliveriesRevision, setDeliveriesRevision] = useState(0);
 
   /* ===== LIGHT UP A PRODUCT FROM THE DASHBOARD =====
      Clicking a product in the Dashboard's Reorder List card opens this page:
@@ -242,6 +252,33 @@ export default function ReorderAlerts({
     return { saved, expected, received, incoming, late, covers: Boolean(saved.coversReorderPoint) };
   };
 
+  /* Deliveries → Incoming: every saved Restock Report line still on the way. */
+  const incomingRows = useMemo(() => {
+    const byId = new Map(products.map((product) => [product.id, product]));
+    return Object.entries(savedReports)
+      .map(([id, saved]) => {
+        const product = byId.get(id);
+        const delivery = product ? deliveryFor(product) : null;
+        if (!delivery || delivery.incoming <= 0) return null;
+        return {
+          id,
+          name: product.name,
+          supplierName: product.supplierName,
+          product,
+          requestedAt: saved.savedAt,
+          expectedAt: delivery.expected,
+          requested: Number(saved.qty) || 0,
+          received: delivery.received,
+          incoming: delivery.incoming,
+          late: delivery.late,
+          lateDays: delivery.late && delivery.expected ? Math.max(0, daysBetween(delivery.expected, today)) : 0,
+          covers: delivery.covers,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => Number(b.late) - Number(a.late) || String(a.expectedAt || '').localeCompare(String(b.expectedAt || '')));
+  }, [products, savedReports]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* Cancel incoming stock (the delivery won't come) — system confirm window. */
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelBusy, setCancelBusy] = useState(false);
@@ -337,6 +374,8 @@ export default function ReorderAlerts({
       ? `Accomplished: ${qty} × ${name} received${proof}. It was added to today's Stock In entry in Stock Control.`
       : `Accomplished: ${qty} × ${name} received${proof}. A Stock In was recorded in Stock Control.`);
     setSelectedIds((prev) => { const next = new Set(prev); next.delete(id); return next; });
+    setDeliveriesRevision((n) => n + 1);
+    loadSavedReports();
     // The app-wide refresh also reloads this list; reload here only when
     // this page is used on its own.
     if (onStockChanged) onStockChanged(); else setReloadKey((key) => key + 1);
@@ -408,7 +447,7 @@ export default function ReorderAlerts({
     visible.forEach((item) => (allVisibleSelected ? next.delete(item.id) : next.add(item.id)));
     return next;
   });
-  const columnCount = canComputeEoq ? 8 : 7;
+  const columnCount = canComputeEoq ? 9 : 8;
   /* Restock Report (was "Bulk order"): 1 or more ticked products. */
   const BULK_MIN = 1;
   const canBulk = selectedAlerts.length >= BULK_MIN;
@@ -461,9 +500,43 @@ export default function ReorderAlerts({
       <div className="ra-card">
         <div className="ra-card-head">
           <div>
-            <h2>Reorder List</h2>
-            <p>Products that have reached their reorder point (safety stock + demand during lead time) and need restocking.</p>
+            <div className="ra-view-tabs" role="tablist" aria-label="Reorder List view">
+              <button type="button" role="tab" aria-selected={view === 'reorder'} className={view === 'reorder' ? 'is-active' : ''} onClick={() => setView('reorder')}>
+                <ClipboardList size={13} aria-hidden="true" /> Reorder List
+              </button>
+              <button type="button" role="tab" aria-selected={view === 'deliveries'} className={view === 'deliveries' ? 'is-active' : ''} onClick={() => setView('deliveries')}>
+                <Truck size={13} aria-hidden="true" /> Deliveries
+                {newDeliveries > 0 && <span className="ra-tab-count" aria-label={`${newDeliveries} new`}>{newDeliveries}</span>}
+              </button>
+            </div>
+            <p>{view === 'reorder'
+              ? 'Products that have reached their reorder point (safety stock + demand during lead time) and need restocking.'
+              : 'When products arrived (with Undo for a mis-click), and what is still on the way.'}</p>
           </div>
+          {view === 'deliveries' && (
+            <div className="ra-tools">
+              <div className="ra-filter" role="tablist" aria-label="Deliveries view">
+                <button type="button" role="tab" aria-selected={deliveryTab === 'received'} className={deliveryTab === 'received' ? 'is-active' : ''} onClick={() => setDeliveryTab('received')}>
+                  Received
+                </button>
+                <button type="button" role="tab" aria-selected={deliveryTab === 'incoming'} className={deliveryTab === 'incoming' ? 'is-active' : ''} onClick={() => setDeliveryTab('incoming')}>
+                  Incoming{incomingRows.length > 0 ? ` · ${incomingRows.length}` : ''}
+                </button>
+              </div>
+              <div className="ra-search xs-search">
+                <Search size={13} aria-hidden="true" />
+                <input
+                  autoComplete="off"
+                  type="search"
+                  placeholder="Search deliveries…"
+                  value={deliveryQuery}
+                  onChange={(e) => setDeliveryQuery(e.target.value)}
+                  aria-label="Search deliveries"
+                />
+              </div>
+            </div>
+          )}
+          {view === 'reorder' && (
           <div className="ra-tools">
             {/* Filter buttons first, then the search bar (one toolbar row). */}
             <div className="ra-filter" role="tablist" aria-label="Filter by status">
@@ -519,13 +592,30 @@ export default function ReorderAlerts({
               </button>
             )}
           </div>
+          )}
         </div>
 
         {error && <p className="ra-error" role="alert">{error}</p>}
         {/* Page messages show as a bottom-right pop-up (2026-11-06). */}
         <PageToast message={notice} type="info" onShown={() => setNotice('')} />
 
-        {canComputeEoq && (
+        {/* Kept mounted (hidden) so the tab can show how many deliveries are new. */}
+        <div hidden={view !== 'deliveries'}>
+          <Deliveries
+            tab={deliveryTab}
+            query={deliveryQuery}
+            incomingRows={incomingRows}
+            catalogRevision={`${catalogRevision}-${deliveriesRevision}`}
+            canUndo={canReceive}
+            canReceive={canReceive}
+            canCancel={canOpenCalculator}
+            onReceive={(item) => setReceiveItem(item)}
+            onCancel={(row) => { setCancelError(''); setCancelTarget({ ...row.product, incoming: row.incoming }); }}
+            onUndone={() => { loadSavedReports(); if (onStockChanged) onStockChanged(); else setReloadKey((key) => key + 1); }}
+            onNewCount={setNewDeliveries}
+          />
+        </div>
+        {view === 'reorder' && canComputeEoq && (
           <MobileSelectBar
             total={visible.length}
             count={selectedAlerts.length}
@@ -534,6 +624,7 @@ export default function ReorderAlerts({
             onClear={() => setSelectedIds(new Set())}
           />
         )}
+        {view === 'reorder' && (
         <div className="ra-table-scroll">
           <table className="ra-table m-folders">
             <thead>
@@ -548,6 +639,7 @@ export default function ReorderAlerts({
                 <th className="ra-left">Supplier</th>
                 <th>Current Stock</th>
                 <th>Reorder Point</th>
+                <th title="Units still on the way from a saved Restock Report (details in Deliveries → Incoming)">Incoming</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -587,6 +679,26 @@ export default function ReorderAlerts({
                   </td>
                   <td data-label="Current Stock" className="ra-num">{item.stock}</td>
                   <td data-label="Reorder Point" className="ra-num">{item.reorderPoint}</td>
+                  <td data-label="Incoming" className="ra-num">
+                    {(() => {
+                      /* 2026-12-05: one short line; the details live in Deliveries → Incoming. */
+                      const delivery = deliveryFor(item);
+                      if (!delivery || delivery.incoming <= 0) return <span className="ra-muted">—</span>;
+                      return (
+                        <button
+                          type="button"
+                          className="ra-incoming-link"
+                          onClick={() => { setView('deliveries'); setDeliveryTab('incoming'); }}
+                          title={`${delivery.received > 0 ? `${delivery.received} of ${delivery.saved.qty} arrived · ` : ''}requested ${reportDate(delivery.saved)}${delivery.expected ? ` · expected ${reportDate({ savedAt: delivery.expected })}` : ''}${delivery.covers ? ' · on hand + incoming is above the reorder point' : ''} — open Deliveries`}
+                        >
+                          <strong>{delivery.incoming.toLocaleString()}</strong>
+                          {delivery.late
+                            ? <span className="ra-late">Late</span>
+                            : delivery.expected ? <small>due {reportDate({ savedAt: delivery.expected })}</small> : null}
+                        </button>
+                      );
+                    })()}
+                  </td>
                   <td className="m-peek" data-label="Status">
                     <span className="ra-status-cell">
                       <span className="ra-status-row">
@@ -597,31 +709,6 @@ export default function ReorderAlerts({
                           <RequestNoteTip requests={requestsByProduct[item.id]} />
                         )}
                       </span>
-                      {(() => {
-                        const delivery = deliveryFor(item);
-                        if (!delivery) return null;
-                        const { saved, expected, received, incoming, late, covers } = delivery;
-                        return (
-                          <small className="ra-report-info" title={`Restock Report quantity ${saved.qty}${received ? ` · ${received} arrived so far` : ''}${saved.savedBy ? ` · saved by ${saved.savedBy}` : ''}${expected ? ` · expected delivery = requested + ${item.leadTimeDays}-day lead time` : ''}${covers ? ' · on hand + incoming is above the reorder point, so no new purchase is needed yet' : ''}`}>
-                            <FileText size={10} aria-hidden="true" />
-                            <span>
-                              Incoming {incoming.toLocaleString()}{received > 0 ? ` of ${Number(saved.qty).toLocaleString()} (${received.toLocaleString()} arrived)` : ''} · requested {reportDate(saved)}
-                              {expected ? ` · expected delivery ${reportDate({ savedAt: expected })}` : ''}
-                              {late && <span className="ra-late">Late</span>}
-                              {covers && <span className="ra-covered">Covers the reorder point</span>}
-                              {canOpenCalculator && (
-                                <button type="button" className="ra-cancel-incoming" onClick={() => { setCancelError(''); setCancelTarget({ ...item, incoming }); }} title="The delivery won't come: stop showing this incoming stock">
-                                  Cancel incoming
-                                </button>
-                              )}
-                            </span>
-                          </small>
-                        );
-                      })()}
-                      <small className="ra-arrival-info" title={item.lastArrival ? `Latest Stock In: ${dayLabel(item.lastArrival)}` : 'No Stock In recorded yet'}>
-                        <PackageCheck size={10} aria-hidden="true" />
-                        {item.lastArrival ? `Last arrival: ${dayLabel(item.lastArrival)} (${agoText(item.lastArrival)})` : 'Last arrival: none yet'}
-                      </small>
                       {/* ===== BEFORE RESTOCKING (2026-12-04, panel revision 3.1 — Sir Lester) =====
                          Both notes come from the server (/api/products). */}
                       {item.replacedBy && (
@@ -683,6 +770,7 @@ export default function ReorderAlerts({
             </tbody>
           </table>
         </div>
+        )}
         {notifyTarget && createPortal(
           <div className="ra-modal-overlay" onClick={() => !notifyBusy && setNotifyTarget(null)}>
             <form className="ra-modal" onClick={(event) => event.stopPropagation()} onSubmit={sendNotify} role="dialog" aria-modal="true" aria-labelledby="ra-notify-title">
@@ -740,7 +828,7 @@ export default function ReorderAlerts({
         )}
       </div>
       {/* Page bar under the box, like Products (2026-11-18). */}
-      {!loading && <RowsFooter pager={pager} noun={pager.total === 1 ? 'product' : 'products'} label="Products per page" className="rows-footer-outside" />}
+      {!loading && view === 'reorder' && <RowsFooter pager={pager} noun={pager.total === 1 ? 'product' : 'products'} label="Products per page" className="rows-footer-outside" />}
     </div>
   );
 }

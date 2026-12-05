@@ -82,7 +82,19 @@ class StockMovementController extends Controller
             // Phase 7 (2026-12-04): a partial delivery keeps the rest incoming.
             $code = Product::whereKey($movement->product_id)->value('code');
             if ($code) {
-                self::recordDelivery($code, (int) $request->input('qty'));
+                $delivery = self::recordDelivery($code, (int) $request->input('qty'));
+                // 2026-12-05 (Deliveries table + Undo): which incoming line this
+                // Stock In counted toward, so Undo can put it back to Incoming.
+                if ($delivery !== null) {
+                    ActivityLog::record('restock.delivery', "Delivery counted toward incoming stock — {$movement->product?->name} (+".(int) $request->input('qty').')', 'boxes', [
+                        'productId' => $code,
+                        'movementId' => $movement->id,
+                        'qty' => (int) $request->input('qty'),
+                        'line' => $delivery['line'],
+                        'receivedAfter' => $delivery['receivedAfter'],
+                        'closed' => $delivery['closed'],
+                    ]);
+                }
             }
         }
         $this->recordMovementActivity(
@@ -270,19 +282,21 @@ class StockMovementController extends Controller
      * log (for the calculated safety stock later). The purchase itself still
      * happens outside the system.
      */
-    public static function recordDelivery(string $code, int $qty): void
+    /** @return array{line: array, receivedAfter: int, closed: bool}|null  null = no incoming line for this product */
+    public static function recordDelivery(string $code, int $qty): ?array
     {
         $key = self::restockReportKey($code);
         $row = \App\Models\AppSetting::query()->whereKey($key)->first();
         if ($row === null || $qty <= 0) {
-            return;
+            return null;
         }
         $value = json_decode((string) $row->value, true);
         if (! is_array($value)) {
             $row->delete();
 
-            return;
+            return null;
         }
+        $lineBefore = $value;
         $requested = max(0, (int) ($value['qty'] ?? 0));
         $received = max(0, (int) ($value['received'] ?? 0)) + $qty;
         $today = \App\Services\SalesForecastService::shopNow()->toDateString();
@@ -302,12 +316,14 @@ class StockMovementController extends Controller
                 'leadTimeDays' => $leadTime,
             ]);
 
-            return;
+            return ['line' => $lineBefore, 'receivedAfter' => $received, 'closed' => true];
         }
 
         $value['received'] = $received;
         $value['lastDeliveryAt'] = $today;
         \App\Models\AppSetting::put($key, json_encode($value));
+
+        return ['line' => $lineBefore, 'receivedAfter' => $received, 'closed' => false];
     }
 
     /**

@@ -97,6 +97,9 @@ Route::middleware(['web', 'auth', 'active'])->group(function (): void {
     Route::post('/reorder/receive', [StockMovementController::class, 'receive'])->middleware('feature:reorder.receive');
     Route::get('/stock-movements/{stockMovement}/proof', [StockMovementController::class, 'proof'])->middleware('feature:stock.view|reorder.receive');
     Route::get('/restock-report', [StockMovementController::class, 'restockReport'])->middleware('feature:reorder.view');
+    // Reorder List → Deliveries (2026-12-05): arrivals history + Undo.
+    Route::get('/deliveries', [\App\Http\Controllers\DeliveryController::class, 'index'])->middleware('feature:reorder.view');
+    Route::post('/deliveries/{stockMovement}/undo', [\App\Http\Controllers\DeliveryController::class, 'undo'])->middleware('feature:reorder.receive|stock.delete');
     Route::post('/restock-report', [StockMovementController::class, 'saveRestockReport'])->middleware('feature:calculator.use');
     // Cancel a product's incoming stock (2026-12-04, Phase 7): same roles that save the report.
     Route::delete('/restock-report/{code}', [StockMovementController::class, 'cancelIncoming'])->middleware('feature:calculator.use');
