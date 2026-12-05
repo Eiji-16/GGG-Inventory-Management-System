@@ -1062,6 +1062,9 @@ function buildSections(report, formatCurrency) {
         r.value != null ? formatCurrency(r.value) : '—',
         r.status,
       ]), 'No products found.');
+    /* 2026-12-05 (team: "remove a less important column, the pop-up is too wide"):
+       the pop-up hides Category (the Excel / PDF files keep it). */
+    sections[sections.length - 1].screenHide = ['Category'];
     /* Second table (2026-12-03, team request): one row per stock entry in the
        period, so a product shows once for each date it moved. */
     const changeInfo = entryChanges(report, formatCurrency);
@@ -1504,7 +1507,18 @@ function ListPanel({ items, label }) {
   );
 }
 
-function ReportModal({ section, canExport, onClose }) {
+function ReportModal({ section: fullSection, canExport, onClose }) {
+  /* Columns hidden on screen only (section.screenHide, 2026-12-05); exports use the full section. */
+  const section = useMemo(() => {
+    const hide = new Set(fullSection.screenHide || []);
+    if (!hide.size) return fullSection;
+    const keep = fullSection.headers.map((header, index) => (hide.has(header) ? -1 : index)).filter((index) => index >= 0);
+    return {
+      ...fullSection,
+      headers: keep.map((index) => fullSection.headers[index]),
+      rows: (fullSection.rows || []).map((row) => keep.map((index) => row[index])),
+    };
+  }, [fullSection]);
   const [openListRow, setOpenListRow] = useState(null);   // which row's full list is open (its first cell)
   // The column holding a name list (Stock Health products), or -1.
   const listColumn = (section.rows || []).reduce((found, row) => (found >= 0 ? found : row.findIndex((cell) => Array.isArray(cell))), -1);
@@ -1558,7 +1572,7 @@ function ReportModal({ section, canExport, onClose }) {
             <PageToast message={exportError} type="error" onShown={() => setExportError('')} />
           </div>
           <div className="r-modal-actions">
-            {canExport && <SectionExport section={section} />}
+            {canExport && <SectionExport section={fullSection} />}
             <button type="button" className="r-modal-close" onClick={onClose} aria-label="Close" autoFocus>
               <X size={16} />
             </button>
