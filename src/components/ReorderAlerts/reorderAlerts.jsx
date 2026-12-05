@@ -130,7 +130,6 @@ export default function ReorderAlerts({
      arrived (with Undo) and what is still on the way, so the Reorder List
      table is less crowded. */
   const [view, setView] = useState('reorder');
-  const [deliveryTab, setDeliveryTab] = useState('received');
   const [deliveryQuery, setDeliveryQuery] = useState('');
   const [newDeliveries, setNewDeliveries] = useState(0);
   const [deliveriesRevision, setDeliveriesRevision] = useState(0);
@@ -253,33 +252,6 @@ export default function ReorderAlerts({
     const late = saved.late !== undefined ? Boolean(saved.late) : Boolean(expected && expected < today);
     return { saved, expected, received, incoming, late, covers: Boolean(saved.coversReorderPoint) };
   };
-
-  /* Deliveries → Incoming: every saved Restock Report line still on the way. */
-  const incomingRows = useMemo(() => {
-    const byId = new Map(products.map((product) => [product.id, product]));
-    return Object.entries(savedReports)
-      .map(([id, saved]) => {
-        const product = byId.get(id);
-        const delivery = product ? deliveryFor(product) : null;
-        if (!delivery || delivery.incoming <= 0) return null;
-        return {
-          id,
-          name: product.name,
-          supplierName: product.supplierName,
-          product,
-          requestedAt: saved.savedAt,
-          expectedAt: delivery.expected,
-          requested: Number(saved.qty) || 0,
-          received: delivery.received,
-          incoming: delivery.incoming,
-          late: delivery.late,
-          lateDays: delivery.late && delivery.expected ? Math.max(0, daysBetween(delivery.expected, today)) : 0,
-          covers: delivery.covers,
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => Number(b.late) - Number(a.late) || String(a.expectedAt || '').localeCompare(String(b.expectedAt || '')));
-  }, [products, savedReports]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Cancel incoming stock (the delivery won't come) — system confirm window. */
   const [cancelTarget, setCancelTarget] = useState(null);
@@ -449,7 +421,7 @@ export default function ReorderAlerts({
     visible.forEach((item) => (allVisibleSelected ? next.delete(item.id) : next.add(item.id)));
     return next;
   });
-  const columnCount = canComputeEoq ? 9 : 8;
+  const columnCount = canComputeEoq ? 8 : 7;
   /* Restock Report (was "Bulk order"): 1 or more ticked products. */
   const BULK_MIN = 1;
   const canBulk = selectedAlerts.length >= BULK_MIN;
@@ -514,18 +486,10 @@ export default function ReorderAlerts({
             </div>
             <p className="ra-head-note hint-text">{view === 'reorder'
               ? 'Products that have reached their reorder point (safety stock + demand during lead time) and need restocking.'
-              : 'When products arrived (with Undo for a mis-click), and what is still on the way.'}</p>
+              : 'When each product arrived (date and time), with Undo for a mis-click.'}</p>
           </div>
           {view === 'deliveries' && (
             <div className="ra-tools">
-              <div className="ra-filter" role="tablist" aria-label="Deliveries view">
-                <button type="button" role="tab" aria-selected={deliveryTab === 'received'} className={deliveryTab === 'received' ? 'is-active' : ''} onClick={() => setDeliveryTab('received')}>
-                  Received
-                </button>
-                <button type="button" role="tab" aria-selected={deliveryTab === 'incoming'} className={deliveryTab === 'incoming' ? 'is-active' : ''} onClick={() => setDeliveryTab('incoming')}>
-                  Incoming{incomingRows.length > 0 ? ` · ${incomingRows.length}` : ''}
-                </button>
-              </div>
               <div className="ra-search xs-search">
                 <Search size={13} aria-hidden="true" />
                 <input
@@ -605,16 +569,10 @@ export default function ReorderAlerts({
         {/* Kept mounted (hidden) so the tab can show how many deliveries are new. */}
         <div className="ra-deliveries-wrap" hidden={view !== 'deliveries'}>
           <Deliveries
-            tab={deliveryTab}
             query={deliveryQuery}
-            incomingRows={incomingRows}
             catalogRevision={`${catalogRevision}-${deliveriesRevision}`}
             footerSlot={deliveriesFooterEl}
             canUndo={canReceive}
-            canReceive={canReceive}
-            canCancel={canOpenCalculator}
-            onReceive={(item) => setReceiveItem(item)}
-            onCancel={(row) => { setCancelError(''); setCancelTarget({ ...row.product, incoming: row.incoming }); }}
             onUndone={() => { loadSavedReports(); if (onStockChanged) onStockChanged(); else setReloadKey((key) => key + 1); }}
             onNewCount={setNewDeliveries}
           />
@@ -643,7 +601,6 @@ export default function ReorderAlerts({
                 <th className="ra-left">Supplier</th>
                 <th>Current Stock</th>
                 <th>Reorder Point</th>
-                <th title="Units still on the way from a saved Restock Report (details in Deliveries → Incoming)">Incoming</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -683,26 +640,6 @@ export default function ReorderAlerts({
                   </td>
                   <td data-label="Current Stock" className="ra-num">{item.stock}</td>
                   <td data-label="Reorder Point" className="ra-num">{item.reorderPoint}</td>
-                  <td data-label="Incoming" className="ra-num">
-                    {(() => {
-                      /* 2026-12-05: one short line; the details live in Deliveries → Incoming. */
-                      const delivery = deliveryFor(item);
-                      if (!delivery || delivery.incoming <= 0) return <span className="ra-muted">—</span>;
-                      return (
-                        <button
-                          type="button"
-                          className="ra-incoming-link"
-                          onClick={() => { setView('deliveries'); setDeliveryTab('incoming'); }}
-                          title={`${delivery.received > 0 ? `${delivery.received} of ${delivery.saved.qty} arrived · ` : ''}requested ${reportDate(delivery.saved)}${delivery.expected ? ` · expected ${reportDate({ savedAt: delivery.expected })}` : ''}${delivery.covers ? ' · on hand + incoming is above the reorder point' : ''} — open Deliveries`}
-                        >
-                          <strong>{delivery.incoming.toLocaleString()}</strong>
-                          {delivery.late
-                            ? <span className="ra-late">Late</span>
-                            : delivery.expected ? <small>due {reportDate({ savedAt: delivery.expected })}</small> : null}
-                        </button>
-                      );
-                    })()}
-                  </td>
                   <td className="m-peek" data-label="Status">
                     <span className="ra-status-cell">
                       <span className="ra-status-row">
@@ -732,7 +669,13 @@ export default function ReorderAlerts({
                           <Calculator size={13} aria-hidden="true" /> <span className="ra-btn-label">{orderingId === item.id ? 'Loading forecast…' : 'Calculate Now'}</span>
                         </button>
                       )}
-                      {/* 2026-12-05 (team): "Received" moved to Deliveries → Incoming (no duplicate button here). */}
+                      {/* 2026-12-05 15:10 (team): "Received" is back in the row (Deliveries = only the
+                          history of what arrived; no Incoming / expected delivery any more). */}
+                      {canReceive && (
+                        <button type="button" className="ra-order-btn ra-receive-btn ra-icon-btn" onClick={() => setReceiveItem(item)} aria-label={`Received: ${item.name}`} title="Received — the delivery arrived: add a proof photo and record it as a Stock In (date and time are saved)">
+                          <PackageCheck size={15} aria-hidden="true" />
+                        </button>
+                      )}
                       {/* Last slot keeps the same width in every row (2026-11-11), so the
                           buttons before it line up from row to row. */}
                       {canManageRequests && (
