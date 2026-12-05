@@ -131,6 +131,8 @@ export default function ReorderAlerts({
      table is less crowded. */
   const [view, setView] = useState('reorder');
   const [deliveryQuery, setDeliveryQuery] = useState('');
+  // Arrivals filter (2026-12-05): all · can undo · can't undo · undone.
+  const [undoFilter, setUndoFilter] = useState('all');
   const [newDeliveries, setNewDeliveries] = useState(0);
   const [deliveriesRevision, setDeliveriesRevision] = useState(0);
   // Spot under the box where Deliveries puts its page buttons.
@@ -491,6 +493,28 @@ export default function ReorderAlerts({
           </div>
           {view === 'deliveries' && (
             <div className="ra-tools">
+              {/* 2026-12-05 (team): filter by what can still be undone. */}
+              <div className="ra-filter" role="tablist" aria-label="Filter arrivals by Undo">
+                {[['all', 'All', 'All'], ['can', 'Can undo', 'Can undo'], ['cannot', 'Can’t undo', 'Can’t'], ['undone', 'Undone', 'Undone']].map(([value, label, short]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    aria-selected={undoFilter === value}
+                    className={undoFilter === value ? 'is-active' : ''}
+                    onClick={() => setUndoFilter(value)}
+                    title={{
+                      all: 'Every arrival',
+                      can: 'Arrivals that can still be undone',
+                      cannot: 'Arrivals that can no longer be undone (units already sold or used)',
+                      undone: 'Arrivals that were undone',
+                    }[value]}
+                  >
+                    <span className="ra-label-long">{label}</span>
+                    <span className="ra-label-short" aria-hidden="true">{short}</span>
+                  </button>
+                ))}
+              </div>
               {/* Same wrapper as the Reorder List search, so it opens toward the left (2026-12-05 fix). */}
               <SearchSuggestions recentKey="arrivals" query={deliveryQuery} suggestions={[]} onPick={setDeliveryQuery} label="Recent">
                 <div className="ra-search xs-search">
@@ -574,6 +598,7 @@ export default function ReorderAlerts({
         <div className="ra-deliveries-wrap" hidden={view !== 'deliveries'}>
           <Deliveries
             query={deliveryQuery}
+            undoFilter={undoFilter}
             catalogRevision={`${catalogRevision}-${deliveriesRevision}`}
             footerSlot={deliveriesFooterEl}
             canUndo={canReceive}

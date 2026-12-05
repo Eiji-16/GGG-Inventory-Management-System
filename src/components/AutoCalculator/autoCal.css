@@ -1840,3 +1840,30 @@
 @media (prefers-reduced-motion: reduce) {
     .ac-popup { animation: none; }
 }
+
+/* ===== ONE CLOSE BUTTON LOOK (2026-12-05, team) =====
+   Same as Stock Control's close (rounded square, highlights on hover) for the
+   calculator pop-up and its result / History windows. */
+.ac-modal-close {
+    width: auto;
+    height: auto;
+    padding: 6px;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    transition: all 0.2s ease;
+}
+.ac-modal-close:hover {
+    color: var(--text-primary);
+    background: var(--background-icon-active-color-theme) !important;
+    border-color: var(--border-color);
+}
+.ac-modal-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Inside the pop-up the calculator has no box of its own (no rounded corner lines). */
+.ac-popup-body .ac-root {
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}

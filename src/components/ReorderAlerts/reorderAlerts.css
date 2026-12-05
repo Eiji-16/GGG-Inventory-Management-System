@@ -1861,3 +1861,63 @@
     .rb-head-actions .rb-bulk-costs-btn { padding: 6px 9px; font-size: 11px; }
     .ra-bulk-modal .rb-head h3 { font-size: 15px; }
 }
+
+/* Restock Report ×: same close look as Stock Control (2026-12-05). */
+.ra-bulk-close {
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    transition: all 0.2s ease;
+}
+.ra-bulk-close:hover:not(:disabled) {
+    color: var(--text-primary);
+    background: var(--background-icon-active-color-theme);
+    border-color: var(--border-color);
+}
+
+/* ===== ARRIVALS: TOTAL PRICE + PHOTO POP-UP (2026-12-05, team) ===== */
+.ra-price-total { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.2; }
+.ra-price-total > strong { font-weight: 700; }
+.ra-price-total > small { font-size: 10.5px; font-weight: 500; color: var(--text-muted); }
+.ra-photo-link {
+    padding: 0;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent, #E8C547);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+.ra-photo-link:hover { color: var(--text-primary); }
+.ra-photo-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.ra-photo-modal {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(720px, 100%);
+    max-height: calc(calc(100vh / var(--ui-zoom, 1)) - 32px);
+    padding: 14px 16px 16px;
+}
+.ra-photo-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ra-photo-head h3 { margin: 0 0 2px; font-size: 15px; }
+.ra-photo-frame {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 160px;
+    overflow: auto;
+    background: var(--static-bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+.ra-photo-frame img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(calc(100vh / var(--ui-zoom, 1)) - 150px);
+    object-fit: contain;
+}

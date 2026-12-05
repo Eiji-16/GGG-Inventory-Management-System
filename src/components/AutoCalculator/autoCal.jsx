@@ -121,7 +121,7 @@ function HistoryPanel({ onClose, history, onClear }) {
               </p>
             </div>
           </div>
-          <button className="ac-modal-close" onClick={onClose} aria-label="Close history"><X size={14} /></button>
+          <button className="ac-modal-close" onClick={onClose} aria-label="Close history"><X size={16} /></button>
         </div>
         <div className="ac-modal-body">
           {history.length === 0 ? (
@@ -994,7 +994,7 @@ export default function AutoCalculatorDesign({
                 <h3 className="ac-modal-title" id="eq-result-title">Computation Result</h3>
                 <p className="eq-result-sub">{selectedProduct?.name || 'Manual calculation'}</p>
               </div>
-              <button className="ac-modal-close" type="button" onClick={() => setShowResult(false)} aria-label="Close result"><X size={14} /></button>
+              <button className="ac-modal-close" type="button" onClick={() => setShowResult(false)} aria-label="Close result"><X size={16} /></button>
             </div>
             <div className="ac-modal-body eq-result-body">
               {resultIsStale && (

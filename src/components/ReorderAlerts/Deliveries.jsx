@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Undo2 } from 'lucide-react';
+import { Undo2, X } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import { PageToast } from '../../utils/toast';
 import { useCurrency } from '../../CurrencyContext';
@@ -30,6 +30,8 @@ const timeText = (iso) => {
 
 export default function Deliveries({
   query = '',
+  // 2026-12-05 (team): All · Can undo · Can't undo · Undone (chips in the toolbar).
+  undoFilter = 'all',
   catalogRevision = 0,
   footerSlot = null,
   canUndo = false,
@@ -45,6 +47,8 @@ export default function Deliveries({
   const [undoTarget, setUndoTarget] = useState(null);
   const [undoBusy, setUndoBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  // Proof photo opens in a pop-up (2026-12-05, team: not in a new tab).
+  const [photoRow, setPhotoRow] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -86,10 +90,21 @@ export default function Deliveries({
 
   const q = query.trim().toLowerCase();
   const matches = (...values) => !q || values.some((value) => String(value || '').toLowerCase().includes(q));
-  const received = useMemo(() => rows.filter((row) => matches(row.productName, row.productId, row.variantName, row.recordedBy)), [rows, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const undoMatches = (row) => (undoFilter === 'can' ? !row.undone && row.canUndo
+    : undoFilter === 'cannot' ? !row.undone && !row.canUndo
+      : undoFilter === 'undone' ? Boolean(row.undone)
+        : true);
+  const received = useMemo(() => rows.filter((row) => undoMatches(row) && matches(row.productName, row.productId, row.variantName, row.recordedBy)), [rows, q, undoFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Page buttons under the box, like the Reorder List (2026-12-05, team). */
-  const receivedPager = usePagedRows('deliveries-received', received, { options: ['10', '25', '50'], resetKey: q });
+  const receivedPager = usePagedRows('deliveries-received', received, { options: ['10', '25', '50'], resetKey: `${q}|${undoFilter}` });
+
+  useEffect(() => {
+    if (!photoRow) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') setPhotoRow(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [photoRow]);
   const activePager = receivedPager;
 
   const undo = async () => {
@@ -128,7 +143,7 @@ export default function Deliveries({
                 <th className="ra-left">Arrived</th>
                 <th className="ra-left">Product</th>
                 <th>Qty</th>
-                <th>Unit Price</th>
+                <th title="Quantity × unit price (the unit price is under it)">Total Price</th>
                 <th>Received by</th>
                 <th>Proof</th>
                 {canUndo && <th>Action</th>}
@@ -138,7 +153,7 @@ export default function Deliveries({
               {loading ? (
                 <tr><td colSpan={canUndo ? 7 : 6} className="ra-empty">Loading arrivals…</td></tr>
               ) : received.length === 0 ? (
-                <tr><td colSpan={canUndo ? 7 : 6} className="ra-empty">{rows.length === 0 ? 'Nothing received yet.' : 'No arrivals match your search.'}</td></tr>
+                <tr><td colSpan={canUndo ? 7 : 6} className="ra-empty">{rows.length === 0 ? 'Nothing received yet.' : 'No arrivals match your search or filter.'}</td></tr>
               ) : receivedPager.visible.map((row) => (
                 <tr
                   key={row.id}
@@ -157,10 +172,20 @@ export default function Deliveries({
                     </span>
                   </td>
                   <td className="ra-num ra-plus" data-label="Qty">+{Number(row.qty).toLocaleString()}</td>
-                  <td className="ra-num" data-label="Unit Price">{row.unitPrice != null ? formatCurrency(row.unitPrice) : '—'}</td>
+                  {/* 2026-12-05 (team): total of the delivery (qty × unit price), unit price under it. */}
+                  <td className="ra-num" data-label="Total Price" title={row.unitPrice != null ? `${formatCurrency(row.unitPrice)} × ${Number(row.qty).toLocaleString()} = ${formatCurrency(Number(row.unitPrice) * Number(row.qty))}` : undefined}>
+                    {row.unitPrice != null ? (
+                      <span className="ra-price-total">
+                        <strong>{formatCurrency(Number(row.unitPrice) * Number(row.qty))}</strong>
+                        <small>{formatCurrency(row.unitPrice)} each</small>
+                      </span>
+                    ) : '—'}
+                  </td>
                   <td className="ra-num" data-label="Received by">{row.recordedBy || '—'}</td>
                   <td className="ra-num" data-label="Proof">
-                    {row.hasProof ? <a href={`/api/stock-movements/${row.id}/proof`} target="_blank" rel="noreferrer">Photo</a> : '—'}
+                    {row.hasProof
+                      ? <button type="button" className="ra-photo-link" onClick={() => setPhotoRow(row)} aria-label={`View the proof photo for ${row.productName}`}>Photo</button>
+                      : '—'}
                   </td>
                   {canUndo && (
                     <td className="ra-num m-peek" data-label="Action">
@@ -195,6 +220,26 @@ export default function Deliveries({
           className="rows-footer-outside"
         />,
         footerSlot,
+      )}
+
+      {photoRow && createPortal(
+        <div className="ra-modal-overlay" onClick={() => setPhotoRow(null)}>
+          <div className="ra-modal ra-photo-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="ra-photo-title">
+            <div className="ra-photo-head">
+              <div>
+                <h3 id="ra-photo-title">Proof photo</h3>
+                <p className="ra-modal-sub">
+                  {photoRow.productName}{photoRow.variantName ? ` (${photoRow.variantName})` : ''} · +{Number(photoRow.qty).toLocaleString()} · {dayText(photoRow.date)}{timeText(photoRow.createdAt) ? ` · ${timeText(photoRow.createdAt)}` : ''}
+                </p>
+              </div>
+              <button type="button" className="ra-bulk-close" onClick={() => setPhotoRow(null)} aria-label="Close the photo"><X size={16} aria-hidden="true" /></button>
+            </div>
+            <div className="ra-photo-frame">
+              <img src={`/api/stock-movements/${photoRow.id}/proof`} alt={`Proof photo for ${photoRow.productName}`} />
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
 
       {undoTarget && createPortal(

@@ -2528,6 +2528,8 @@ function StockControl({
                             >
                               <RotateCcw size={12} aria-hidden="true" />
                             </button>
+                            {/* 2026-12-05 (team): the currency sign sits INSIDE the box and stays there while typing. */}
+                            <span className="sc-price-field">
                             <span className="sc-price-symbol" aria-hidden="true">{currencySymbol}</span>
                             <input
                               className={`sc-qty-input sc-price-input${changed ? ' is-count' : ''}`}
@@ -2548,6 +2550,7 @@ function StockControl({
                               aria-label={`Selling price of ${stock.productName} for the next sales`}
                               title={`Price the next sale of ${stock.productName} uses${sellingPriceOf(stock.productId) == null ? ' (the last selling price)' : ''}. Type a new price and press ✓ — past sales keep their own price.`}
                             />
+                            </span>
                             <button
                               type="button"
                               className="sc-qty-btn sc-qty-apply"

@@ -54,7 +54,7 @@ export default function CalculatorModal({
           <div className="ac-popup-slot" ref={setHeaderSlot} />
           {/* Same close button as the calculator's result / History windows. */}
           <button type="button" className="ac-modal-close" onClick={onClose} aria-label="Close the calculator">
-            <X size={14} aria-hidden="true" />
+            <X size={16} aria-hidden="true" />
           </button>
         </header>
         <div className="ac-popup-body">
