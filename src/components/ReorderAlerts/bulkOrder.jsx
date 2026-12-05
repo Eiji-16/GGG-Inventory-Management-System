@@ -46,8 +46,8 @@ const roundToPack = (qty, packSize, minimum) => {
 
    "Save Report" (one button) keeps each product's final quantity for the
    Received window, stores each row as a normal calculation (so it appears
-   in Reports → Economic Order Quantity Calculator Summary) and downloads
-   the report as a PDF. Nothing here changes
+   in Reports → Economic Order Quantity Calculator Summary). Export ▾ downloads
+   the report as Excel or PDF. Nothing here changes
    stock or marks anything as ordered: stock changes only when the delivery
    arrives and a Stock In is recorded. */
 
@@ -260,7 +260,7 @@ export default function BulkOrder({ items, onClose, onSaved }) {
      1. keeps each product's final quantity (owner's number) so the
         "Received" window can offer it later,
      2. saves the Economic Order Quantity results to Reports,
-     3. downloads the Restock Report as a PDF file. */
+     (2026-12-05: no automatic PDF any more — Export ▾ downloads a file.) */
   const saveReport = async () => {
     if (!listed.length || saving) return;
     setSaving(true);
@@ -283,19 +283,13 @@ export default function BulkOrder({ items, onClose, onSaved }) {
     }
     problems.push(...await saveCalculations());
 
-    let downloaded = false;
-    try {
-      downloadBlob(buildReportPdf(), `restock-report-${new Date().toISOString().slice(0, 10)}.pdf`);
-      downloaded = true;
-    } catch (error) {
-      console.error('Could not build the Restock Report PDF:', error);
-      problems.push('The PDF could not be created.');
-    }
+    /* 2026-12-05 (team): Save Report no longer downloads the PDF by itself —
+       use Export ▾ (Excel / PDF) beside it when a file is needed. */
     setSaving(false);
     setReportSaved(problems.length === 0);
     setMessage(problems.length
-      ? { type: 'error', text: `${downloaded ? 'The PDF was downloaded, but ' : ''}some parts were not saved — ${problems.join(' · ')}` }
-      : { type: 'ok', text: `Report saved and downloaded. The quantities are ready in “Received”, and ${ready.length} Economic Order Quantity result${ready.length === 1 ? ' is' : 's are'} in Reports.` });
+      ? { type: 'error', text: `Some parts were not saved — ${problems.join(' · ')}` }
+      : { type: 'ok', text: `Report saved. The quantities are ready in “Received”, and ${ready.length} Economic Order Quantity result${ready.length === 1 ? ' is' : 's are'} in Reports.` });
     onSaved?.();
   };
 
@@ -370,7 +364,7 @@ export default function BulkOrder({ items, onClose, onSaved }) {
           <div>
             <h3 id="ra-bulk-title">Restock Report — {computed.length} product{computed.length === 1 ? '' : 's'}</h3>
             <p className="ra-modal-sub hint-text">
-              System suggested = √(2 × annual demand × ordering cost ÷ holding cost), the same as “Calculate Now”. Type your own amount in Owner’s quantity if you want more or fewer. “Save Report” keeps the result for “Received” and downloads the PDF to give to the person who buys.
+              System suggested = √(2 × annual demand × ordering cost ÷ holding cost), the same as “Calculate Now”. Type your own amount in Owner’s quantity if you want more or fewer. “Save Report” keeps the result for “Received”; use Export to download the PDF for the person who buys.
             </p>
           </div>
           <button type="button" className="ra-bulk-close" onClick={requestClose} disabled={saving} aria-label="Close"><X size={16} /></button>
@@ -520,14 +514,14 @@ export default function BulkOrder({ items, onClose, onSaved }) {
             className="ra-order-btn is-urgent ra-save-report-btn"
             onClick={saveReport}
             disabled={!listed.length || loading || saving}
-            title="Save Report: saves the result (quantities for Received + Economic Order Quantity results in Reports) and downloads the PDF"
-            aria-label="Save Report: saves the result and downloads the PDF"
+            title="Save Report: saves the result (quantities for Received + Economic Order Quantity results in Reports). Use Export for a file."
+            aria-label="Save Report: saves the result"
           >
             <Save size={14} aria-hidden="true" />
             <span className="ra-save-report-text">{saving ? 'Saving…' : 'Save Report'}</span>
           </button>
         </div>
-        <p className="ra-help">“Save Report” saves the result and downloads the PDF. Report only: this does not change stock or place any order. Buying happens outside the system; when the delivery arrives, press “Received” on the product and enter what actually arrived.</p>
+        <p className="ra-help">“Save Report” saves the result (use Export for an Excel or PDF file). Report only: this does not change stock or place any order. Buying happens outside the system; when the delivery arrives, press “Received” on the product and enter what actually arrived.</p>
 
         {askClose && (
           <div className="ra-close-confirm" role="alertdialog" aria-modal="true" aria-labelledby="ra-close-title" aria-describedby="ra-close-text">
