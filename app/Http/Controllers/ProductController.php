@@ -107,6 +107,8 @@ class ProductController extends Controller
             'supplierName'    => ['nullable', 'string', 'max:255'],
             'supplierContact' => ['nullable', 'string', 'max:255'],
             'unitCost'        => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            // Selling price for new sales (2026-12-05; empty = use the last selling price).
+            'sellingPrice'    => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'stock'           => ['nullable', 'integer', 'min:0', 'max:2147483647'],   // ← ADDED
             'variants'        => ['nullable', 'array', 'max:50'],
             'variants.*'      => ['nullable', 'string', 'max:100'],
@@ -142,6 +144,8 @@ class ProductController extends Controller
         ] + (Product::hasPackColumns() ? [
             'pack_size'     => $data['packSize'] ?? null,
             'min_order_qty' => $data['minOrderQty'] ?? null,
+        ] : []) + (Product::hasSellingPriceColumn() ? [
+            'selling_price' => $data['sellingPrice'] ?? null,
         ] : []));
 
         \App\Models\ActivityLog::record('product.create', "Added product — {$product->name}", 'boxes', ['product' => $product->name]);
@@ -167,6 +171,7 @@ class ProductController extends Controller
             'supplierName'    => ['nullable', 'string', 'max:255'],
             'supplierContact' => ['nullable', 'string', 'max:255'],
             'unitCost'        => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'sellingPrice'    => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'stock'           => ['sometimes', 'integer', 'min:0', 'max:2147483647'],   // opening balance
             'variants'        => ['sometimes', 'nullable', 'array', 'max:50'],
             'variants.*'      => ['nullable', 'string', 'max:100'],
@@ -231,7 +236,21 @@ class ProductController extends Controller
                 }
             }
         }
+        // Selling price (2026-12-05): left out = keep; sent empty = clear. Past sales keep their own prices.
+        $sellingBefore = $product->selling_price !== null ? round((float) $product->selling_price, 2) : null;
+        if (Product::hasSellingPriceColumn() && array_key_exists('sellingPrice', $data)) {
+            $changes['selling_price'] = $data['sellingPrice'] === '' ? null : $data['sellingPrice'];
+        }
         $product->update($changes);
+        if (array_key_exists('selling_price', $changes)) {
+            $sellingAfter = $changes['selling_price'] !== null ? round((float) $changes['selling_price'], 2) : null;
+            if ($sellingAfter !== $sellingBefore) {
+                $show = fn (?float $v) => $v === null ? 'none' : number_format($v, 2);
+                \App\Models\ActivityLog::record('product.selling_price',
+                    "Selling price of {$product->name}: {$show($sellingBefore)} → {$show($sellingAfter)} (past sales keep their own price)",
+                    'boxes', ['product' => $product->name, 'from' => $sellingBefore, 'to' => $sellingAfter]);
+            }
+        }
 
         // Variants can be set or cleared (empty list), so handle them here too.
         if (array_key_exists('variants', $data)) {
@@ -449,6 +468,8 @@ class ProductController extends Controller
                 ?? \App\Services\SalesForecastService::FORMULA,
             // Cost prices only for roles that may open Products (2026-11-07).
             'unitCost'        => $this->canSeeCost() ? $p->unit_cost : null,
+            // Selling price for new sales (2026-12-05; null = the last selling price is used).
+            'sellingPrice'    => $p->selling_price !== null ? round((float) $p->selling_price, 2) : null,
             'image'           => $this->photos()->url($p),   // a short link, not the photo itself
             // definedVariants: the product's own list (edited in the product modal;
             // Stock Control picks from it). recordedVariants: names found on

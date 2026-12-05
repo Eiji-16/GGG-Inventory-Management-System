@@ -41,12 +41,15 @@ class Product extends Model
         'forecast_method',
         'similar_product_id',
         'similar_factor_pct',
+        // Selling price for new sales (2026-12-05).
+        'selling_price',
     ];
 
     protected $casts = [
         'stock_on_hand' => 'integer',
         'variants'      => 'array',
         'unit_cost'     => 'decimal:2',
+        'selling_price' => 'decimal:2',
     ];
 
     /** Every column except the photo (see scopeWithoutPhoto). */
@@ -75,6 +78,10 @@ class Product extends Model
             $columns[] = 'pack_size';
             $columns[] = 'min_order_qty';
         }
+        // Selling price (2026-12-05), same idea.
+        if (self::hasSellingPriceColumn()) {
+            $columns[] = 'selling_price';
+        }
         // Phase 9 columns (2026-12-04): the forecast must see the chosen method on every page.
         if (self::hasForecastColumns()) {
             $columns[] = 'forecast_method';
@@ -90,6 +97,13 @@ class Product extends Model
     private static ?bool $replacedByColumn = null;
     private static ?bool $packColumns = null;
     private static ?bool $forecastColumns = null;
+    private static ?bool $sellingPriceColumn = null;
+
+    /** Does products.selling_price exist yet? (checked once per request) */
+    public static function hasSellingPriceColumn(): bool
+    {
+        return self::$sellingPriceColumn ??= \Illuminate\Support\Facades\Schema::hasColumn('products', 'selling_price');
+    }
 
     /** Do products.forecast_method etc. exist yet? (checked once per request) */
     public static function hasForecastColumns(): bool

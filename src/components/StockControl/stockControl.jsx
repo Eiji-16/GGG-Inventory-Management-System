@@ -466,6 +466,9 @@ function StockControl({
   const priceTypedRef = useRef(false);
   const suggestedPrice = (productId, type, current) => {
     if (priceTypedRef.current) return current;
+    // 2026-12-05: a sale uses the product's Selling price (Products & Suppliers) first.
+    const selling = type === 'Stock Out' ? sellingPriceOf(productId) : null;
+    if (selling != null) return String(selling);
     const last = productId ? lastPriceFor(productId, type) : null;
     return last == null ? '' : String(last);
   };
@@ -1878,6 +1881,12 @@ function StockControl({
     return new Map([...latest].map(([key, row]) => [key, Number(row.unitPrice)]));
   }, [stockFromDatabase]);
 
+  /* The product's Selling price (Products & Suppliers, 2026-12-05), or null. */
+  const sellingPriceOf = (productId) => {
+    const value = productById.get(productId)?.sellingPrice;
+    return value == null || value === '' || !(Number(value) >= 0) ? null : Number(value);
+  };
+
   const lastPriceFor = (productId, type) => {
     let latest = null;
     stockFromDatabase.forEach((row) => {
@@ -1921,9 +1930,10 @@ function StockControl({
     const crossed = amount < 0 ? safetyCrossingFor(safetyInfo, before, after, safetyStock) : null;
 
     const type = amount > 0 ? 'Stock In' : 'Stock Out';
-    // Unit price stays the same per unit: reuse the last price recorded for
-    // this product and type, then this row's price, then 0.
-    const unitPrice = lastPriceFor(product.id, type) ?? (row.unitPrice != null ? Number(row.unitPrice) : 0);
+    // Unit price: a sale uses the product's Selling price (2026-12-05); otherwise
+    // the last price recorded for this product and type, then this row's price, then 0.
+    const unitPrice = (type === 'Stock Out' ? sellingPriceOf(product.id) : null)
+      ?? lastPriceFor(product.id, type) ?? (row.unitPrice != null ? Number(row.unitPrice) : 0);
 
     setQuickBusy((prev) => new Set(prev).add(row.id));
     try {
@@ -2445,8 +2455,8 @@ function StockControl({
                       <button
                         className="sc-table-action-btn sc-edit-btn"
                         onClick={() => openEditModal(id)}
-                        aria-label="Edit Item"
-                        title="Edit Item"
+                        aria-label="Edit this past entry"
+                        title="Edit this past entry (to sell at a new price, change the product's Selling price in Products & Suppliers)"
                         type="button"
                       >
                         <Edit size={14} />
@@ -2651,14 +2661,14 @@ function StockControl({
                 <div className="sc-modal-titles">
                   <h3 id="sc-modal-title">
                     {editId !== null
-                      ? 'Edit Entry'
+                      ? 'Edit This Past Entry'
                       : canSetOpeningStock
                         ? 'Set Opening Stock'
                         : 'Update Stock'}
                   </h3>
                   <p className="sc-modal-subtitle">
                     {editId !== null
-                      ? 'Change the details of this entry. To change the quantity, use − / + in the QTY column.'
+                      ? 'This changes an entry that was already recorded (its price stays on that sale). To sell at a new price, change the product\'s Selling price in Products & Suppliers. To change the quantity, use − / + in the QTY column.'
                       : canSetOpeningStock
                         ? 'This product has no movements yet. Set its starting quantity on hand.'
                         : 'Pick a product, choose Stock In or Stock Out, then enter how many.'}

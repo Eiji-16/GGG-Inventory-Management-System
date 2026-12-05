@@ -30,6 +30,7 @@ const emptyForm = {
   variants: [], /* ===== VARIANTS (e.g. Black / M) ===== */
   suppliers: [], /* ===== SUPPLIER LIST (add-row pattern) ===== */
   replacedByText: '', /* ===== BEING REPLACED BY (2026-12-04, Super Admin) ===== */
+  sellingPrice: '', /* ===== SELLING PRICE for new sales (2026-12-05) ===== */
   packSize: '', /* ===== PACK SIZE / SUPPLIER MINIMUM (2026-12-04, Phase 8) ===== */
   minOrderQty: '',
   replacedByOriginal: '',
@@ -455,6 +456,7 @@ function ProductSupplier({
         : [{ ...emptySupplier }],
       replacedByText: product.replacedBy ? `${product.replacedBy.productName} (${product.replacedBy.productId})` : '',
       replacedByOriginal: product.replacedBy?.productId || '',
+      sellingPrice: product.sellingPrice ?? '',
       packSize: product.packSize ?? '',
       minOrderQty: product.minOrderQty ?? '',
     });
@@ -574,6 +576,8 @@ function ProductSupplier({
       supplierName: primary ? primary.name.trim() : null,
       supplierContact: primary ? (primary.contact || '').trim() || null : null,
       image: formData.image || null, /* data URL (upload) or pasted http(s) URL — persisted by the backend */
+      // 2026-12-05: empty = sales use the last selling price.
+      sellingPrice: String(formData.sellingPrice ?? '').trim() === '' ? null : Number(formData.sellingPrice),
       // Phase 8: empty = no rounding.
       packSize: String(formData.packSize ?? '').trim() === '' ? null : Number(formData.packSize),
       minOrderQty: String(formData.minOrderQty ?? '').trim() === '' ? null : Number(formData.minOrderQty),
@@ -1338,6 +1342,24 @@ function ProductSupplier({
                         placeholder="Units, Pairs, Boxes…"
                       />
                     </div>
+                  </div>
+
+                  {/* ===== SELLING PRICE (2026-12-05, team) =====
+                     New sales in Stock Control use it. Changing it never changes past sales. */}
+                  <div className="ps-form-group ps-form-group-wide">
+                    <label htmlFor="sellingPrice">Selling price</label>
+                    <input
+                      id="sellingPrice"
+                      name="sellingPrice"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      value={formData.sellingPrice}
+                      onChange={handleFormChange}
+                      placeholder="Price per unit for new sales (optional)"
+                    />
+                    <small className="hint-text">New sales use this price. Past sales keep the price they were sold at. Empty = the last selling price is used.</small>
                   </div>
 
                   {/* ===== PACK SIZE / SUPPLIER MINIMUM (2026-12-04, Phase 8) =====
