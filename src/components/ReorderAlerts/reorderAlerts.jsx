@@ -600,7 +600,7 @@ export default function ReorderAlerts({
         <PageToast message={notice} type="info" onShown={() => setNotice('')} />
 
         {/* Kept mounted (hidden) so the tab can show how many deliveries are new. */}
-        <div hidden={view !== 'deliveries'}>
+        <div className="ra-deliveries-wrap" hidden={view !== 'deliveries'}>
           <Deliveries
             tab={deliveryTab}
             query={deliveryQuery}
@@ -732,11 +732,7 @@ export default function ReorderAlerts({
                           <Calculator size={13} aria-hidden="true" /> <span className="ra-btn-label">{orderingId === item.id ? 'Loading forecast…' : 'Calculate Now'}</span>
                         </button>
                       )}
-                      {canReceive && (
-                        <button type="button" className="ra-order-btn ra-receive-btn ra-icon-btn" onClick={() => setReceiveItem(item)} aria-label={`Received: ${item.name}`} title="Received — the delivery arrived: add a proof photo and record it as a Stock In">
-                          <PackageCheck size={15} aria-hidden="true" />
-                        </button>
-                      )}
+                      {/* 2026-12-05 (team): "Received" moved to Deliveries → Incoming (no duplicate button here). */}
                       {/* Last slot keeps the same width in every row (2026-11-11), so the
                           buttons before it line up from row to row. */}
                       {canManageRequests && (
@@ -762,7 +758,7 @@ export default function ReorderAlerts({
                           )}
                         </span>
                       )}
-                      {!canOpenCalculator && !canNotify && !canManageRequests && !canReceive && <span className="ra-muted">—</span>}
+                      {!canOpenCalculator && !canNotify && !canManageRequests && <span className="ra-muted">—</span>}
                     </span>
                   </td>
                 </tr>
