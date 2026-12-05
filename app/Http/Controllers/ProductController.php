@@ -497,8 +497,10 @@ class ProductController extends Controller
             'packSize'        => $p->pack_size !== null ? (int) $p->pack_size : null,
             'minOrderQty'     => $p->min_order_qty !== null ? (int) $p->min_order_qty : null,
             // Forecast formula chosen in Forecasting (Phase 9 follow-up, 2026-12-04).
-            'forecastMethod'  => \App\Services\SalesForecastService::METHOD_NAMES[$p->forecast_method ?: 'wma']
-                ?? \App\Services\SalesForecastService::FORMULA,
+            // 2026-12-05: no hand choice = "Automatic (demand profile)" (the profile picks it in Forecasting).
+            'forecastMethod'  => in_array($p->forecast_method, \App\Services\SalesForecastService::HAND_METHODS, true)
+                ? \App\Services\SalesForecastService::METHOD_NAMES[$p->forecast_method]
+                : (\App\Services\SalesForecastService::autoProfileOn() ? \App\Services\SalesForecastService::METHOD_NAMES['auto'] : \App\Services\SalesForecastService::FORMULA),
             // Cost prices only for roles that may open Products (2026-11-07).
             'unitCost'        => $this->canSeeCost() ? $p->unit_cost : null,
             // Selling price for new sales (2026-12-05; null = the last selling price is used).

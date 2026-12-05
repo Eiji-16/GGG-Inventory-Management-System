@@ -1148,9 +1148,16 @@ function buildSections(report, formatCurrency) {
   }
   /* Formula = the forecast formula chosen for each product in Forecasting
      (Phase 9; Weighted Moving Average unless another was picked). */
-  const formulaText = (r) => `${r.formula || 'Weighted Moving Average'}${r.fallback ? ' (same months last year)' : ''}`;
+  // 2026-12-05 (client's PDF): + the demand profile and whether the profile or a person chose it.
+  const PROFILE_NAMES = { steady: 'Steady', jumpy: 'Jumpy', trending_up: 'Trending up', trending_down: 'Trending down', seasonal: 'Seasonal', new: 'New' };
+  const formulaText = (r) => {
+    const base = `${r.formula || 'Weighted Moving Average'}${r.fallback ? ' (same months last year)' : ''}`;
+    const profile = PROFILE_NAMES[r.profile];
+    const who = r.formulaSource === 'auto' ? 'automatic' : r.formulaSource === 'manual' ? 'chosen by hand' : '';
+    return [base, [profile, who].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
+  };
   if (report?.demandForecast && period) {
-    add('demandForecast', 'Demand Forecast Summary', `This month's forecast (it always looks ahead): each product's chosen formula (Weighted Moving Average unless another was picked in Forecasting) plus any active seasonal event. Units Sold in Period = Stock Out + Past Sales from ${span}. Units Needed = safety stock + sales during the lead time + this month's forecast − current stock.`,
+    add('demandForecast', 'Demand Forecast Summary', `This month's forecast (it always looks ahead): each product's formula (picked automatically from its demand profile — Steady / Jumpy → average of all past months, Trending → trend line, Seasonal → seasonality index, New → similar product — unless one was chosen by hand in Forecasting) plus any active seasonal event. Units Sold in Period = Stock Out + Past Sales from ${span}. Units Needed = safety stock + sales during the lead time + this month's forecast − current stock.`,
       ['Product', 'Current Stock', 'Units Sold in Period', 'Forecasted Demand', 'Formula', 'Units Needed', 'Confidence'],
       (report.demandForecast.rows || []).map((r) => [
         r.product, r.currentStock, r.unitsSoldInPeriod ?? 0,
@@ -1159,7 +1166,7 @@ function buildSections(report, formatCurrency) {
         r.suggestedReorder, r.confidence,
       ]), 'No completed month of sales yet — record Stock Out in Stock Control or add Past Sales in Forecasting.');
   } else if (report?.demandForecast) {
-    add('demandForecast', 'Demand Forecast Summary', "This month's forecast: each product's chosen formula (Weighted Moving Average unless another was picked in Forecasting) plus any active seasonal event. Units Needed = safety stock + sales during the lead time + this month's forecast − current stock (a guide; the Economic Order Quantity is in the calculator).",
+    add('demandForecast', 'Demand Forecast Summary', "This month's forecast: each product's formula (picked automatically from its demand profile — Steady / Jumpy → average of all past months, Trending → trend line, Seasonal → seasonality index, New → similar product — unless one was chosen by hand in Forecasting) plus any active seasonal event. Units Needed = safety stock + sales during the lead time + this month's forecast − current stock (a guide; the Economic Order Quantity is in the calculator).",
       ['Product', 'Current Stock', 'Forecasted Demand', 'Formula', 'Units Needed', 'Confidence'],
       (report.demandForecast.rows || []).map((r) => [
         r.product, r.currentStock,

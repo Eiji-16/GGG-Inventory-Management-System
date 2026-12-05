@@ -3949,3 +3949,13 @@
 .fm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .fm-cap { margin: 4px 2px 0; color: var(--text-muted); font-size: 10.5px; }
 @media (max-width: 640px) { .fm-trigger { min-width: 0; width: 100%; } .fm-field { flex: 1 1 100%; } }
+
+/* ===== FORMULA DROPDOWN — AUTOMATIC FROM THE DEMAND PROFILE (2026-12-05, client's PDF) ===== */
+.fm-option-auto { border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--border-color)); }
+.fm-section-label { margin: 6px 2px 0; color: var(--text-muted); font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.fm-rules-toggle { justify-self: start; margin-top: 4px; padding: 2px 2px; color: var(--text-muted); font: inherit; font-size: 11px; font-weight: 700; background: none; border: 0; cursor: pointer; }
+.fm-rules-toggle:hover { color: var(--text-primary); }
+.fm-rules { display: grid; gap: 4px; margin: 0; padding: 8px 10px; list-style: none; font-size: 11px; line-height: 1.45; border: 1px solid var(--border-color); border-radius: 8px; }
+.fm-rules li span { color: var(--text-muted); }
+.fm-rules .fm-rules-note { color: var(--text-muted); font-size: 10.5px; }
+.fx-profile-strip .fx-calc-label { white-space: nowrap; }

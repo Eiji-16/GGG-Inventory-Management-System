@@ -11,7 +11,11 @@ import { PageToast } from '../../utils/toast';
    (SalesForecastService::methodComparison); this only shows it.
    Weighted Moving Average stays the default for every product.
    2026-12-05 (team: "stick to the client's formulas"): Exponential Smoothing
-   and the average-error / Most accurate comparison were removed. */
+   and the average-error / Most accurate comparison were removed.
+   2026-12-05 (team: automatic): with no hand choice the product's demand
+   profile picks the formula (PDF "What Demand Data to Use"). A formula
+   picked by hand always wins; "Automatic" gives the choice back to the
+   profile. "How profiles are decided" lists the server's rules. */
 
 const LABELS = {
   steady: { text: 'Steady', tone: 'good', tip: 'Variability under 25%: sales stay close to their average.' },
@@ -22,6 +26,7 @@ const LABELS = {
   new: { text: 'New', tone: 'muted', tip: 'Under 3 months of sales.' },
 };
 const HOW = {
+  average: 'every completed month on record — as much data as possible',
   wma: 'last 3 months, weights 1-2-3',
   regression: 'trend line through the last 6 months (recent data)',
   seasonal: 'last 12 months × that month’s season factor',
@@ -89,9 +94,15 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
   };
 
   const methods = data?.methods || [];
-  const inUse = methods.find((m) => m.key === data?.chosen) || methods[0];
+  const isAuto = data?.chosen === 'auto';
+  const inUseKey = data?.inUse || 'wma';
+  const inUseName = data?.inUseName || methods.find((m) => m.key === inUseKey)?.name || 'Weighted Moving Average';
   const profile = data?.profile || {};
   const isNew = data ? data.dataPoints < 3 : false;
+  const [showRules, setShowRules] = useState(false);
+  const triggerText = !data ? 'Loading…'
+    : isAuto ? (data.autoOn ? `Automatic · ${inUseName}` : inUseName)
+      : `${inUseName} · by hand`;
 
   return (
     <div className="f-field fm-field" ref={boxRef}>
@@ -104,9 +115,9 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
         disabled={!data}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={data ? 'Forecast formula in use for this product' : 'Loading…'}
+        title={data ? (isAuto ? `Picked from the demand profile. ${profile.reason || ''}` : 'Chosen by hand for this product (wins over the automatic pick).') : 'Loading…'}
       >
-        <span>{data ? inUse?.name : 'Loading…'}</span>
+        <span>{triggerText}</span>
         <span className="fm-caret" aria-hidden="true">▾</span>
       </button>
 
@@ -120,27 +131,51 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
                 {(key === 'steady' || key === 'jumpy') && profile.variability != null && ` · variability ${profile.variability}%`}
               </span>
             ))}
-            <span className="fm-why" title="Variability = average distance of each month from the average, as a % of the average (professor's PDF).">{profile.reason}</span>
+            <span className="fm-why" title="Variability = average distance of each month from the average, as a % of the average (client's PDF: MADP).">{profile.reason}</span>
           </div>
 
+          {/* Automatic: the profile decides (2026-12-05, team). */}
+          {data.autoOn && (
+            <button
+              type="button"
+              role="option"
+              aria-selected={isAuto}
+              className={`fm-option fm-option-auto${isAuto ? ' is-on' : ''}`}
+              onClick={() => canChoose && !isAuto && choose('auto')}
+              disabled={!canChoose || isAuto || Boolean(busy)}
+              title="Let the demand profile pick the formula (client's PDF)."
+            >
+              <span className="fm-option-name">
+                Automatic (demand profile)
+                {isAuto && <em>In use</em>}
+              </span>
+              <span className="fm-option-how">Uses: {profile.suggestedName || inUseName}</span>
+              <span className="fm-option-nums" />
+              {busy === 'auto' && <span className="fm-option-how">Saving…</span>}
+            </button>
+          )}
+          <span className="fm-section-label">{canChoose ? 'Or pick a formula by hand (always wins)' : 'Formulas'}</span>
+
           {methods.filter((m) => m.key !== 'similar').map((m) => {
-            const selectable = canChoose && m.available && m.key !== data.chosen;
+            const handOn = m.key === data.chosen;
+            const autoOn = isAuto && m.key === inUseKey;
+            const selectable = canChoose && m.available && !handOn;
             return (
               <button
                 key={m.key}
                 type="button"
                 role="option"
-                aria-selected={m.key === data.chosen}
-                className={`fm-option${m.key === data.chosen ? ' is-on' : ''}${m.available ? '' : ' is-off'}`}
+                aria-selected={handOn}
+                className={`fm-option${handOn || autoOn ? ' is-on' : ''}${m.available ? '' : ' is-off'}`}
                 onClick={() => selectable && choose(m.key)}
                 disabled={!selectable || Boolean(busy)}
                 title={m.available ? HOW[m.key] : m.reason}
               >
                 <span className="fm-option-name">
                   {m.name}
-                  {m.key === data.chosen && <em>In use</em>}
-                  {profile.suggested === m.key && <em className="is-suggested">Suggested</em>}
-                  {m.key === 'wma' && <em className="is-muted">default</em>}
+                  {handOn && <em>In use · by hand</em>}
+                  {autoOn && <em>In use · automatic</em>}
+                  {!autoOn && !handOn && profile.suggested === m.key && <em className="is-suggested">Profile pick</em>}
                 </span>
                 <span className="fm-option-how">{m.available ? HOW[m.key] : m.reason}</span>
                 <span className="fm-option-nums">
@@ -184,8 +219,19 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
               {data.similar && <span className="fm-option-how">{data.similar.productName}’s forecast {Number(data.similar.base).toLocaleString()} × {data.similar.factorPct}% = <b>{Number(data.similar.forecast).toLocaleString()}</b></span>}
             </div>
           )}
+          <button type="button" className="fm-rules-toggle" onClick={() => setShowRules((v) => !v)} aria-expanded={showRules}>
+            {showRules ? '▾' : '▸'} How profiles are decided
+          </button>
+          {showRules && (
+            <ul className="fm-rules">
+              {(data.rules || []).map((rule) => (
+                <li key={rule.label}><b>{rule.label}</b> — {rule.rule} <span>→ {rule.formula}</span></li>
+              ))}
+              <li className="fm-rules-note">Checked in this order: New → Seasonal → Trending → Steady / Jumpy. Variability = average distance of each month from the average, as a % of the average. Seasonal events are added on top of every formula.</li>
+            </ul>
+          )}
           <p className="fm-cap">
-            From the client's PDF: steady → average of past sales, trending → recent months, seasonal → same season × index, new → similar product × %. {canChoose ? 'The formula you pick is saved for this product and used everywhere (Calculate Now, annual demand, Dashboard, Reports).' : 'An Admin or the Super Admin can change the formula.'}
+            {canChoose ? 'The formula in use is saved for this product and used everywhere (Calculate Now, annual demand, Dashboard, Reports).' : 'An Admin or the Super Admin can pick a formula by hand.'}
           </p>
         </div>
       )}

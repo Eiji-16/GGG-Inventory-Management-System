@@ -505,6 +505,10 @@ class SalesForecastService
 
         $units = array_map(fn (array $row) => (float) $row['unitsSold'], $history['rows']);
         $baseForecast = $method !== null ? (float) $method['forecast'] : (float) $history['nextForecast'];
+        // 2026-12-05 (client's PDF): the product's demand profile and who chose the formula.
+        $profile = $periodType === 'month'
+            ? ($method['profile'] ?? self::demandProfile($units, array_column($history['rows'], 'periodDate'), ! empty($product->similar_product_id)))
+            : null;
 
         $forecastStart = Carbon::parse($history['nextPeriod']);
         $forecastEnd = $this->periodEnd($forecastStart, $periodType);
@@ -557,6 +561,9 @@ class SalesForecastService
             'methodName'        => self::METHOD_NAMES[$method['method'] ?? 'wma'],
             'fallback'          => $method['fallback'] ?? null,
             'similar'           => $method['similar'] ?? null,
+            // 'auto' = picked from the demand profile, 'manual' = chosen by hand, 'default' = Weighted Moving Average (automatic off / week / year).
+            'methodSource'      => $method['source'] ?? 'default',
+            'profile'           => $profile,
             'meanAbsoluteDeviation' => $history['meanAbsoluteDeviation'],
             // Economic Order Quantity's annual demand (2026-12-04, team):
             // base forecast × periods in a year, with each seasonal event
@@ -792,40 +799,98 @@ class SalesForecastService
 
     /* ===== FORECAST METHODS (2026-12-04, Phase 9; aligned 2026-12-05 to the client's PDF) =====
        Monthly forecasts only (weekly / yearly keep the Weighted Moving Average).
-       Weighted Moving Average stays the default for every product; another
-       method is used only when chosen for that product (products.forecast_method).
-       Only the PDF's approaches ("What Demand Data to Use": steady → average of
-       past sales, trending → recent data / trend, seasonal → same season ×
-       index, new → similar product × factor). 2026-12-05 (team: "stick to the
-       client's formulas"): Exponential Smoothing and the average-error
-       comparison were removed; a product that had Exponential Smoothing saved
-       goes back to the Weighted Moving Average. Standard formulas:
-         Trend (Linear Regression)  least-squares straight line through the RECENT months (last 6), next month on the line
-         Seasonality Index      (average of the last 12 months) × (that calendar month's average ÷ average of all months); 12+ months
-         Similar product × %    the similar product's forecast × factor (new products)
-       No-sales fallback (§5.7): when the last 3 completed months all sold 0, the
-       same 3 months last year are used (0 with a note if those are empty too). */
+       Client's PDF, "What Demand Data to Use" — the product's PROFILE decides
+       which past sales are used:
+         Steady / Jumpy (low / high MADP)  → as much data as possible  = Average of all past months
+         Trending up / down                → recent data / trend       = Trend line through the last 6 months
+         Seasonal                          → same season ± factor      = Seasonality Index
+         New                               → similar product ± factor  = Similar product × %
+       2026-12-05 (team): AUTOMATIC — a product with no hand choice uses the
+       formula its profile points to (config forecast.auto_profile, on by
+       default). A hand choice (Admin / Super Admin, products.forecast_method)
+       always wins. Not enough history (New) and no similar product set →
+       Weighted Moving Average. Seasonal events still apply on top.
+       No-sales fallback (§5.7) comes first: last 3 completed months all 0 →
+       the same 3 months last year. Standard formulas:
+         Average of all past months  Σ monthly sales ÷ number of months (every completed month on record)
+         Trend (Linear Regression)   least-squares straight line through the last 6 months, next month on the line
+         Seasonality Index           (average of the last 12 months) × (that calendar month's average ÷ average of all months); 12+ months
+         Similar product × %         the similar product's forecast × factor */
     /** Trend line: only the recent months (PDF: trending → "use recent data"). */
     public const TREND_MONTHS = 6;
     public const METHOD_NAMES = [
+        'auto' => 'Automatic (demand profile)',
+        'average' => 'Average of all past months',
         'wma' => 'Weighted Moving Average',
         'regression' => 'Trend (Linear Regression)',
         'seasonal' => 'Seasonality Index',
         'similar' => 'Similar product × %',
     ];
-    public const METHODS = ['wma', 'regression', 'seasonal', 'similar'];
+    /** What can be saved: 'auto' clears the hand choice. */
+    public const METHODS = ['auto', 'average', 'wma', 'regression', 'seasonal', 'similar'];
+    /** Formulas a person can pick by hand (saved in products.forecast_method). */
+    public const HAND_METHODS = ['average', 'wma', 'regression', 'seasonal', 'similar'];
 
-    /** @return array{method: string, forecast: float, fallback: ?array, similar?: ?array}|null  null = today's Weighted Moving Average */
+    /**
+     * Profile rules — the ONE place for the thresholds (2026-12-05, team).
+     * Shown on screen in "How profiles are decided". Checked in this order:
+     * New → Seasonal → Trending → Steady / Jumpy.
+     */
+    public const PROFILE_RULES = [
+        'newUnderMonths' => 3,             // fewer completed months than this = New
+        'variabilityMonths' => 12,         // variability (MADP) is measured on the last 12 months
+        'steadyUnderPct' => 25,            // variability under this = Steady, else Jumpy
+        'trendMonths' => 3,                // the last 3 months keep rising / falling = Trending
+        'seasonalMinMonths' => 12,         // Seasonal needs at least 12 months
+        'seasonalAwayPct' => 25,           // a calendar month at least 25% above / below the average month
+        'trendLineMonths' => self::TREND_MONTHS,
+    ];
+
+    /** Automatic formula from the profile (config/forecast.php, FORECAST_AUTO_PROFILE). */
+    public static function autoProfileOn(): bool
+    {
+        return (bool) config('forecast.auto_profile', true);
+    }
+
+    /** The plain-language rules for the "How profiles are decided" note. */
+    public static function profileRuleLines(): array
+    {
+        $r = self::PROFILE_RULES;
+
+        return [
+            ['label' => 'New', 'rule' => "Fewer than {$r['newUnderMonths']} completed months of sales.", 'formula' => 'Similar product × % (if one is set), otherwise the Weighted Moving Average'],
+            ['label' => 'Seasonal', 'rule' => "{$r['seasonalMinMonths']}+ months of sales and one calendar month sells at least {$r['seasonalAwayPct']}% above or below the average month.", 'formula' => self::METHOD_NAMES['seasonal']],
+            ['label' => 'Trending up / down', 'rule' => "The last {$r['trendMonths']} completed months keep rising / keep dropping.", 'formula' => self::METHOD_NAMES['regression']." (last {$r['trendLineMonths']} months only)"],
+            ['label' => 'Steady', 'rule' => "Variability under {$r['steadyUnderPct']}% (last {$r['variabilityMonths']} months).", 'formula' => self::METHOD_NAMES['average']],
+            ['label' => 'Jumpy', 'rule' => "Variability {$r['steadyUnderPct']}% or more (last {$r['variabilityMonths']} months).", 'formula' => self::METHOD_NAMES['average']],
+        ];
+    }
+
+    /**
+     * @return array{method: string, forecast: float, fallback: ?array, similar?: ?array, source: string, profile: array}|null
+     *         null = automatic is off and nothing was chosen → today's Weighted Moving Average, unchanged.
+     */
     public function monthMethod(Product $product, array $history): ?array
     {
         $units = array_map(fn (array $row) => (float) $row['unitsSold'], $history['rows']);
         $dates = array_column($history['rows'], 'periodDate');
-        $chosen = in_array($product->forecast_method, self::METHODS, true) ? $product->forecast_method : 'wma';
+        $hasSimilar = ! empty($product->similar_product_id) && (int) $product->similar_product_id !== (int) $product->id;
+        $profile = self::demandProfile($units, $dates, $hasSimilar);
+        $hand = in_array($product->forecast_method, self::HAND_METHODS, true) ? $product->forecast_method : null;
+
+        if ($hand !== null) {
+            [$chosen, $source] = [$hand, 'manual'];
+        } elseif (self::autoProfileOn()) {
+            [$chosen, $source] = [$profile['suggested'], 'auto'];
+        } else {
+            return $this->legacyMonthMethod($product, $units, $dates);
+        }
+        $extra = ['source' => $source, 'profile' => $profile];
 
         if ($chosen === 'similar') {
             $similar = $this->similarForecast($product);
             if ($similar !== null) {
-                return ['method' => 'similar', 'forecast' => $similar['forecast'], 'fallback' => null, 'similar' => $similar];
+                return ['method' => 'similar', 'forecast' => $similar['forecast'], 'fallback' => null, 'similar' => $similar] + $extra;
             }
             $chosen = 'wma';
         }
@@ -834,14 +899,29 @@ class SalesForecastService
         }
         $fallback = $this->noSalesFallback($units, $dates);
         if ($fallback !== null) {
-            return ['method' => 'wma', 'forecast' => $fallback['forecast'], 'fallback' => $fallback];
+            return ['method' => 'wma', 'forecast' => $fallback['forecast'], 'fallback' => $fallback] + $extra;
         }
         if ($chosen === 'wma') {
-            return null;
+            // Same number as before (the history table's Weighted Moving Average).
+            return ['method' => 'wma', 'forecast' => (float) $history['nextForecast'], 'fallback' => null] + $extra;
         }
         $value = $this->methodForecast($chosen, $units, $dates, (string) $history['nextPeriod']);
+        if ($value === null) {
+            return ['method' => 'wma', 'forecast' => (float) $history['nextForecast'], 'fallback' => null] + $extra;
+        }
 
-        return $value === null ? null : ['method' => $chosen, 'forecast' => round(max(0, $value), 1), 'fallback' => null];
+        return ['method' => $chosen, 'forecast' => round(max(0, $value), 1), 'fallback' => null] + $extra;
+    }
+
+    /** Automatic off and nothing chosen: exactly the Phase 9 behaviour (Weighted Moving Average + no-sales fallback). */
+    private function legacyMonthMethod(Product $product, array $units, array $dates): ?array
+    {
+        if ($units === []) {
+            return null;
+        }
+        $fallback = $this->noSalesFallback($units, $dates);
+
+        return $fallback !== null ? ['method' => 'wma', 'forecast' => $fallback['forecast'], 'fallback' => $fallback, 'source' => 'default'] : null;
     }
 
     /** Next-month forecast of one method from the months given (null = not enough data). */
@@ -852,6 +932,7 @@ class SalesForecastService
         }
 
         return match ($method) {
+            'average' => array_sum($units) / count($units),
             'wma' => $this->weightedMovingAverage($units),
             'regression' => self::linearRegression(array_slice(array_values($units), -self::TREND_MONTHS)),
             'seasonal' => count($units) >= 12 ? self::seasonalIndexForecast($units, $dates, $targetMonth) : null,
@@ -942,60 +1023,93 @@ class SalesForecastService
     }
 
     /**
-     * Demand profile (PDF "What Demand Data to Use"): Steady / Jumpy from MADP
-     * (average |month − average| ÷ average × 100, last 12 months; under 25% =
-     * Steady), Trending up / down (last 3 months keep rising / falling),
-     * Seasonal (12+ months and a calendar month's index at least 25% away from
-     * 1), New (under 3 months). Suggested method from the PDF's profile → data.
+     * Demand profile (PDF "What Demand Data to Use"), rules in PROFILE_RULES:
+     * New (under 3 months) → Seasonal (12+ months, a calendar month ≥ 25% away
+     * from the average month) → Trending up / down (last 3 months keep rising /
+     * falling) → Steady (variability < 25%) / Jumpy. Variability = PDF MADP =
+     * average |month − average| ÷ average × 100 over the last 12 months.
+     * Returns every label, the main one, a plain reason and the formula it points to.
      */
-    public static function demandProfile(array $units, array $dates): array
+    public static function demandProfile(array $units, array $dates, bool $hasSimilar = false): array
     {
+        $r = self::PROFILE_RULES;
         $values = array_values($units);
+        $dates = array_values($dates);
         $n = count($values);
-        $recent = array_slice($values, -12);
+        $recent = array_slice($values, -$r['variabilityMonths']);
         $mean = $recent ? array_sum($recent) / count($recent) : 0;
         $variability = $mean > 0 ? round(array_sum(array_map(fn ($v) => abs($v - $mean), $recent)) / count($recent) / $mean * 100, 1) : null;
+        $fmt = fn ($v) => rtrim(rtrim(number_format((float) $v, 1, '.', ''), '0'), '.');
+
         $labels = [];
-        if ($n < 3) {
+        $trendText = null;
+        if ($n < $r['newUnderMonths']) {
             $labels[] = 'new';
         } else {
             if ($variability !== null) {
-                $labels[] = $variability < 25 ? 'steady' : 'jumpy';
+                $labels[] = $variability < $r['steadyUnderPct'] ? 'steady' : 'jumpy';
             }
-            $last = array_slice($values, -3);
-            if ($last[0] < $last[1] && $last[1] < $last[2]) {
-                $labels[] = 'trending_up';
-            } elseif ($last[0] > $last[1] && $last[1] > $last[2]) {
-                $labels[] = 'trending_down';
+            $last = array_slice($values, -$r['trendMonths']);
+            $rising = $falling = count($last) >= 2;
+            for ($i = 1; $i < count($last); $i++) {
+                $rising = $rising && $last[$i] > $last[$i - 1];
+                $falling = $falling && $last[$i] < $last[$i - 1];
+            }
+            if ($rising || $falling) {
+                $labels[] = $rising ? 'trending_up' : 'trending_down';
+                $trendText = implode(' → ', array_map($fmt, $last));
             }
         }
-        if ($n >= 12) {
+        $seasonText = null;
+        if ($n >= $r['seasonalMinMonths']) {
             $overall = array_sum($values) / $n;
             $byMonth = [];
-            foreach (array_values($dates) as $i => $date) {
+            foreach ($dates as $i => $date) {
                 $byMonth[substr((string) $date, 5, 2)][] = $values[$i];
             }
-            foreach ($byMonth as $list) {
-                if ($overall > 0 && abs((array_sum($list) / count($list)) / $overall - 1) >= 0.25) {
-                    $labels[] = 'seasonal';
+            $best = null;
+            foreach ($byMonth as $month => $list) {
+                if ($overall <= 0) {
                     break;
                 }
+                $away = (array_sum($list) / count($list)) / $overall - 1;
+                if (abs($away) * 100 >= $r['seasonalAwayPct'] && ($best === null || abs($away) > abs($best[1]))) {
+                    $best = [$month, $away];
+                }
+            }
+            if ($best !== null) {
+                $labels[] = 'seasonal';
+                $seasonText = Carbon::create(2000, (int) $best[0], 1)->format('F').' sells '.round(abs($best[1]) * 100).'% '.($best[1] > 0 ? 'above' : 'below').' the average month';
             }
         }
-        [$suggested, $reason] = match (true) {
-            in_array('new', $labels, true) => ['similar', 'New products: use a similar product ± a factor (and market research).'],
-            in_array('seasonal', $labels, true) => ['seasonal', 'Seasonal products: use the same season of earlier years × a seasonality index.'],
-            in_array('trending_up', $labels, true), in_array('trending_down', $labels, true) => ['regression', 'Trending products: use only the recent months to follow the trend.'],
-            default => ['wma', 'Steady or jumpy sales (no trend): use the average of past sales.'],
+
+        $vText = $variability === null ? '0' : $fmt($variability);
+        [$primary, $suggested, $reason] = match (true) {
+            in_array('new', $labels, true) => ['new', $hasSimilar ? 'similar' : 'wma',
+                "New: only {$n} completed month".($n === 1 ? '' : 's')." of sales (under {$r['newUnderMonths']})."
+                .($hasSimilar ? ' Uses the similar product × %.' : ' No similar product set, so the Weighted Moving Average is used.')],
+            in_array('seasonal', $labels, true) => ['seasonal', 'seasonal', "Seasonal: {$seasonText} — uses the same season × the seasonality index."],
+            in_array('trending_up', $labels, true) => ['trending_up', 'regression', "Trending up: the last {$r['trendMonths']} months keep rising ({$trendText}) — uses only the recent months."],
+            in_array('trending_down', $labels, true) => ['trending_down', 'regression', "Trending down: the last {$r['trendMonths']} months keep dropping ({$trendText}) — uses only the recent months."],
+            in_array('jumpy', $labels, true) => ['jumpy', 'average', "Jumpy: sales swing a lot (variability {$vText}%, {$r['steadyUnderPct']}% or more) — uses as much history as possible."],
+            in_array('steady', $labels, true) => ['steady', 'average', "Steady: sales stay close to the average (variability {$vText}%, under {$r['steadyUnderPct']}%) — uses as much history as possible."],
+            default => ['steady', 'average', 'No sales in the last 12 months — uses the average of all past months.'],
         };
 
-        return ['labels' => $labels, 'variability' => $variability, 'suggested' => $suggested, 'reason' => $reason];
+        return [
+            'labels' => $labels,
+            'primary' => $primary,
+            'variability' => $variability,
+            'suggested' => $suggested,
+            'suggestedName' => self::METHOD_NAMES[$suggested],
+            'reason' => $reason,
+        ];
     }
 
     /**
-     * The Formula dropdown (2026-12-05, aligned to the client's PDF): each
-     * method's next-month forecast, the demand profile and the suggested
-     * method. No accuracy ranking (not part of the client's method).
+     * The Formula dropdown (aligned to the client's PDF): each formula's
+     * next-month forecast, the demand profile, the automatic choice, the
+     * hand choice (if any) and the profile rules.
      */
     public function methodComparison(Product $product): array
     {
@@ -1004,8 +1118,10 @@ class SalesForecastService
         $dates = array_column($history['rows'], 'periodDate');
         $next = (string) $history['nextPeriod'];
         $n = count($units);
+        $similar = $this->similarForecast($product);
+        $profile = self::demandProfile($units, $dates, $similar !== null);
         $rows = [];
-        foreach (['wma', 'regression', 'seasonal'] as $key) {
+        foreach (['average', 'wma', 'regression', 'seasonal'] as $key) {
             $available = $n >= 1 && ($key !== 'seasonal' || $n >= 12);
             $nextValue = $available ? $this->methodForecast($key, $units, $dates, $next) : null;
             $rows[] = [
@@ -1016,13 +1132,14 @@ class SalesForecastService
                 'nextForecast' => $nextValue === null ? null : round(max(0, $nextValue), 1),
             ];
         }
-        $similar = $this->similarForecast($product);
         $rows[] = [
             'key' => 'similar', 'name' => self::METHOD_NAMES['similar'],
             'available' => $n < 3,
             'reason' => $n < 3 ? null : 'For new products (under 3 months of sales)',
             'nextForecast' => $similar['forecast'] ?? null,
         ];
+        $hand = in_array($product->forecast_method, self::HAND_METHODS, true) ? $product->forecast_method : null;
+        $inUse = $history['dataPoints'] > 0 || $similar !== null ? $this->monthMethod($product, $history) : null;
 
         return [
             'productId' => $product->code,
@@ -1030,8 +1147,14 @@ class SalesForecastService
             'dataPoints' => $n,
             'trendMonths' => self::TREND_MONTHS,
             'methods' => $rows,
-            'chosen' => in_array($product->forecast_method, self::METHODS, true) ? $product->forecast_method : 'wma',
-            'profile' => self::demandProfile($units, $dates),
+            // 'auto' = no hand choice (automatic from the profile when autoOn).
+            'chosen' => $hand ?? 'auto',
+            'autoOn' => self::autoProfileOn(),
+            'inUse' => $inUse['method'] ?? 'wma',
+            'inUseName' => self::METHOD_NAMES[$inUse['method'] ?? 'wma'],
+            'inUseForecast' => $inUse['forecast'] ?? ($n ? (float) $history['nextForecast'] : null),
+            'profile' => $profile,
+            'rules' => self::profileRuleLines(),
             'fallback' => $this->noSalesFallback($units, $dates),
             'similar' => $similar,
             'similarFactorPct' => $product->similar_factor_pct !== null ? (float) $product->similar_factor_pct : null,

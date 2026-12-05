@@ -78,8 +78,9 @@ class ForecastMethodsTest extends TestCase
         $this->product('PRD-C', ['2026-09-10' => 30, '2026-10-10' => 60, '2026-11-10' => 90]);
 
         $data = $this->getJson('/api/forecasts/methods?product=PRD-C')->assertOk()->json();
-        // Only the client's PDF approaches: moving average, trend, seasonality index, similar product.
-        $this->assertSame(['wma', 'regression', 'seasonal', 'similar'], array_column($data['methods'], 'key'));
+        // Only the client's PDF approaches (+ the team's Weighted Moving Average):
+        // average of all months, moving average, trend, seasonality index, similar product.
+        $this->assertSame(['average', 'wma', 'regression', 'seasonal', 'similar'], array_column($data['methods'], 'key'));
         $this->assertArrayNotHasKey('mostAccurate', $data);
         $this->assertContains('trending_up', $data['profile']['labels']);
         $this->assertContains('jumpy', $data['profile']['labels']);             // variability 33.3%

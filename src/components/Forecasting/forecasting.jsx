@@ -17,6 +17,7 @@ const FORECAST_METHOD = 'Weighted Moving Average';
 const FORECAST_METHOD_NOTE = 'Uses the three most recent completed periods with weights 1, 2 and 3; the newest period receives the greatest weight.';
 /* The full forecast table explains the formula in use (2026-12-04, Phase 9 follow-up). */
 const METHOD_NOTES = {
+  average: 'the average of every completed month on record — the client\'s PDF: steady or jumpy products use as much data as possible.',
   regression: 'a straight trend line through the last 6 completed months only (least squares), carried one month ahead — the client\'s PDF: trending products use recent data.',
   seasonal: 'the last 12 months’ average × this month’s season factor (that month’s average ÷ the average of all months). Needs 12 or more months.',
   similar: 'a new product borrows a similar product’s forecast × the chosen percentage.',
@@ -525,6 +526,10 @@ export default function DemandForecastDesign({
     ['Product', selectedProduct.name],
     ['Product ID', selectedProduct.id],
     ['Forecast method', forecast.fallback ? 'Same months last year (no recent sales)' : (forecast.methodName || FORECAST_METHOD)],
+    ...(forecast.profile ? [
+      ['Demand profile', forecast.profile.reason],
+      ['Formula picked by', forecast.methodSource === 'manual' ? 'Hand (Admin / Super Admin)' : forecast.methodSource === 'auto' ? 'Automatic (demand profile)' : 'Default'],
+    ] : []),
     ['Sales data source', 'Stock Out transactions (Stock Movement Tracking)'],
     ['Forecast period', formatPeriod(forecast.forecastPeriod, selectedPeriodType)],
     [`${forecast.methodName || FORECAST_METHOD} forecast (units/${periodUnit})`, Number(forecast.baseForecast).toFixed(1)],
@@ -877,7 +882,7 @@ export default function DemandForecastDesign({
                             ? <>{forecast.fallback.note} ({(forecast.fallback.units || []).map((u, i) => `${u ?? 0}×${i + 1}`).join(' + ')}) ÷ 6 = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>
                             : forecast.method === 'similar' && forecast.similar
                               ? <>{forecast.similar.productName}’s forecast {Number(forecast.similar.base).toFixed(1)} × {forecast.similar.factorPct}% = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>
-                              : <>{({ regression: 'trend line through the last 6 months', seasonal: 'last 12 months’ average × this month’s season factor' })[forecast.method]} = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>}
+                              : <>{({ average: `average of all ${forecast.dataPoints} past months`, regression: 'trend line through the last 6 months', seasonal: 'last 12 months’ average × this month’s season factor' })[forecast.method]} = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>}
                           {forecast.seasonalEnabled ? <> → <strong className="fx-calc-adj">{Number(adjustedDemand).toFixed(1)}</strong> with {formatSigned(effectivePct, 1)}% seasonal</> : null}
                         </span>
                       </p>
@@ -889,6 +894,13 @@ export default function DemandForecastDesign({
                           ({weightedRows.map((row) => `${formatUnits(row.unitsSold)}×${row.weight}`).join(' + ')}) ÷ {weightTotal} = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong>
                           {forecast.seasonalEnabled ? <> → <strong className="fx-calc-adj">{Number(adjustedDemand).toFixed(1)}</strong> with {formatSigned(effectivePct, 1)}% seasonal</> : null}
                         </span>
+                      </p>
+                    )}
+                    {/* 2026-12-05 (client's PDF): the demand profile, its reason and who picked the formula. */}
+                    {forecast && forecast.profile && (
+                      <p className="fx-calc-strip fx-profile-strip">
+                        <span className="fx-calc-label">{forecast.methodSource === 'manual' ? 'Chosen by hand' : forecast.methodSource === 'auto' ? 'Automatic' : 'Profile'}</span>
+                        <span>{forecast.profile.reason}{forecast.methodSource === 'manual' ? ` The profile would pick ${forecast.profile.suggestedName}; your choice wins.` : ''}</span>
                       </p>
                     )}
                   </div>
@@ -1087,7 +1099,7 @@ export default function DemandForecastDesign({
                   {forecast && forecast.fallback ? (
                     <><strong>Same months last year:</strong> no sales in the last 3 completed months, so the forecast uses the same 3 months last year, weighted 1, 2 and 3. The Weight and Forecast columns still show the {FORECAST_METHOD} for comparison. </>
                   ) : forecast && forecast.method && forecast.method !== 'wma' ? (
-                    <><strong>{forecast.methodName}</strong> (chosen for this product): {METHOD_NOTES[forecast.method] || ''} The forecast row uses it; the Weight and Forecast columns show the {FORECAST_METHOD} for comparison. </>
+                    <><strong>{forecast.methodName}</strong> ({forecast.methodSource === 'auto' ? 'picked from the demand profile' : 'chosen for this product'}): {METHOD_NOTES[forecast.method] || ''} The forecast row uses it; the Weight and Forecast columns show the {FORECAST_METHOD} for comparison. </>
                   ) : (
                     <><strong>{FORECAST_METHOD}:</strong> {FORECAST_METHOD_NOTE} </>
                   )}

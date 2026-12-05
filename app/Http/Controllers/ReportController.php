@@ -1030,6 +1030,10 @@ class ReportController extends Controller
                 // Phase 9 follow-up (2026-12-04): the formula used for this product.
                 'formula'          => $forecast['methodName'] ?? SalesForecastService::FORMULA,
                 'fallback'         => ($forecast['fallback'] ?? null) !== null,
+                // 2026-12-05: demand profile + who chose the formula (auto = from the profile, manual = by hand).
+                'profile'          => $forecast['profile']['primary'] ?? null,
+                'profileReason'    => $forecast['profile']['reason'] ?? null,
+                'formulaSource'    => $forecast['methodSource'] ?? 'default',
             ];
             if ($soldInPeriod !== null) {
                 $rows[array_key_last($rows)]['unitsSoldInPeriod'] = (int) ($soldInPeriod[$p->id] ?? 0)

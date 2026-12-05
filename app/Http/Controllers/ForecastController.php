@@ -64,7 +64,8 @@ class ForecastController extends Controller
 
     /**
      * PUT /api/forecasts/methods/{code} — choose the product's forecast method
-     * (Admin / Super Admin). method "wma" clears the choice (the default).
+     * (Admin / Super Admin). method "auto" clears the choice: the demand profile
+     * decides (2026-12-05). Any other method is a hand choice and always wins.
      */
     public function saveMethod(Request $request, string $code): JsonResponse
     {
@@ -86,7 +87,8 @@ class ForecastController extends Controller
         }
 
         $product->forceFill([
-            'forecast_method' => $data['method'] === 'wma' ? null : $data['method'],
+            // 2026-12-05: 'auto' clears the hand choice (the profile decides); any other formula is a hand choice and always wins.
+            'forecast_method' => $data['method'] === 'auto' ? null : $data['method'],
             'similar_product_id' => $data['method'] === 'similar' ? $similar?->id : $product->similar_product_id,
             'similar_factor_pct' => $data['method'] === 'similar' ? ($data['similarFactorPct'] ?? 100) : $product->similar_factor_pct,
         ])->save();
