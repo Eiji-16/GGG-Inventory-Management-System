@@ -67,6 +67,9 @@ const UNUSUAL_QTY_MESSAGE = 'An unusual value has been detected. Are you sure yo
 /* Keeps only digits, at most 4 of them (so 5+ digit numbers can't be typed). */
 const limitQtyDigits = (value) => String(value ?? '').replace(/\D/g, '').slice(0, 4);
 
+/* History "User" filter value for entries with no recorder (2026-12-05). */
+const NO_USER = '__no_user__';
+
 /* ===== PAGE BUTTONS under the Stock / History tables =====
    Same look as the Products page: ‹ Page 1 of 3 ›, centred. */
 /* ===== NOTE WITH HOVER POP-UP (2026-11-11) =====
@@ -311,6 +314,10 @@ function StockControl({
   const [formData, setFormData] = useState(emptyForm);
   const [historyProduct, setHistoryProduct] = useState(null);
   const [historyChangedOnly, setHistoryChangedOnly] = useState(false);   // Movement History filter (2026-12-04)
+  /* History tab (2026-12-05, team): tick several entries (delete them together)
+     and show only one user's entries. '' = all users. */
+  const [historySelected, setHistorySelected] = useState(new Set());
+  const [historyUser, setHistoryUser] = useState('');
   const [query, setQuery] = useState('');
   const [showActivity, setShowActivity] = useState(false);
   const [activityLog, setActivityLog] = useState([]);
@@ -819,9 +826,23 @@ function StockControl({
   [visibleRows, variantData]);
 
   /* ===== HISTORY: every entry, newest first (matches the search) ===== */
-  const historyRows = useMemo(() => [...visibleRows].sort((a, b) => (
-    String(b.row.date).localeCompare(String(a.row.date)) || Number(b.id) - Number(a.id)
-  )), [visibleRows]);
+  const historyRows = useMemo(() => [...visibleRows]
+    .filter(({ row }) => !historyUser
+      || (historyUser === NO_USER ? !row.recordedBy : row.recordedBy === historyUser))
+    .sort((a, b) => (
+      String(b.row.date).localeCompare(String(a.row.date)) || Number(b.id) - Number(a.id)
+    )), [visibleRows, historyUser]);
+  /* "User" filter choices: everyone who recorded an entry, A–Z (+ "No user" for old entries). */
+  const historyUserOptions = useMemo(() => {
+    const names = new Set();
+    let unnamed = false;
+    stockFromDatabase.forEach((row) => { if (row.recordedBy) names.add(row.recordedBy); else unnamed = true; });
+    return [
+      { value: '', label: 'All users' },
+      ...[...names].sort((a, b) => a.localeCompare(b)).map((name) => ({ value: name, label: name })),
+      ...(unnamed ? [{ value: NO_USER, label: 'No user recorded' }] : []),
+    ];
+  }, [stockFromDatabase]);
 
   /* Rows per page (2026-11-07): "Fit screen" (as many as fit, the old way),
      10, 25, 50 or All — chosen under the table, remembered in this browser.
@@ -851,7 +872,15 @@ function StockControl({
   const historyPageRows = pageSlice(historyRows, currentHistoryPage);
   const chooseRows = (next) => { setRowsChoice(next); setPage(1); setHistoryPage(1); };
   // A new search or sort starts again at page 1.
-  useEffect(() => { setPage(1); setHistoryPage(1); }, [query, sortBy, sortDir]);
+  useEffect(() => { setPage(1); setHistoryPage(1); }, [query, sortBy, sortDir, historyUser]);
+  // History ticks only count for entries that still show (search / user filter).
+  useEffect(() => {
+    const shown = new Set(historyRows.map(({ id }) => id));
+    setHistorySelected((prev) => {
+      const next = new Set([...prev].filter((id) => shown.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [historyRows]);
   // Ticks only count for entries that still match the search: an entry hidden
   // by a search (or removed) is unticked, so "Clear stock (N)" never counts
   // something you can't see.
@@ -1126,6 +1155,27 @@ function StockControl({
       .map((row) => row.productId)
   )];
 
+  /* ===== HISTORY: TICK SEVERAL ENTRIES (2026-12-05) =====
+     "Select all" = the entries on this page that can be deleted (entries of a
+     deleted product are kept as history only). */
+  const historyTickableRows = historyPageRows.filter(({ row }) => !row.productDeleted);
+  const historyAllSelected = historyTickableRows.length > 0
+    && historyTickableRows.every(({ id }) => historySelected.has(id));
+  const toggleHistoryAll = () => {
+    setHistorySelected((prev) => {
+      const next = new Set(prev);
+      historyTickableRows.forEach(({ id }) => (historyAllSelected ? next.delete(id) : next.add(id)));
+      return next;
+    });
+  };
+  const toggleHistoryRow = (id) => {
+    setHistorySelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
   // "Select all" = the rows on this page (the ones you can see).
   const allSelected =
     pageRows.length > 0 &&
@@ -1332,6 +1382,57 @@ function StockControl({
     }
   };
 
+  /* Delete the ticked History entries (2026-12-05): newest first, one by one
+     with the same server check as a single delete (stock can't go below 0).
+     Entries that can't be deleted stay ticked and their reasons are shown. */
+  const requestDeleteSelectedEntries = () => {
+    const entries = stockFromDatabase
+      .filter((row) => historySelected.has(row.id) && !row.productDeleted)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || Number(b.id) - Number(a.id));
+    if (entries.length === 0) return;
+    const chosen = new Set(entries.map((row) => row.id));
+    // A Correction saved after a ticked entry (same product + variant) that is NOT ticked.
+    const laterCorrections = stockFromDatabase.filter((row) => (
+      row.type === 'Adjustment' && !chosen.has(row.id)
+      && entries.some((entry) => variantKeyOf(entry) === variantKeyOf(row)
+        && (String(row.date) > String(entry.date) || (String(row.date) === String(entry.date) && Number(row.id) > Number(entry.id))))
+    )).length;
+    setConfirmDelete({ kind: 'entries', entries, laterCorrections });
+  };
+
+  const deleteSelectedEntries = async (entries) => {
+    const failed = [];
+    for (const entry of entries) {
+      try {
+        const response = await apiFetch(`/api/stock-movements/${encodeURIComponent(entry.id)}`, {
+          method: 'DELETE',
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          const firstError = result.errors ? Object.values(result.errors).flat()[0] : null;
+          throw new Error(firstError || result.message || `Delete failed (${response.status}).`);
+        }
+      } catch (error) {
+        failed.push({ entry, error: error.message || 'Could not delete this entry.' });
+      }
+    }
+    setHistorySelected(new Set(failed.map(({ entry }) => entry.id)));
+    setMergeNotice(failed.length === 0
+      ? `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} moved to the Trash Bin.`
+      : '');
+    setStockError(failed.length
+      ? `${entries.length - failed.length} of ${entries.length} deleted. Not deleted: ${failed.map(({ entry, error }) => `${entry.productName} (${entry.date}): ${error}`).join(' ')}`
+      : '');
+    try {
+      await refreshStockData();
+      await loadStockActivities();
+      if (failed.length < entries.length) onInventoryChanged?.();
+    } catch (error) {
+      setStockError(error.message || 'The stock list could not be refreshed.');
+    }
+  };
+
   // "Clear stock (N)": clear every selected product (after the popup).
   const requestClearSelectedProducts = () => {
     const products = selectedProductIds
@@ -1371,6 +1472,8 @@ function StockControl({
     try {
       if (confirmDelete.kind === 'entry') {
         await deleteSingleEntry(confirmDelete.stock);
+      } else if (confirmDelete.kind === 'entries') {
+        await deleteSelectedEntries(confirmDelete.entries);
       } else if (confirmDelete.kind === 'bulk') {
         await clearSelectedProducts(confirmDelete.products);
       } else {
@@ -1996,7 +2099,38 @@ function StockControl({
         </div>
         )}
 
-        {canClearStock && selectedProductIds.length > 0 && (
+        {/* History tab (2026-12-05): show one user's entries only. */}
+        {view === 'history' && (
+          <div className="sc-user-filter" title="Show only the entries recorded by one user">
+            <CustomSelect
+              id="sc-history-user"
+              className="sc-form-select"
+              floating
+              value={historyUser}
+              onChange={setHistoryUser}
+              ariaLabel="Filter by user"
+              searchable={historyUserOptions.length > 8}
+              searchPlaceholder="Search users…"
+              options={historyUserOptions}
+            />
+          </div>
+        )}
+
+        {view === 'history' && canDeleteStock && historySelected.size > 0 && (
+          <button
+            className="sc-add-btn sc-delete-selected-btn sc-add-collapse"
+            onClick={requestDeleteSelectedEntries}
+            type="button"
+            data-count={historySelected.size}
+            aria-label={`Delete ${historySelected.size} selected entr${historySelected.size === 1 ? 'y' : 'ies'}`}
+            title={`Delete ${historySelected.size} selected entr${historySelected.size === 1 ? 'y' : 'ies'} (stock goes back to before them)`}
+          >
+            <p>Delete ({historySelected.size})</p>
+            <Trash2 size={12} />
+          </button>
+        )}
+
+        {view === 'stock' && canClearStock && selectedProductIds.length > 0 && (
           <button
             className="sc-add-btn sc-delete-selected-btn sc-add-collapse"
             onClick={requestClearSelectedProducts}
@@ -2377,10 +2511,30 @@ function StockControl({
 
       {/* ===== HISTORY TAB: read-only log of stock changes ===== */}
       {view === 'history' && (<>
+      {canDeleteStock && (
+        <MobileSelectBar
+          total={historyTickableRows.length}
+          count={historySelected.size}
+          allSelected={historyAllSelected}
+          onToggleAll={toggleHistoryAll}
+          onClear={() => setHistorySelected(new Set())}
+        />
+      )}
       <div className="sc-table-scroll" ref={tableBoxRef}>
         <table className="sc-table sc-history-table m-folders">
           <thead>
             <tr>
+              {canDeleteStock && (
+                <th className="sc-th-check">
+                  <input
+                    type="checkbox"
+                    checked={historyAllSelected}
+                    onChange={toggleHistoryAll}
+                    disabled={historyTickableRows.length === 0}
+                    aria-label="Select all entries on this page"
+                  />
+                </th>
+              )}
               <th>Date &amp; time</th>
               <th className="sc-th-left">Product</th>
               <th className="sc-th-left">Variant</th>
@@ -2394,12 +2548,24 @@ function StockControl({
           </thead>
           <tbody>
             {stockLoading ? (
-              <tr><td colSpan={canDeleteStock ? 9 : 8} className="sc-empty-state ui-loading">Loading stock history…</td></tr>
+              <tr><td colSpan={canDeleteStock ? 10 : 8} className="sc-empty-state ui-loading">Loading stock history…</td></tr>
             ) : historyPageRows.map(({ row: stock, id, change }) => {
               const after = variantData.afterById.get(id) ?? 0;
               const before = after - change;
               return (
-                <tr key={id}>
+                <tr key={id} className={historySelected.has(id) ? 'is-selected' : undefined}>
+                  {canDeleteStock && (
+                    <td className="sc-td-check m-keep">
+                      {!stock.productDeleted && (
+                        <input
+                          type="checkbox"
+                          checked={historySelected.has(id)}
+                          onChange={() => toggleHistoryRow(id)}
+                          aria-label={`Select this ${movementLabel(stock.type)} entry for ${stock.productName}`}
+                        />
+                      )}
+                    </td>
+                  )}
                   <td className="sc-td-nowrap" data-label="Date & time">{entryWhen(stock)}</td>
                   <td className="sc-td-left m-title" data-label="Product">
                     {stock.productName}
@@ -2446,8 +2612,10 @@ function StockControl({
             })}
             {!stockLoading && !stockError && historyRows.length === 0 && (
               <tr>
-                <td colSpan={canDeleteStock ? 9 : 8} className="sc-empty-state">
-                  {stockFromDatabase.length === 0 ? 'No stock changes recorded yet.' : 'No changes match your search.'}
+                <td colSpan={canDeleteStock ? 10 : 8} className="sc-empty-state">
+                  {stockFromDatabase.length === 0
+                    ? 'No stock changes recorded yet.'
+                    : historyUser ? 'No changes by this user match your search.' : 'No changes match your search.'}
                 </td>
               </tr>
             )}
@@ -2992,6 +3160,22 @@ function StockControl({
                   )}
                 </p>
               </>
+            ) : confirmDelete.kind === 'entries' ? (
+              <>
+                <h3 id="sc-delete-title">Delete {confirmDelete.entries.length} entr{confirmDelete.entries.length === 1 ? 'y' : 'ies'}?</h3>
+                <p id="sc-delete-text">
+                  The stock goes back to what it was before these entries. Other entries are not affected. They move to the Trash Bin, where they can be restored.
+                  <span className="sc-confirm-detail">
+                    {confirmDelete.entries.slice(0, 6).map((entry) => `${entry.productName} · ${movementLabel(entry.type)} ${signedQty(entry) >= 0 ? '+' : '−'}${Math.abs(signedQty(entry))} · ${entry.date}`).join('; ')}
+                    {confirmDelete.entries.length > 6 ? `; +${confirmDelete.entries.length - 6} more` : ''}
+                  </span>
+                  {confirmDelete.laterCorrections > 0 && (
+                    <span className="sc-confirm-detail">
+                      {confirmDelete.laterCorrections} Correction{confirmDelete.laterCorrections === 1 ? ' was' : 's were'} saved after these entries and {confirmDelete.laterCorrections === 1 ? 'is' : 'are'} not ticked. Delete {confirmDelete.laterCorrections === 1 ? 'it' : 'them'} too, or the stock will stay off.
+                    </span>
+                  )}
+                </p>
+              </>
             ) : confirmDelete.kind === 'bulk' ? (
               <>
                 <h3 id="sc-delete-title">Clear stock for {confirmDelete.products.length} product{confirmDelete.products.length === 1 ? '' : 's'}?</h3>
@@ -3030,7 +3214,9 @@ function StockControl({
               >
                 {deleteBusy
                   ? 'Deleting…'
-                  : confirmDelete.kind === 'entry' ? 'Delete entry' : 'Clear all records'}
+                  : confirmDelete.kind === 'entry' ? 'Delete entry'
+                    : confirmDelete.kind === 'entries' ? `Delete ${confirmDelete.entries.length} entr${confirmDelete.entries.length === 1 ? 'y' : 'ies'}`
+                      : 'Clear all records'}
               </button>
             </div>
           </div>
