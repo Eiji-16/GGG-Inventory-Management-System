@@ -52,8 +52,9 @@ export default function CalculatorModal({
             {productName && <p title={productName}>{productName}{productId ? ` · ${productId}` : ''}</p>}
           </div>
           <div className="ac-popup-slot" ref={setHeaderSlot} />
-          <button type="button" className="ac-popup-close" onClick={onClose} aria-label="Close the calculator">
-            <X size={16} aria-hidden="true" />
+          {/* Same close button as the calculator's result / History windows. */}
+          <button type="button" className="ac-modal-close" onClick={onClose} aria-label="Close the calculator">
+            <X size={14} aria-hidden="true" />
           </button>
         </header>
         <div className="ac-popup-body">

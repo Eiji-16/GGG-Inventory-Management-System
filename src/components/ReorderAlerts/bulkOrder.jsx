@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PageToast } from '../../utils/toast';
 import { createPortal } from 'react-dom';
-import { Save, X } from 'lucide-react';
+import { Info, Save, Settings, X } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import { buildTablePdf, downloadBlob } from '../../utils/simplePdf';
 import exportReportWorkbook from '../../utils/exportReportWorkbook';
@@ -124,6 +124,8 @@ export default function BulkOrder({ items, onClose, onSaved }) {
      just saved with nothing changed since. */
   const [reportSaved, setReportSaved] = useState(false);
   const [askClose, setAskClose] = useState(false);
+  // "Bulk Edit Costs" (2026-12-05): the same-costs bar opens only when asked.
+  const [showSameCosts, setShowSameCosts] = useState(false);
   const requestClose = () => {
     if (saving) return;
     if (reportSaved) { onClose(); return; }
@@ -360,16 +362,29 @@ export default function BulkOrder({ items, onClose, onSaved }) {
   return createPortal(
     <div className="ra-modal-overlay" onClick={requestClose}>
       <div className="ra-modal ra-bulk-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="ra-bulk-title">
-        <div className="ra-bulk-head">
-          <div>
-            <h3 id="ra-bulk-title">Restock Report — {computed.length} product{computed.length === 1 ? '' : 's'}</h3>
-            <p className="ra-modal-sub hint-text">
-              System suggested = √(2 × annual demand × ordering cost ÷ holding cost), the same as “Calculate Now”. Type your own amount in Owner’s quantity if you want more or fewer. “Save Report” keeps the result for “Received”; use Export to download the PDF for the person who buys.
-            </p>
+        {/* ===== LAYOUT (2026-12-05, team reference picture) =====
+            Title + "Bulk Edit Costs" on top; one tidy row per product:
+            Product · Inventory · Costs (Order / Hold) · Suggested · Order Qty ·
+            Est. Cost; summary on the left and the total on the right. The
+            extra notes (formula, up to maximum, packs) sit in the ⓘ tip. */}
+        <div className="ra-bulk-head rb-head">
+          <h3 id="ra-bulk-title">Restock Report — {computed.length} product{computed.length === 1 ? '' : 's'}</h3>
+          <div className="rb-head-actions">
+            <button
+              type="button"
+              className={`ra-order-btn rb-bulk-costs-btn${showSameCosts ? ' is-open' : ''}`}
+              onClick={() => setShowSameCosts((open) => !open)}
+              aria-expanded={showSameCosts}
+              disabled={saving}
+              title="Use the same ordering and holding costs for every product"
+            >
+              <Settings size={14} aria-hidden="true" /> Bulk Edit Costs
+            </button>
+            <button type="button" className="ra-bulk-close" onClick={requestClose} disabled={saving} aria-label="Close"><X size={16} /></button>
           </div>
-          <button type="button" className="ra-bulk-close" onClick={requestClose} disabled={saving} aria-label="Close"><X size={16} /></button>
         </div>
 
+        {showSameCosts && (
         <div className="ra-bulk-same">
           <span>Use the same costs for all:</span>
           <label>
@@ -385,83 +400,85 @@ export default function BulkOrder({ items, onClose, onSaved }) {
           <button type="button" className="ra-order-btn" onClick={applySameCosts}
             disabled={!positive(sameCosts.orderingCost) && !positive(sameCosts.holdingCost)}>Apply to all</button>
         </div>
+        )}
 
-        <div className="ra-table-scroll ra-bulk-scroll">
-          <table className="ra-table ra-bulk-table">
+        <div className="ra-table-scroll ra-bulk-scroll rb-scroll">
+          <table className="ra-table ra-bulk-table rb-table">
             <thead>
               <tr>
                 <th className="ra-left">Product</th>
-                <th>Stock</th>
-                <th>Annual demand</th>
-                <th>Ordering cost</th>
-                <th>Holding cost</th>
-                <th>System suggested</th>
-                <th>Owner’s quantity</th>
-                <th>Estimated cost</th>
+                <th>Inventory</th>
+                <th>Costs (Order / Hold)</th>
+                <th>Suggested</th>
+                <th>Order Qty</th>
+                <th>Est. Cost</th>
                 <th><span className="ra-sr-only">Remove</span></th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={9} className="ra-empty">Getting each product’s forecast…</td></tr>
+                <tr><td colSpan={7} className="ra-empty">Getting each product’s forecast…</td></tr>
               ) : computed.length === 0 ? (
-                <tr><td colSpan={9} className="ra-empty">Every product was removed. Close this window and tick products again.</td></tr>
-              ) : computed.map((row) => (
+                <tr><td colSpan={7} className="ra-empty">Every product was removed. Close this window and tick products again.</td></tr>
+              ) : computed.map((row) => {
+                const tip = [
+                  row.quantity !== null
+                    ? `Economic Order Quantity: √(2 × ${row.annualDemand} × ${row.orderingCost} ÷ ${row.holdingCost}) = ${row.exact.toFixed(2)}`
+                    : row.suggestion?.hint,
+                  row.upToMax != null ? `Up to maximum: ${row.upToMax.toLocaleString('en-PH')} (maximum ${row.maximumLevel} − ${row.balance} ${row.incoming ? 'on hand + incoming' : 'on hand'})` : null,
+                  row.packNote || null,
+                  row.incoming > 0 ? `Already incoming: ${row.incoming.toLocaleString('en-PH')} — saving replaces that line.` : null,
+                  savedIds.has(row.id) ? 'Saved to Reports.' : null,
+                ].filter(Boolean).join('\n');
+                return (
                 <tr key={row.id} className={row.listQty === null ? 'is-incomplete' : ''}>
-                  <td data-label="Product">
-                    <span className="ra-product">
+                  <td data-label="Product" className="ra-left">
+                    <span className="ra-product rb-product">
                       <strong title={row.name}>{row.name}</strong>
-                      <small>{row.supplierName || 'No supplier'} · reorder point {row.reorderPoint}</small>
+                      <small>{row.supplierName || 'No supplier'}</small>
+                      {row.demandSource === 'forecast' ? (
+                        <small className="rb-demand" title={`Annual demand · ${sourceLabel(row)}`}>{Number(row.annualDemand).toLocaleString('en-PH')} per year · {sourceLabel(row)}</small>
+                      ) : (
+                        <label className="rb-demand rb-demand-input">
+                          <span>Per year</span>
+                          <CommaNumberInput className="ra-bulk-input" maxWholeDigits={5} value={row.annualDemand}
+                            onChange={(e) => updateRow(row.id, 'annualDemand', e.target.value)} aria-label={`Annual demand for ${row.name}`} />
+                          <small>{sourceLabel(row)}</small>
+                        </label>
+                      )}
                     </span>
                   </td>
-                  <td data-label="Stock" className="ra-num">{row.stock}</td>
-                  <td data-label="Annual demand">
-                    {row.demandSource === 'forecast' ? (
-                      <span className="ra-product"><strong>{Number(row.annualDemand).toLocaleString('en-PH')}</strong><small>{sourceLabel(row)}</small></span>
-                    ) : (
-                      <span className="ra-product">
-                        <CommaNumberInput className="ra-bulk-input" maxWholeDigits={5} value={row.annualDemand}
-                          onChange={(e) => updateRow(row.id, 'annualDemand', e.target.value)} aria-label={`Annual demand for ${row.name}`} />
-                        <small>{sourceLabel(row)}</small>
-                      </span>
-                    )}
+                  <td data-label="Inventory" className="ra-num">
+                    <span className="rb-inventory" title={`Reorder point ${row.reorderPoint}`}>
+                      <strong>{row.stock}</strong>
+                      {row.incoming > 0 && <span className="rb-chip">+{row.incoming.toLocaleString('en-PH')} incoming</span>}
+                    </span>
                   </td>
-                  <td data-label="Ordering cost">
-                    <CommaNumberInput className="ra-bulk-input" maxWholeDigits={5} value={row.orderingCost} placeholder="Required"
-                      onChange={(e) => updateRow(row.id, 'orderingCost', e.target.value)} aria-label={`Ordering cost for ${row.name}`} />
+                  <td data-label="Costs">
+                    <span className="rb-costs">
+                      <label className="rb-float">
+                        <span>Order</span>
+                        <CommaNumberInput className="ra-bulk-input" maxWholeDigits={5} value={row.orderingCost} placeholder="Required"
+                          onChange={(e) => updateRow(row.id, 'orderingCost', e.target.value)} aria-label={`Ordering cost for ${row.name}`} />
+                      </label>
+                      <label className="rb-float">
+                        <span>Hold</span>
+                        <CommaNumberInput className="ra-bulk-input" maxWholeDigits={5} value={row.holdingCost} placeholder="Required"
+                          onChange={(e) => updateRow(row.id, 'holdingCost', e.target.value)} aria-label={`Holding cost for ${row.name}`} />
+                      </label>
+                    </span>
                   </td>
-                  <td data-label="Holding cost">
-                    <CommaNumberInput className="ra-bulk-input" maxWholeDigits={5} value={row.holdingCost} placeholder="Required"
-                      onChange={(e) => updateRow(row.id, 'holdingCost', e.target.value)} aria-label={`Holding cost for ${row.name}`} />
-                  </td>
-                  <td data-label="System suggested" className="ra-num">
+                  <td data-label="Suggested" className="ra-num">
                     {row.suggestedQty !== null ? (
-                      <span
-                        className="ra-product"
-                        title={row.quantity !== null
-                          ? `√(2 × ${row.annualDemand} × ${row.orderingCost} ÷ ${row.holdingCost}) = ${row.exact.toFixed(2)}`
-                          : row.suggestion.hint}
-                      >
+                      <span className="rb-suggest">
                         <strong className="ra-bulk-qty">{row.suggestedQty.toLocaleString('en-PH')}</strong>
-                        <small>{row.quantity !== null ? 'Economic Order Quantity' : 'No costs yet'}</small>
-                        {/* Polish 2026-12-04: the PDF's other answer, shown beside it (not used as the suggestion). */}
-                        {row.upToMax != null && (
-                          <small title={`Professor's PDF: Order = Maximum inventory (${row.maximumLevel}) − Balance (${Number(row.stock) || 0} on hand${row.incoming ? ` + ${row.incoming} incoming` : ''} = ${row.balance})${row.upToMax !== row.rawUpToMax ? ` = ${row.rawUpToMax}, rounded to ${row.upToMax}${Number(row.packSize) > 1 ? ` (packs of ${row.packSize})` : ''}` : ''}`}>
-                            Up to maximum: {row.upToMax.toLocaleString('en-PH')}
-                          </small>
-                        )}
-                        {row.incoming > 0 && (
-                          <small className="ra-bulk-incoming" title="A saved Restock Report is still on the way. Saving this report replaces that incoming line (and starts its count of arrived units again).">
-                            Already incoming: {row.incoming.toLocaleString('en-PH')}
-                          </small>
-                        )}
-                        {row.packNote && <small title={row.packNote}>{row.packNote}</small>}
-                        {savedIds.has(row.id) && <small>Saved to Reports</small>}
+                        <span className="rb-info" title={tip} aria-label={tip} role="img"><Info size={13} aria-hidden="true" /></span>
+                        {row.quantity === null && <small className="rb-sub">No costs yet</small>}
                       </span>
-                    ) : <span className="ra-muted">Fill in all 3</span>}
+                    ) : <span className="ra-muted">Fill in the costs</span>}
                   </td>
-                  <td data-label="Owner’s quantity" className="ra-num">
-                    <span className="ra-product">
+                  <td data-label="Order Qty" className="ra-num">
+                    <span className="rb-owner">
                       <CommaNumberInput
                         className={`ra-bulk-input ra-bulk-owner${row.ownerValid ? '' : ' is-invalid'}`}
                         maxWholeDigits={4}
@@ -469,12 +486,12 @@ export default function BulkOrder({ items, onClose, onSaved }) {
                         value={row.ownerQty}
                         placeholder={row.suggestedQty !== null ? String(row.suggestedQty) : 'Type it'}
                         onChange={(e) => updateRow(row.id, 'ownerQty', e.target.value)}
-                        aria-label={`Owner's quantity for ${row.name}`}
+                        aria-label={`Order quantity for ${row.name}`}
                       />
-                      <small>{!row.ownerValid ? '1 to 9,999' : row.custom ? 'Your own' : 'Same'}</small>
+                      {!row.ownerValid ? <small className="rb-sub is-error">1 to 9,999</small> : row.custom ? <small className="rb-sub">Your own</small> : null}
                     </span>
                   </td>
-                  <td data-label="Estimated cost" className="ra-num">
+                  <td data-label="Est. Cost" className="ra-num rb-cost">
                     {row.estimatedCost !== null ? formatCurrency(row.estimatedCost) : <span className="ra-muted">—</span>}
                   </td>
                   <td data-label="Remove">
@@ -483,18 +500,23 @@ export default function BulkOrder({ items, onClose, onSaved }) {
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
 
         {!loading && (
-          <div className="ra-bulk-totals">
-            <span><b>{listed.length}</b> of {computed.length} on the report</span>
-            <span>System suggested: <b>{totalSuggested.toLocaleString('en-PH')}</b> units</span>
-            <span>Owner’s total: <b>{totalUnits.toLocaleString('en-PH')}</b> units</span>
-            <span>Estimated cost: <b>{formatCurrency(totalCost)}</b>{anyWithoutPrice ? ' (some items have no Stock In price yet)' : ''}</span>
-            {missing > 0 && <span className="ra-muted">{missing} still need a quantity</span>}
+          <div className="ra-bulk-totals rb-footer">
+            <span className="rb-summary">
+              {listed.length}{listed.length !== computed.length ? ` of ${computed.length}` : ''} product{listed.length === 1 ? '' : 's'}
+              {' · '}System suggested: {totalSuggested.toLocaleString('en-PH')} units
+              {' · '}Owner’s total: {totalUnits.toLocaleString('en-PH')} units
+              {missing > 0 && <span className="ra-muted"> · {missing} still need a quantity</span>}
+            </span>
+            <span className="rb-total" title={anyWithoutPrice ? 'Some items have no Stock In price yet' : 'Uses each product’s last Stock In price'}>
+              Total Estimated Cost: <b>{formatCurrency(totalCost)}</b>{anyWithoutPrice ? ' *' : ''}
+            </span>
           </div>
         )}
 

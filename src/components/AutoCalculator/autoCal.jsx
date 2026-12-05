@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { PageToast } from '../../utils/toast';
 import { createPortal } from 'react-dom';
-import { X, History, Download, TrendingUp, Calculator, Info, Lock } from 'lucide-react';
+import { X, History, Download, TrendingUp, Calculator, Info, Lock, Save } from 'lucide-react';
 import { limitDigits } from '../../utils/numberLimit';
 import MarqueeText from '../../utils/marqueeText';
 import './autoCal.css';
@@ -288,6 +288,9 @@ export default function AutoCalculatorDesign({
   const [resultInputs, setResultInputs] = useState(null);
   const [saveStatus, setSaveStatus] = useState({ type: '', text: '' });
   const [saving, setSaving] = useState(false);
+  // "Save Report" in the result window (2026-12-05): saving the quantity like the Restock Report.
+  const [reportSaving, setReportSaving] = useState(false);
+  const [reportNotice, setReportNotice] = useState('');
   const [history, setHistory] = useState(savedDraft?.history || []);
   const [unitCost, setUnitCost] = useState('');
   const [showEstimator, setShowEstimator] = useState(false);
@@ -614,6 +617,39 @@ export default function AutoCalculatorDesign({
     }
   };
 
+  /* ===== SAVE REPORT (2026-12-05, team) =====
+     The result window's last button works like the Restock Report's
+     "Save Report": it keeps this product's quantity (the Economic Order
+     Quantity) for the "Received" window, then closes. The result itself is
+     already in Reports (saved when it was computed). Without a product
+     (manual numbers) there is nothing to keep, so it only closes. */
+  const saveRestockReport = async () => {
+    if (!result) return;
+    const qty = Math.round(Number(result.recommendedOrder));
+    if (!selectedProduct || resultIsStale || !(qty >= 1)) {
+      setShowResult(false);
+      return;
+    }
+    setReportSaving(true);
+    try {
+      const response = await apiFetch('/api/restock-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [{ productId: selectedProduct.id, qty, suggested: qty }] }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error((body.errors ? Object.values(body.errors).flat()[0] : body.message) || `Error ${response.status}`);
+      }
+      setReportNotice(`Report saved: ${qty.toLocaleString('en-PH')} unit${qty === 1 ? '' : 's'} of ${selectedProduct.name} ready in “Received”.`);
+      setShowResult(false);
+    } catch (error) {
+      setSaveStatus({ type: 'error', text: `The report could not be saved: ${error.message}` });
+    } finally {
+      setReportSaving(false);
+    }
+  };
+
   const handleReset = () => {
     setInputs(selectedProduct ? defaultsFor(selectedProduct) : EMPTY_INPUTS);
     setDemandSource(selectedProduct ? 'history' : 'manual');
@@ -802,6 +838,7 @@ export default function AutoCalculatorDesign({
       {/* Forecast notes show as a bottom-right pop-up (2026-11-06). They show
           again when another product is chosen (the text changes). */}
       <PageToast type="warning" title="Unusual value" message={unusualNote} onShown={() => setUnusualNote('')} />
+      <PageToast type="success" message={reportNotice} onShown={() => setReportNotice('')} />
       <PageToast
         type="warning"
         title="No forecast yet — using actual sales."
@@ -1031,7 +1068,20 @@ export default function AutoCalculatorDesign({
                   <button className="ac-btn-reset" onClick={exportPdf} type="button"><Download size={13} /> PDF</button>
                 </>
               )}
-              <button className="ac-btn-compute" onClick={() => setShowResult(false)} type="button">Done</button>
+              {/* 2026-12-05 (team): "Done" now saves the report like the Restock Report's Save Report. */}
+              <button
+                className="ac-btn-compute"
+                onClick={saveRestockReport}
+                type="button"
+                disabled={reportSaving}
+                title={selectedProduct && !resultIsStale
+                  ? 'Save Report: keeps this quantity for “Received” (the result is already in Reports), then closes'
+                  : 'Close the result'}
+              >
+                {selectedProduct && !resultIsStale
+                  ? <><Save size={13} aria-hidden="true" /> {reportSaving ? 'Saving…' : 'Save Report'}</>
+                  : 'Done'}
+              </button>
             </div>
           </section>
         </div>,

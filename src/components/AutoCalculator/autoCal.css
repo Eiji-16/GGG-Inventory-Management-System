@@ -1795,22 +1795,37 @@
 }
 .ac-popup-slot { display: flex; align-items: center; flex: none; }
 .ac-popup-slot:empty { display: none; }
-.ac-popup-slot .eq-header-actions { margin: 0; }
-.ac-popup-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    flex: none;
-    border: none;
-    border-radius: 50%;
+/* Header right side (2026-12-05 polish): History button and the close
+   button share one centre line, with a thin divider between them. */
+.ac-popup-slot .eq-header-actions { display: flex; align-items: center; gap: 6px; margin: 0; }
+.ac-popup-slot .ac-icon-btn {
+    height: 28px;
+    padding: 0 11px;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--text-primary);
-    background: var(--overlay-medium);
-    cursor: pointer;
+    border-radius: 8px;
 }
-.ac-popup-close:hover { background: var(--overlay-strong, var(--overlay-medium)); }
-.ac-popup-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ac-popup-head > .ac-modal-close {
+    flex: none;
+    margin-left: 2px;
+}
+.ac-popup-slot:not(:empty) + .ac-modal-close {
+    position: relative;
+    margin-left: 12px;
+}
+.ac-popup-slot:not(:empty) + .ac-modal-close::before {
+    content: '';
+    position: absolute;
+    left: -8px;
+    top: 50%;
+    width: 1px;
+    height: 18px;
+    transform: translateY(-50%);
+    background: var(--hairline, var(--border-color));
+}
+.ac-popup-head .ac-modal-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ac-popup-body {
     flex: 1 1 auto;
     min-height: 0;

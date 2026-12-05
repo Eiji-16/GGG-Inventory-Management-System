@@ -136,9 +136,9 @@ export default function Deliveries({
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={canUndo ? 7 : 6} className="ra-empty">Loading deliveries…</td></tr>
+                <tr><td colSpan={canUndo ? 7 : 6} className="ra-empty">Loading arrivals…</td></tr>
               ) : received.length === 0 ? (
-                <tr><td colSpan={canUndo ? 7 : 6} className="ra-empty">{rows.length === 0 ? 'No deliveries recorded yet.' : 'No deliveries match your search.'}</td></tr>
+                <tr><td colSpan={canUndo ? 7 : 6} className="ra-empty">{rows.length === 0 ? 'Nothing received yet.' : 'No arrivals match your search.'}</td></tr>
               ) : receivedPager.visible.map((row) => (
                 <tr
                   key={row.id}
@@ -190,7 +190,7 @@ export default function Deliveries({
       {footerSlot && !loading && createPortal(
         <RowsFooter
           pager={activePager}
-          noun={activePager.total === 1 ? 'delivery' : 'deliveries'}
+          noun={activePager.total === 1 ? 'arrival' : 'arrivals'}
           label="Rows per page"
           className="rows-footer-outside"
         />,

@@ -480,27 +480,31 @@ export default function ReorderAlerts({
                 <ClipboardList size={13} aria-hidden="true" /> Reorder List
               </button>
               <button type="button" role="tab" aria-selected={view === 'deliveries'} className={view === 'deliveries' ? 'is-active' : ''} onClick={() => setView('deliveries')}>
-                <Truck size={13} aria-hidden="true" /> Deliveries
+                {/* 2026-12-05 (team): "Deliveries" reworded to "Arrivals" (when each product came). */}
+                <PackageCheck size={13} aria-hidden="true" /> Arrivals
                 {newDeliveries > 0 && <span className="ra-tab-count" aria-label={`${newDeliveries} new`}>{newDeliveries}</span>}
               </button>
             </div>
             <p className="ra-head-note hint-text">{view === 'reorder'
               ? 'Products that have reached their reorder point (safety stock + demand during lead time) and need restocking.'
-              : 'When each product arrived (date and time), with Undo for a mis-click.'}</p>
+              : 'Every product received, with the date and time it arrived. Undo fixes a mis-click.'}</p>
           </div>
           {view === 'deliveries' && (
             <div className="ra-tools">
-              <div className="ra-search xs-search">
-                <Search size={13} aria-hidden="true" />
-                <input
-                  autoComplete="off"
-                  type="search"
-                  placeholder="Search deliveries…"
-                  value={deliveryQuery}
-                  onChange={(e) => setDeliveryQuery(e.target.value)}
-                  aria-label="Search deliveries"
-                />
-              </div>
+              {/* Same wrapper as the Reorder List search, so it opens toward the left (2026-12-05 fix). */}
+              <SearchSuggestions recentKey="arrivals" query={deliveryQuery} suggestions={[]} onPick={setDeliveryQuery} label="Recent">
+                <div className="ra-search xs-search">
+                  <Search size={13} aria-hidden="true" />
+                  <input
+                    autoComplete="off"
+                    type="search"
+                    placeholder="Search arrivals…"
+                    value={deliveryQuery}
+                    onChange={(e) => setDeliveryQuery(e.target.value)}
+                    aria-label="Search arrivals"
+                  />
+                </div>
+              </SearchSuggestions>
             </div>
           )}
           {view === 'reorder' && (

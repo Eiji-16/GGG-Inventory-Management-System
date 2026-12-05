@@ -2168,20 +2168,6 @@ function StockControl({
           </SearchSuggestions>
         </div>
 
-        {canExportStock && (
-        <ExportMenu
-          className="sc-add-btn sc-icon-only"
-          periodKey="stock-control"
-          reportName="Stock Movement Report"
-          periodNote={`Exports the stock entries dated inside the period${query.trim() ? ` that match “${query.trim()}”` : ''}.`}
-          disabled={visibleRows.length === 0}
-          title="Export as an Excel or PDF file"
-          onExport={exportStockFile}
-        >
-          <Download size={14} aria-label="Export" />
-        </ExportMenu>
-        )}
-
         {/* ===== SORT DROPDOWN (icon button, Stock tab) ===== */}
         {view === 'stock' && (
         <div className="sc-sort-wrap">
@@ -2287,6 +2273,21 @@ function StockControl({
           <Plus size={12} className="sc-add-icon" />
         </button>
         )}
+        {/* 2026-12-05 (team): toolbar order = dropdown · Update Stock · Download · History (both tabs). */}
+        {canExportStock && (
+        <ExportMenu
+          className="sc-add-btn sc-icon-only"
+          periodKey="stock-control"
+          reportName="Stock Movement Report"
+          periodNote={`Exports the stock entries dated inside the period${query.trim() ? ` that match “${query.trim()}”` : ''}.`}
+          disabled={visibleRows.length === 0}
+          title="Export as an Excel or PDF file"
+          onExport={exportStockFile}
+        >
+          <Download size={14} aria-label="Export" />
+        </ExportMenu>
+        )}
+
         {canViewActivity && (
         <button
           className="sc-add-btn sc-icon-only"
@@ -2735,7 +2736,7 @@ function StockControl({
               <th className="sc-th-left">User</th>
               <th>Type</th>
               <th className="sc-th-quantity">Change</th>
-              <th className="sc-th-quantity" title="Unit price saved on this entry (cost on Stock In, selling price on Stock Out).">Unit Price</th>
+              <th className="sc-th-quantity" title="Total price of this entry = quantity × unit price (cost on Stock In, selling price on Stock Out). The unit price is under it.">Total Price</th>
               <th className="sc-th-quantity" title="Stock of this product + variant before and after the change.">Before → After</th>
               {canDeleteStock && <th>Actions</th>}
             </tr>
@@ -2786,14 +2787,21 @@ function StockControl({
                     <span className={change >= 0 ? 'sc-in' : 'sc-out'}>{change >= 0 ? '+' : '−'}{Math.abs(change)}</span>
                   </td>
                   {/* 2026-12-04 (team): "I can't see the price" — each entry's own price. */}
+                  {/* 2026-12-05 (team): the cell shows the entry's TOTAL (quantity × unit price);
+                      the unit price stays under it in small text. */}
                   <td
-                    className="sc-td-nowrap"
-                    data-label="Unit Price"
+                    className="sc-td-nowrap sc-td-price"
+                    data-label="Total Price"
                     title={stock.unitPrice != null && stock.type !== 'Adjustment'
                       ? `${formatCurrency(stock.unitPrice)} × ${Math.abs(change)} = ${formatCurrency(Number(stock.unitPrice) * Math.abs(change))}`
                       : undefined}
                   >
-                    {stock.unitPrice != null && stock.type !== 'Adjustment' ? formatCurrency(stock.unitPrice) : '—'}
+                    {stock.unitPrice != null && stock.type !== 'Adjustment' ? (
+                      <span className="sc-price-total">
+                        <strong>{formatCurrency(Number(stock.unitPrice) * Math.abs(change))}</strong>
+                        <small>{formatCurrency(stock.unitPrice)} each</small>
+                      </span>
+                    ) : '—'}
                   </td>
                   <td className="sc-td-nowrap" data-label="Before → After">{before} → {after}</td>
                   {canDeleteStock && (

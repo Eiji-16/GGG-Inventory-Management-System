@@ -2936,3 +2936,9 @@
     :root:is([data-theme="soft-white"], [data-theme="lavender"], [data-theme="citrus"], [data-theme="olive"]) .sc-table tbody tr.sc-row-critical { --sc-cell: color-mix(in srgb, var(--accent-low) 6%, var(--bg-card)); }
     :root:is([data-theme="soft-white"], [data-theme="lavender"], [data-theme="citrus"], [data-theme="olive"]) .sc-table tbody tr.sc-row-outofstock { --sc-cell: color-mix(in srgb, var(--accent-low) 10%, var(--bg-card)); }
 }
+
+/* ===== HISTORY: TOTAL PRICE (2026-12-05, team) =====
+   Total (quantity × unit price) on top, the unit price small under it. */
+.sc-price-total { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.2; }
+.sc-price-total > strong { font-weight: 700; }
+.sc-price-total > small { font-size: 10.5px; font-weight: 500; color: var(--text-muted); }

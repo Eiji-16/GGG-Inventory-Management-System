@@ -1794,3 +1794,70 @@
     gap: 3px;
 }
 .ra-cancel-incoming > svg { flex: none; }
+
+/* ===== RESTOCK REPORT LAYOUT (2026-12-05, team reference picture) =====
+   Title + Bulk Edit Costs on top; one calm row per product; summary left,
+   total right. Phones keep the card layout above (same data-labels). */
+.ra-bulk-modal .rb-head { align-items: center; }
+.ra-bulk-modal .rb-head h3 { margin: 0; font-size: 17px; font-weight: 700; }
+.rb-head-actions { display: flex; align-items: center; gap: 10px; flex: none; }
+.rb-bulk-costs-btn { display: inline-flex; align-items: center; gap: 6px; }
+.rb-bulk-costs-btn.is-open { border-color: var(--accent, #E8C547); }
+.ra-bulk-modal .rb-table th { white-space: nowrap; }
+.ra-bulk-modal .rb-table td { vertical-align: middle; padding-top: 12px; padding-bottom: 12px; }
+.rb-product { gap: 2px; }
+.rb-product > strong { font-size: 13px; line-height: 1.3; }
+.rb-demand { display: block; margin-top: 2px; font-size: 10.5px; color: var(--text-muted); }
+.rb-demand-input { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.rb-demand-input .ra-bulk-input { width: 84px; height: 28px; padding: 0 8px; }
+.rb-demand-input > span,
+.rb-demand-input > small { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; }
+.rb-inventory { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.rb-inventory > strong { font-size: 18px; font-weight: 800; line-height: 1; }
+.rb-chip {
+    padding: 2px 7px;
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--info-color, #60a5fa);
+    background: color-mix(in srgb, var(--info-color, #60a5fa) 14%, transparent);
+    border-radius: 6px;
+}
+.rb-costs { display: inline-flex; gap: 8px; padding-top: 6px; }
+.rb-float { position: relative; display: block; margin: 0; }
+.rb-float > span {
+    position: absolute;
+    top: -7px;
+    left: 8px;
+    z-index: 1;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 1.3;
+    color: var(--text-muted);
+    background: var(--bg-card);
+    pointer-events: none;
+}
+.ra-bulk-modal .rb-float .ra-bulk-input { width: 96px; height: 36px; padding: 0 10px; box-sizing: border-box; }
+.rb-suggest { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.ra-bulk-modal .rb-suggest .ra-bulk-qty { font-size: 18px; font-weight: 800; }
+.rb-info { display: inline-flex; color: var(--text-muted); cursor: help; white-space: pre-line; }
+.rb-info:hover { color: var(--text-primary); }
+.rb-sub { flex-basis: 100%; font-size: 10px; color: var(--text-muted); }
+.rb-sub.is-error { color: var(--accent-low); }
+.rb-owner { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; }
+.ra-bulk-modal .rb-owner .ra-bulk-owner { width: 90px; height: 36px; box-sizing: border-box; }
+.rb-cost { font-weight: 700; white-space: nowrap; }
+.rb-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; padding: 12px 2px 4px; }
+.rb-summary { color: var(--text-muted); font-size: 12.5px; }
+.rb-total { font-size: 14px; white-space: nowrap; }
+.rb-total b { font-size: 16px; font-weight: 800; }
+@media (max-width: 900px) {
+    .rb-costs { padding-top: 8px; }
+    .ra-bulk-modal .rb-float .ra-bulk-input { width: 84px !important; height: 34px; }
+    .rb-inventory { align-items: flex-end; }
+    .rb-footer { flex-direction: column; align-items: flex-start; }
+}
+@media (max-width: 640px) {
+    .rb-head-actions .rb-bulk-costs-btn { padding: 6px 9px; font-size: 11px; }
+    .ra-bulk-modal .rb-head h3 { font-size: 15px; }
+}
