@@ -2734,7 +2734,7 @@ function StockControl({
                 </th>
               )}
               <th>Date &amp; time</th>
-              <th className="sc-th-left">Product</th>
+              <th className="sc-th-left sc-th-product">Product</th>
               <th className="sc-th-left">Variant</th>
               <th className="sc-th-left">User</th>
               <th>Type</th>

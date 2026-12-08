@@ -2957,3 +2957,9 @@
 @media (max-width: 900px) {
     .sc-table .sc-price-field > .sc-qty-input.sc-price-input { width: 4.6rem; }
 }
+
+/* 2026-12-08 (team): History tab — Product column centred (header + cells), laptop only. */
+@media (min-width: 901px) {
+    .sc-history-table th.sc-th-left.sc-th-product,
+    .sc-history-table tbody td.sc-td-left.m-title { text-align: center; }
+}

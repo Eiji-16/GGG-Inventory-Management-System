@@ -578,3 +578,57 @@ table td.st-cell-email .ui-ellipsis { --ellipsis-max: 18rem; }
     table .st-request-who > strong,
     table .st-request-who > span { max-width: 100%; }
 }
+
+/* ===== 14. ONE CLOSE (×) BUTTON LOOK (2026-12-08, team) =====
+   Every pop-up's close button looks like Stock Control's .sc-modal-close-btn:
+   transparent rounded square, X 16px, highlight + border on hover, X turns.
+   !important: each page's own close rule is more specific (round / bordered versions).
+   Position is not touched (pinned corner buttons stay where they are). */
+:is(.sc-modal-close-btn, .ps-modal-close-btn, .st-modal-close, .am-close, .ac-modal-close,
+    .ra-bulk-close, .fx-modal-close, .xr-close, .s-sys-close, .r-modal-close,
+    .pt-tour-close, .f-event-close) {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    min-height: 30px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    color: var(--text-muted) !important;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+:is(.sc-modal-close-btn, .ps-modal-close-btn, .st-modal-close, .am-close, .ac-modal-close,
+    .ra-bulk-close, .fx-modal-close, .xr-close, .s-sys-close, .r-modal-close,
+    .pt-tour-close, .f-event-close) svg {
+    width: 16px !important;
+    height: 16px !important;
+    transition: transform 0.28s var(--polish-ease);
+}
+:is(.sc-modal-close-btn, .ps-modal-close-btn, .st-modal-close, .am-close, .ac-modal-close,
+    .ra-bulk-close, .fx-modal-close, .xr-close, .s-sys-close, .r-modal-close,
+    .pt-tour-close, .f-event-close):hover:not(:disabled) {
+    background: var(--background-icon-active-color-theme) !important;
+    border-color: var(--border-color) !important;
+    color: var(--text-primary) !important;
+}
+:is(.sc-modal-close-btn, .ps-modal-close-btn, .st-modal-close, .am-close, .ac-modal-close,
+    .ra-bulk-close, .fx-modal-close, .xr-close, .s-sys-close, .r-modal-close,
+    .pt-tour-close, .f-event-close):disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+@media (hover: hover) {
+    :is(.st-modal-close, .am-close, .ac-modal-close, .ra-bulk-close, .fx-modal-close, .xr-close,
+        .s-sys-close, .r-modal-close, .pt-tour-close, .f-event-close):hover:not(:disabled) svg { transform: rotate(90deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+    :is(.st-modal-close, .am-close, .ac-modal-close, .ra-bulk-close, .fx-modal-close, .xr-close,
+        .s-sys-close, .r-modal-close, .pt-tour-close, .f-event-close) svg { transition: none; transform: none !important; }
+}
