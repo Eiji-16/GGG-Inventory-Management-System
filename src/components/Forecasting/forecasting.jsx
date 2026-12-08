@@ -718,7 +718,25 @@ export default function DemandForecastDesign({
   }).slice(0, 60);
 
   /* ===== CHART ===== */
-  const chartHistory = historyRows.slice(-8);
+  /* 2026-12-08: the chart shows the months the formula in use reads, and
+     lights them up (the others are dimmed). Weighted Moving Average keeps
+     its ×1 ×2 ×3 marks. */
+  const lastYearStart = forecast?.fallback?.step === 'last_year' ? historyRows.findIndex((row) => row.periodDate === forecast.fallback.months?.[0]) : -1;
+  const chartPlan = (() => {
+    const tail = (n) => new Set(historyRows.slice(-n).map((row) => row.periodDate));
+    if (!forecast) return { count: 8, used: null, note: '' };
+    const step = forecast.fallback?.step;
+    if (step === 'six_months') return { count: 8, used: tail(6), note: 'Lit: the last 6 months (no sales in the last 3)' };
+    if (step === 'last_year') return { count: lastYearStart >= 0 ? Math.min(15, historyRows.length - lastYearStart) : 8, used: new Set(forecast.fallback.months || []), note: 'Lit: the same 3 months last year' };
+    if (step === 'start_over') return { count: 8, used: new Set(), note: 'No sales in 6 months or last year — starts over at 0' };
+    if (forecast.method === 'average') return { count: Math.min(15, historyRows.length), used: tail(historyRows.length), note: `Lit: all ${historyRows.length} months (average)${historyRows.length > 15 ? ' · chart shows the last 15' : ''}` };
+    if (forecast.method === 'regression') return { count: 8, used: tail(6), note: 'Lit: the last 6 months (trend line)' };
+    if (forecast.method === 'seasonal') return { count: Math.min(13, historyRows.length), used: tail(12), note: 'Lit: the last 12 months · outlined = same month (season factor)' };
+    if (forecast.method === 'similar') return { count: 8, used: new Set(), note: `Uses ${forecast.similar?.productName || 'the similar product'}’s forecast` };
+    return { count: 8, used: null, note: '' };
+  })();
+  const seasonMonth = forecast?.method === 'seasonal' && !forecast.fallback ? String(forecast.forecastPeriod || '').slice(5, 7) : '';
+  const chartHistory = historyRows.slice(-chartPlan.count);
   const chartRows = forecast
     ? [...chartHistory, { periodDate: forecast.forecastPeriod, unitsSold: forecastDemand, isForecast: true }]
     : chartHistory;
@@ -726,6 +744,8 @@ export default function DemandForecastDesign({
   /* The periods that make up the next forecast (newest = heaviest weight). */
   const weightedRows = historyRows.filter((row) => row.weight);
   const weightTotal = weightedRows.reduce((sum, row) => sum + Number(row.weight), 0);
+  // 2026-12-08: the ×1 ×2 ×3 marks belong to the Weighted Moving Average only (not Average, Trend, Seasonality, Similar, no-sales steps).
+  const showWeights = !forecast || ((!forecast.method || forecast.method === 'wma') && !forecast.fallback);
 
   const busy = loadingHistory || computing;
   // 2026-12-08: still loading (products, history or the forecast) → show a loading chart, not "No sales yet".
@@ -854,18 +874,18 @@ export default function DemandForecastDesign({
                             `${formatUnits(value)} sold`,
                             row.wmaForecast != null ? `forecast ${Number(row.wmaForecast).toFixed(1)}` : null,
                             row.variance != null ? `variance ${formatSigned(row.variance)}` : null,
-                            row.weight ? `weight ×${row.weight} in the next forecast` : null,
+                            showWeights && row.weight ? `weight ×${row.weight} in the next forecast` : null,
                             row.source === 'past' ? (row.fromWeeks ? 'from Past Sales (weekly entries)' : 'from Past Sales') : row.source === 'mixed' ? 'Past Sales + Stock Out' : null,
                           ].filter(Boolean).join('\n');
                         return (
-                          <div className={`fx-bar-col${row.isForecast ? ' is-forecast' : ''}${row.weight ? ' is-weighted' : ''}`} key={`${row.periodDate}-${row.isForecast ? 'f' : 'a'}`} data-tip={tip}>
+                          <div className={`fx-bar-col${row.isForecast ? ' is-forecast' : ''}${showWeights && row.weight ? ' is-weighted' : ''}${!row.isForecast && chartPlan.used ? (chartPlan.used.has(row.periodDate) ? ' is-weighted' : ' is-unused') : ''}${!row.isForecast && seasonMonth && String(row.periodDate).slice(5, 7) === seasonMonth ? ' is-season' : ''}`} key={`${row.periodDate}-${row.isForecast ? 'f' : 'a'}`} data-tip={tip}>
                             <span className="fx-bar-value">{row.isForecast ? value.toFixed(1) : formatUnits(value)}</span>
                             <div className="fx-bar-track">
                               <div className="fx-bar" style={{ height: `${Math.max(2, (value / chartMax) * 100)}%` }} />
                             </div>
                             <span className="fx-bar-label">
                               {shortPeriodLabel(row.periodDate, selectedPeriodType)}
-                              {row.weight ? <em className="fx-bar-weight">×{row.weight}</em> : null}
+                              {showWeights && row.weight ? <em className="fx-bar-weight">×{row.weight}</em> : null}
                             </span>
                           </div>
                         );
@@ -874,7 +894,8 @@ export default function DemandForecastDesign({
                     <div className="fx-legend">
                       <span><i className="fx-dot-actual" />Actual</span>
                       {forecast && <span><i className="fx-dot-forecast" />Forecast{forecast.seasonalEnabled ? ' (adjusted)' : ''}</span>}
-                      {weightedRows.length > 0 && <span className="fx-legend-hint">×1 ×2 ×3 = weights · hover a bar for details</span>}
+                      {showWeights && weightedRows.length > 0 && <span className="fx-legend-hint">×1 ×2 ×3 = weights · hover a bar for details</span>}
+                      {!showWeights && chartPlan.note && <span className="fx-legend-hint">{chartPlan.note}</span>}
                     </div>
                     {/* How the forecast was computed (the key part of the old table). */}
                     {/* Phase 9: another formula (or the no-sales fallback) explains itself here. */}
