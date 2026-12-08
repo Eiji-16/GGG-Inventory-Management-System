@@ -1867,3 +1867,16 @@
     border-radius: 0;
     box-shadow: none;
 }
+
+/* ===== PHONE POLISH (2026-12-08, team): the calculator pop-up floats with space
+   on every side (it touched the edges), and History has no sideways scroll. */
+@media (max-width: 640px) {
+    .ac-popup-overlay { padding: 12px; align-items: center; }
+    .ac-popup { width: 100%; max-height: calc(92vh / var(--ui-zoom, 1)); border-radius: 0.9rem; }
+    .ac-popup-body { padding: 0 2px; }
+}
+.ac-history-modal .ac-modal-body,
+.ac-history-modal .ac-history-list { overflow-x: hidden; }
+.ac-history-modal .ac-history-item,
+.ac-history-modal .ac-history-top { min-width: 0; }
+.ac-history-modal .ac-history-inputs { flex-wrap: wrap; }

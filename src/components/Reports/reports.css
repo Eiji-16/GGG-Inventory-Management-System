@@ -1793,3 +1793,29 @@ strong.rr-bar-value { color: var(--text-primary); font-weight: 700; }
     line-height: 1.3;
 }
 .rr-health-kpi .rr-health-kpi-text { gap: 3px; }
+
+/* ===== PHONE: report table cards remodel (2026-12-08, team "looks unorganized") =====
+   Each row = a rounded card: name on top, then the values as small label-over-number
+   pairs, two per row; status badges keep their own look. */
+@media (max-width: 640px) {
+    .rr-table, .rr-table tbody { display: block; }
+    .rr-table tbody tr {
+        gap: 8px 14px;
+        margin-bottom: 8px;
+        padding: 10px 12px;
+        background: var(--static-bg-color, transparent);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+    }
+    .rr-table td {
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-start;
+        gap: 1px;
+        text-align: left !important;
+        font-size: 12.5px;
+        font-weight: 600;
+    }
+    .rr-table td::before { font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+    .rr-table td:first-child { padding-bottom: 2px !important; font-weight: 700; }
+}

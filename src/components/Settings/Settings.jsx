@@ -738,7 +738,7 @@ function Settings({
 
                       {/* Safety stock: Typed / Auto (formula) / Days */}
                       <div className="sp3-line" data-tour="col-safety">
-                        <label>Safety stock</label>
+                        <label>Safety stock{info.safetyMode === 'days' && !inputError('safetyDays') && <small className="sp3-label-sub" title={`${row.safetyDays || 0} days of sales`}> = {info.safetyValue.toLocaleString()}</small>}{info.safetyMode === 'calculated' && calc.units == null && <small className="sp3-label-sub" title={`${calc.reason || 'Not enough data yet'} — the typed number is used`}> · typed {Number(row.safetyStock) || 0}</small>}</label>
                         <span className="sp3-ctrl">
                           <span className="s-mode-toggle sp3-seg" role="radiogroup" aria-label={`Safety stock for ${row.productName}: typed, auto or days`}>
                             {[['typed', 'T', 'Typed: your own number'], ['calculated', 'A', 'Auto: worked out from past sales and the service level'], ['days', 'D', 'Days: that many days of sales']].map(([mode, label, tip]) => (
@@ -762,8 +762,7 @@ function Settings({
                             </strong>
                           )}
                         </span>
-                        {info.safetyMode === 'days' && !inputError('safetyDays') && <small className="sp3-sub">= {info.safetyValue.toLocaleString()} units</small>}
-                        {info.safetyMode === 'calculated' && calc.units == null && <small className="sp3-sub">Not enough data — using {Number(row.safetyStock) || 0}</small>}
+
                         {(inputError('safetyStock') || inputError('safetyDays')) && <small className="s-policy-input-error">{inputError('safetyStock') || inputError('safetyDays')}</small>}
                       </div>
 

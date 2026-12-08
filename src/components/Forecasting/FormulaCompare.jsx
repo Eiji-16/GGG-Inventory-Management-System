@@ -155,6 +155,29 @@ export default function FormulaCompare({ productId, productName, forecast, onClo
                 </tbody>
               </table>
             </div>
+            {/* Phones (2026-12-08, team): one card per formula instead of the wide table. */}
+            <div className="fc-cards">
+              {shown.map((m) => (
+                <div key={m.key} className={`fc-card${m.key === inUse ? ' is-use' : ''}`}>
+                  <div className="fc-card-head">
+                    <strong>{m.name}</strong>
+                    <span>
+                      {m.key === data.profile?.suggested && <em className="fc-tag">Suggested</em>}
+                      {m.key === inUse && <em className="fc-tag is-use">In use</em>}
+                    </span>
+                  </div>
+                  <div className="fc-card-main">
+                    <b>{one(m.nextForecast)}</b>
+                    <small>next month (base){eventPct !== 0 ? ` · ${one(withEvents(m.nextForecast))} with events` : ''}</small>
+                  </div>
+                  <dl>
+                    <div><dt>Reads</dt><dd>{READS[m.key]?.(data.dataPoints) || '—'}</dd></div>
+                    {yearly && <div><dt>Per year</dt><dd>{one(perYear(m.nextForecast))}</dd></div>}
+                    {m.step && <div><dt>Note</dt><dd>{STEP[m.step]}</dd></div>}
+                  </dl>
+                </div>
+              ))}
+            </div>
             <p className="fx-note">Each formula reads a different part of the sales history, so the numbers differ. The suggestion follows the product’s sales pattern (client’s PDF). To use another formula, pick it in the Formula dropdown.</p>
           </>
         )}

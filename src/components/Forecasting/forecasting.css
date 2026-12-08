@@ -4067,3 +4067,30 @@
     .fx-side-actions .fx-actions .f-btn { min-height: 32px; padding: 5px 10px; font-size: 12px; }
     .fx-side-actions .fx-handoff { display: none; }
 }
+
+/* ===== PHONE POLISH (2026-12-08, team screenshots) ===== */
+/* Tabs: Seasonal Adjustments gets the whole second row. */
+@media (max-width: 560px) {
+    .f-view-tabs > :nth-child(3):last-child { grid-column: 1 / -1; }
+}
+/* Formula menu: profile pills and the "?" line up, "?" centred. */
+.fm-pill { align-items: center; line-height: 18px; }
+.fm-help { flex: none; align-self: center; padding: 0; line-height: 1; text-align: center; }
+/* Compare formulas: the table on laptops, one card per formula on phones. */
+.fc-cards { display: none; }
+@media (max-width: 640px) {
+    .fc-modal .fx-table-wrap { display: none; }
+    .fc-cards { display: flex; flex-direction: column; gap: 8px; }
+    .fc-card { padding: 10px 12px; background: var(--static-bg-color); border: 1px solid var(--border-color); border-radius: 10px; }
+    .fc-card.is-use { border-color: color-mix(in srgb, var(--accent-high, #3fbf8a) 55%, transparent); }
+    .fc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .fc-card-head strong { font-size: 13px; }
+    .fc-card-head span { display: inline-flex; gap: 4px; }
+    .fc-card-main { display: flex; align-items: baseline; gap: 8px; margin: 6px 0; }
+    .fc-card-main b { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .fc-card-main small { color: var(--text-muted); font-size: 11px; }
+    .fc-card dl { display: grid; gap: 3px; margin: 0; }
+    .fc-card dl div { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; }
+    .fc-card dt { color: var(--text-muted); }
+    .fc-card dd { margin: 0; text-align: right; }
+}

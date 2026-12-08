@@ -1914,3 +1914,56 @@ table.ps-table tr > td.ps-td-pic > span.ps-thumb.ps-thumb-empty:only-child {
 @media (max-width: 640px) {
     .pi-issues li { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* ===== PRODUCTS SUPPLIED AS AN ICON (2026-12-08, tech critic: less space) =====
+   Box icon + count in a narrow centred column; hover / focus shows the list
+   (fixed-position pop-up from supplierRecords.jsx), click opens the full list. */
+.ps-supplier-table th.ps-th-supplied,
+.ps-supplier-table td.ps-supplied-cell { width: 1%; padding-left: 14px; padding-right: 14px; text-align: center; white-space: nowrap; }
+.ps-supplied-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+.ps-supplied-icon:hover,
+.ps-supplied-icon:focus-visible {
+    background: var(--background-icon-active-color-theme, var(--overlay-soft));
+    border-color: color-mix(in srgb, var(--accent, #E8C547) 55%, transparent);
+    outline: none;
+}
+.ps-supplied-icon svg { color: var(--text-muted); }
+.ps-supplied-pop {
+    position: fixed;
+    z-index: 1300;
+    width: max-content;
+    max-width: 280px;
+    padding: 10px 12px;
+    color: var(--text-primary);
+    font-size: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    transform: translateX(-50%);
+    pointer-events: none;
+    animation: ui-fade-in 0.15s ease both;
+}
+.ps-supplied-pop.is-above { transform: translate(-50%, -100%); }
+.ps-supplied-pop strong { display: block; margin-bottom: 6px; color: var(--text-muted); font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; }
+.ps-supplied-pop ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ps-supplied-pop li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-supplied-pop small { display: block; margin-top: 6px; color: var(--text-muted); font-size: 11px; }
+@media (max-width: 900px) {
+    .ps-supplier-table td.ps-supplied-cell { width: auto; text-align: right; }
+}

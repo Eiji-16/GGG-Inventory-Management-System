@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { limitDigits } from '../../utils/numberLimit';
 import { PageToast } from '../../utils/toast';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Edit, MoreHorizontal, Plus, Search, Trash2, Truck, X } from 'lucide-react';
+import { AlertTriangle, Edit, MoreHorizontal, Package, Plus, Search, Trash2, Truck, X } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import SearchSuggestions from '../SearchSuggestions/SearchSuggestions';
 import MobileSelectBar from '../MobileSelectBar/MobileSelectBar';
@@ -30,6 +30,51 @@ const splitContacts = (text) => String(text || '')
    lead time in days. Lead time also feeds the reorder point when a product has
    no lead time of its own in the safety stock policy. */
 /* canManage comes from Role Access ("Add, edit and delete suppliers"). */
+/* ===== PRODUCTS SUPPLIED ICON (2026-12-08) =====
+   Box icon + count. Hover / keyboard focus shows a small list (fixed position,
+   so the table's scroll box never cuts it); click opens the full list. */
+const SUPPLIED_PREVIEW = 6;
+function SuppliedIcon({ supplier, onOpen }) {
+  const supplied = supplier.products || [];
+  const [box, setBox] = useState(null);
+  const show = (event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const below = window.innerHeight - rect.bottom > 190;
+    setBox({ left: rect.left + rect.width / 2, top: below ? rect.bottom + 6 : rect.top - 6, below });
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="ps-supplied-icon"
+        onClick={onOpen}
+        onMouseEnter={show}
+        onMouseLeave={() => setBox(null)}
+        onFocus={show}
+        onBlur={() => setBox(null)}
+        aria-label={`${supplied.length} product${supplied.length === 1 ? '' : 's'} from ${supplier.name} — show the list`}
+      >
+        <Package size={15} aria-hidden="true" />
+        <span>{supplied.length}</span>
+      </button>
+      {box && createPortal(
+        <div
+          className={`ps-supplied-pop${box.below ? '' : ' is-above'}`}
+          style={{ left: box.left, top: box.top }}
+          role="tooltip"
+        >
+          <strong>{supplied.length} product{supplied.length === 1 ? '' : 's'}</strong>
+          <ul>
+            {supplied.slice(0, SUPPLIED_PREVIEW).map((product) => <li key={product.id || product.name}>{product.name}</li>)}
+          </ul>
+          {supplied.length > SUPPLIED_PREVIEW && <small>+{supplied.length - SUPPLIED_PREVIEW} more — click to see all</small>}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 export default function SupplierRecords({ onSuppliersChange, canManage = true, dataRevision = 0, sectionTabs = null }) {
   // The suppliers table is as tall as its rows and stops at the bottom of the
   // page (then scrolls inside), so the page itself doesn't scroll.
@@ -298,7 +343,7 @@ export default function SupplierRecords({ onSuppliersChange, canManage = true, d
               </th>
               <th className="ps-th-left">Supplier</th>
               <th className="ps-th-left">Contact</th>
-              <th className="ps-th-left">Products Supplied</th>
+              <th className="ps-th-supplied">Products</th>
               <th>Lead Time</th>
               <th>Actions</th>
             </tr>
@@ -345,24 +390,10 @@ export default function SupplierRecords({ onSuppliersChange, canManage = true, d
                       </span>
                     ) : '—'}
                   </td>
-                  <td className="ps-td-left ps-supplied-cell" data-label="Products Supplied">
-                    {supplied.length ? (
-                      <span className="ps-variant-list">
-                        {/* ===== ONE PRODUCT + "..." BUTTON ===== */}
-                        <span className="ps-variant-chip ps-supplied-first" title={supplied[0].name}>{supplied[0].name}</span>
-                        {supplied.length > 1 && (
-                          <button
-                            type="button"
-                            className="ps-variant-chip ps-variant-more ps-supplied-more"
-                            onClick={() => setSuppliedFor(supplier)}
-                            title={`Show all ${supplied.length} products`}
-                            aria-label={`Show all ${supplied.length} products from ${supplier.name}`}
-                          >
-                            <MoreHorizontal size={14} aria-hidden="true" />
-                          </button>
-                        )}
-                      </span>
-                    ) : <span className="ps-td-muted">No products linked</span>}
+                  {/* 2026-12-08 (tech critic: too much space between Contact and Products Supplied):
+                      an icon with the count; hover / focus shows the products, click opens the full list. */}
+                  <td className="ps-supplied-cell" data-label="Products Supplied">
+                    {supplied.length ? <SuppliedIcon supplier={supplier} onOpen={() => setSuppliedFor(supplier)} /> : <span className="ps-td-muted">—</span>}
                   </td>
                   <td className="m-peek" data-label="Lead Time">{supplier.leadTimeDays != null ? `${supplier.leadTimeDays}-day lead time` : '—'}</td>
                   <td className="ps-td-actions" data-label="Actions">

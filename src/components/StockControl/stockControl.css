@@ -2963,3 +2963,36 @@
     .sc-history-table th.sc-th-left.sc-th-product,
     .sc-history-table tbody td.sc-td-left.m-title { text-align: center; }
 }
+
+/* 2026-12-08 (team): History table more compact (smaller cell gaps) + Product column centred. Laptop only. */
+@media (min-width: 901px) {
+    .sc-table.sc-history-table tbody td { padding: 6px 8px; }
+    .sc-table.sc-history-table thead th { padding-left: 8px; padding-right: 8px; }
+    .sc-table.sc-history-table thead th.sc-th-left.sc-th-product,
+    .sc-table.sc-history-table tbody td.sc-td-left.m-title { text-align: center; }
+}
+
+/* ===== MOVEMENT HISTORY + ACTIVITY (2026-12-08, team) =====
+   Marked rows: smaller tint with a gap between them (they touched each other).
+   Activity Report: newest 5, "Show all" button for the rest. */
+.sc-history-item.is-changed {
+    margin: 4px -0.35rem;
+    padding: 6px 0.45rem;
+    border-radius: 8px;
+}
+.sc-history-item.is-changed + .sc-history-item.is-changed { margin-top: 6px; }
+.sc-activity-more {
+    display: block;
+    width: 100%;
+    margin: 6px 0 2px;
+    padding: 7px 10px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    background: transparent;
+    border: 1px dashed var(--border-color);
+    border-radius: 8px;
+    cursor: pointer;
+}
+.sc-activity-more:hover { background: var(--background-icon-active-color-theme); border-style: solid; }

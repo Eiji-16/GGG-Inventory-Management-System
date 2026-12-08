@@ -330,6 +330,9 @@ function StockControl({
   const [activityLoading, setActivityLoading] = useState(false);
   const [activityError, setActivityError] = useState('');
   const [productActivityLog, setProductActivityLog] = useState([]);
+  // 2026-12-08 (team: the list got long): show the newest 5, "Show all" for the rest.
+  const [showAllActivity, setShowAllActivity] = useState(false);
+  useEffect(() => { setShowAllActivity(false); }, [productActivityLog]);
   const [productActivityLoading, setProductActivityLoading] = useState(false);
   const [productActivityError, setProductActivityError] = useState('');
   const [productOptions, setProductOptions] = useState([]);
@@ -3651,8 +3654,9 @@ function StockControl({
               ) : productActivityError ? (
                 <div className="sc-error-banner" role="alert">{productActivityError}</div>
               ) : productActivityLog.length > 0 ? (
+                <>
                 <ol className="sc-activity-list">
-                  {productActivityLog.map((item) => {
+                  {(showAllActivity ? productActivityLog : productActivityLog.slice(0, 5)).map((item) => {
                     const { Icon, cls, label } = activityPresentation(item);
                     return (
                       <li className="sc-activity-item" key={item.id}>
@@ -3674,6 +3678,12 @@ function StockControl({
                     );
                   })}
                 </ol>
+                {productActivityLog.length > 5 && (
+                  <button type="button" className="sc-activity-more" onClick={() => setShowAllActivity((open) => !open)}>
+                    {showAllActivity ? 'Show the newest 5 only' : `Show all ${productActivityLog.length} activities`}
+                  </button>
+                )}
+                </>
               ) : (
                 <div className="sc-empty-state">No stock activity recorded for this product yet.</div>
               )}

@@ -2415,3 +2415,12 @@
 .sp3-dot.is-out { background: var(--accent-low, #e05d4b); }
 /* 2026-12-08 (team): switches show one letter (T / A / D, A / M) — square buttons; full word on hover. */
 .sp3-seg button { min-width: 26px; padding: 3px 0; font-weight: 700; text-align: center; }
+/* 2026-12-08 (team): Safety stock on one row — "= 25" sits after the label; variant numbers centred. */
+.sp3-label-sub { margin-left: 4px; color: var(--text-muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sp3-line > label { overflow: hidden; text-overflow: ellipsis; }
+.sp3-variants td:not(:first-child) { text-align: center; }
+.sp3-variants td input { display: block; margin: 0 auto; }
+
+/* Phone sheet (2026-12-08, team): centred, with space on every side. */
+.sp3-sheet-backdrop { justify-content: center; padding: 10px; }
+.sp3-sheet-backdrop .sp3-panel { width: min(100%, 520px); margin: 0 auto; border-radius: 16px; }
