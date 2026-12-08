@@ -1970,3 +1970,20 @@
     font-weight: 500;
 }
 .rb-chip { display: inline-block; }
+
+/* ===== LOW VARIANTS (2026-12-08, per-variant reorder point) ===== */
+.ra-variant-note { display: flex; flex-wrap: wrap; gap: 4px; }
+.ra-variant-chip {
+    padding: 0 6px;
+    color: var(--text-primary);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 17px;
+    background: var(--overlay-soft, rgba(127, 127, 127, 0.1));
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+}
+.ra-variant-chip em { color: var(--text-muted); font-style: normal; font-weight: 500; }
+.ra-variant-chip.is-low { border-color: color-mix(in srgb, var(--accent-med, #e0a33a) 55%, transparent); }
+.ra-variant-chip.is-critical,
+.ra-variant-chip.is-out { color: var(--accent-low, #e05d4b); border-color: color-mix(in srgb, var(--accent-low, #e05d4b) 55%, transparent); }

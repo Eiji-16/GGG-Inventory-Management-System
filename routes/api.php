@@ -47,6 +47,9 @@ Route::middleware(['web', 'auth', 'active'])->group(function (): void {
     Route::get('/stock-read', [\App\Http\Controllers\StockReadController::class, 'show'])->middleware('feature:stock.view');
     Route::put('/stock-read', [\App\Http\Controllers\StockReadController::class, 'update'])->middleware('feature:stock.view');
     Route::get('/safety-stock', [SafetyStockController::class, 'index']);
+    // Per-variant reorder points (2026-12-08, IT experts): saved in app_settings, no migration.
+    Route::get('/variant-policies', [\App\Http\Controllers\VariantPolicyController::class, 'index']);
+    Route::put('/variant-policies/{code}', [\App\Http\Controllers\VariantPolicyController::class, 'update'])->middleware('role:super_admin');
 
     // Stock Control — each action has its own Role Access box.
     Route::post('/stock-movements', [StockMovementController::class, 'store'])->middleware('feature:stock.create');

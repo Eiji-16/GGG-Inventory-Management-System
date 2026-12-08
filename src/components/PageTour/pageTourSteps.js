@@ -126,6 +126,7 @@ export const TOUR_STEPS = {
     { title: 'Lead time', body: 'Days from ordering to arrival. Blank (grey number) = the supplier’s or the default lead time.', target: q('[data-tour="col-lead"]') },
     { title: 'Status levels', body: 'The colour ranges. Auto: Low at the reorder point, Critical at the safety stock. Manual: type your own Low (yellow) and Critical (red).', target: q('[data-tour="col-status"]') },
     { title: 'Maximum', body: 'Auto = safety stock + daily sales × (lead time + days between purchases); "every" = days between purchases. Manual = a number you type. Above it the product shows as Overstock.', target: q('[data-tour="col-max"]') },
+    { title: 'Variants', body: 'Products with colours / sizes: each variant has its own stock, Safety, Low and Critical. Grey numbers follow the product (split by each variant\u2019s share of sales); type a number to set it for that variant. Stock Control and the Reorder List use these.', target: q('[data-tour="variants"]') },
     { title: 'Reset a product', body: 'Puts this product back to the default safety stock and status levels.', target: q('[data-tour="reset"]') },
     { title: 'Apply your changes', body: 'Changed cards are marked "Edited". Nothing is saved until Apply Policy; then every page uses the new numbers. Discard undoes the changes.', target: q('[data-tour="apply"]') },
     ...TOP_BAR,

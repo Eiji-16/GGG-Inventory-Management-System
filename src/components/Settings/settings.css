@@ -2375,3 +2375,41 @@
 }
 @media (prefers-reduced-motion: reduce) { .sp3-sheet-backdrop .sp3-panel { animation: none; } }
 
+
+/* ===== STOCK POLICY — VARIANTS (2026-12-08, per-variant reorder point) ===== */
+.sp3-tag.is-n-low { color: var(--accent-low, #e05d4b); border-color: color-mix(in srgb, var(--accent-low, #e05d4b) 50%, transparent); }
+.sp3-kv-variants b.is-healthy { color: var(--text-primary); }
+.sp3-kv-variants b.is-low { color: var(--accent-med, #e0a33a); }
+.sp3-kv-variants b.is-critical,
+.sp3-kv-variants b.is-out { color: var(--accent-low, #e05d4b); }
+.sp3-variants { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--hairline, var(--border-color)); }
+.sp3-variants-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.sp3-variants-head span { color: var(--text-muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.sp3-variants-head small { color: var(--text-muted); font-size: 10.5px; }
+.sp3-variants table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+.sp3-variants th { padding: 4px 2px; color: var(--text-muted); font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-align: center; text-transform: uppercase; }
+.sp3-variants th:first-child { width: 34%; text-align: left; }
+.sp3-variants td { padding: 4px 2px; text-align: center; border-top: 1px solid var(--hairline, var(--border-color)); font-variant-numeric: tabular-nums; }
+.sp3-variants td:first-child { overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.sp3-variants input {
+    width: 100%;
+    max-width: 52px;
+    height: 26px;
+    padding: 2px 4px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    background: var(--bg-input, var(--bg-card));
+    border: 1px solid var(--border-strong, var(--border-color));
+    border-radius: 6px;
+    outline: none;
+}
+.sp3-variants input::placeholder { color: var(--text-muted); font-weight: 400; opacity: 0.75; }
+.sp3-variants input:focus { border-color: var(--accent); }
+.sp3-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; }
+.sp3-dot.is-healthy { background: var(--accent-high, #3fbf8a); }
+.sp3-dot.is-low { background: var(--accent-med, #e0a33a); }
+.sp3-dot.is-critical,
+.sp3-dot.is-out { background: var(--accent-low, #e05d4b); }

@@ -7,6 +7,7 @@ import apiFetch from '../../apiFetch';
 import { PageToast } from '../../utils/toast';
 import './reorderAlerts.css';
 import { reorderPointFor, safetyPointFor, statusPointsFor, SAFETY_STOCK_DEFAULTS } from '../../data/safetyStock';
+import { useVariantPolicies, lowVariantsOf } from '../../data/variantPolicies'; /* per-variant reorder points (2026-12-08) */
 import { buildForecastHandoff } from '../../utils/forecastHandoff';
 import BulkOrder from './bulkOrder';
 import ReceiveDelivery from './ReceiveDelivery';
@@ -360,6 +361,8 @@ export default function ReorderAlerts({
   // Only products that already have a stock entry ("tracked") can be alerts —
   // the same rule as the Dashboard card, the bell and the sidebar badge.
   // Brand-new products with no entries yet are left out.
+  // 2026-12-08 (IT experts): a product also joins the list when one of its variants is low.
+  const [variantPolicies] = useVariantPolicies(safetyStock);
   const alerts = useMemo(() => products
     .filter((product) => product.inStockControl !== false)
     .map((product) => {
@@ -379,11 +382,12 @@ export default function ReorderAlerts({
       // (at or below the low point, Automatic or Manual). Critical is still
       // used on the other pages.
       const status = stock <= 0 ? 'Out of Stock' : 'Low Stock';
-      return { ...product, stock, reorderPoint, safety, points, status };
+      const lowVariants = lowVariantsOf(variantPolicies, product.id);
+      return { ...product, stock, reorderPoint, safety, points, status, lowVariants };
     })
-    .filter((product) => product.stock <= product.points.low)
+    .filter((product) => product.stock <= product.points.low || product.lowVariants.length > 0)
     .sort((a, b) => (a.stock - a.reorderPoint) - (b.stock - b.reorderPoint)),
-  [products, safetyStock]);
+  [products, safetyStock, variantPolicies]);
 
   const outCount = alerts.filter((item) => item.status === 'Out of Stock').length;
   const lowCount = alerts.length - outCount;
@@ -681,6 +685,15 @@ export default function ReorderAlerts({
                       </span>
                       {/* ===== BEFORE RESTOCKING (2026-12-04, panel revision 3.1 — Sir Lester) =====
                          Both notes come from the server (/api/products). */}
+                      {/* Low variants (2026-12-08): each with its stock and where it turns Low. */}
+                      {item.lowVariants?.length > 0 && (
+                        <small className="ra-product-note ra-variant-note" title="These variants are at or below their own Low point (Stock Policy → Variants).">
+                          {item.lowVariants.slice(0, 4).map((variant) => (
+                            <span key={variant.name} className={`ra-variant-chip is-${variant.status}`}>{variant.name} {variant.stock}<em> / {variant.lowPoint}</em></span>
+                          ))}
+                          {item.lowVariants.length > 4 && <span className="ra-variant-chip">+{item.lowVariants.length - 4}</span>}
+                        </small>
+                      )}
                       {item.replacedBy && (
                         <small className="ra-product-note is-replaced" title={`Marked by the Super Admin. Sales of ${item.name} will drop once ${item.replacedBy.productName} is selling, so the Restock Report suggests 0 (you can still type a quantity).`}>
                           <Repeat size={10} aria-hidden="true" />

@@ -24,12 +24,12 @@ import {
 } from '../../data/safetyStock';
 import { CURRENCIES, useCurrency } from '../../CurrencyContext';
 import CustomSelect from '../Forecasting/CustomSelect';
+import { useVariantPolicies } from '../../data/variantPolicies'; /* per-variant reorder points (2026-12-08) */
 import RoleAccess from './roleAccess';
 import SystemData from './systemData';
 import SystemRules from './systemRules';
 import MaintenanceMode from './maintenanceMode';
 import apiFetch from '../../apiFetch';
-import revealTheme from '../../utils/themeReveal';
 import { DEFAULT_SYSTEM_NAME, SYSTEM_NAME_MAX, setSystemName, useSystemName } from '../../systemName';
 
 const THEMES = [
@@ -162,11 +162,46 @@ function Settings({
     [draft]
   );
 
+  /* ===== PER-VARIANT REORDER POINTS (2026-12-08, IT experts) =====
+     variantPolicies = the server's numbers per variant; variantDraft = typed
+     changes not applied yet: { [productCode]: { [variantName]: {safetyStock, lowPoint, criticalPoint} } }.
+     Saved with Apply Policy (PUT /api/variant-policies/{code}). */
+  const [variantPolicies, reloadVariantPolicies] = useVariantPolicies(safetyStock);
+  const [variantDraft, setVariantDraft] = useState({});
+  const variantDirty = Object.keys(variantDraft).length > 0;
+  const variantValue = (code, variant, field) => {
+    const typed = variantDraft[code]?.[variant.name]?.[field];
+    if (typed !== undefined) return typed;
+    const saved = { safetyStock: variant.safetyTyped, lowPoint: variant.lowTyped, criticalPoint: variant.criticalTyped }[field];
+    return saved == null ? '' : String(saved);
+  };
+  const editVariant = (code, variant, field, value) => {
+    const clean = String(value).replace(/[^0-9]/g, '').slice(0, 7);
+    setSaved(false);
+    setSaveError('');
+    setVariantDraft((current) => {
+      const product = { ...(current[code] || {}) };
+      const entry = {
+        safetyStock: variantValue(code, variant, 'safetyStock'),
+        lowPoint: variantValue(code, variant, 'lowPoint'),
+        criticalPoint: variantValue(code, variant, 'criticalPoint'),
+        ...(product[variant.name] || {}),
+        [field]: clean,
+      };
+      // Low and Critical go together: typing one fills the other with today's number.
+      if (field === 'lowPoint' && clean !== '' && entry.criticalPoint === '') entry.criticalPoint = String(variant.criticalPoint);
+      if (field === 'criticalPoint' && clean !== '' && entry.lowPoint === '') entry.lowPoint = String(variant.lowPoint);
+      if ((field === 'lowPoint' || field === 'criticalPoint') && clean === '') { entry.lowPoint = ''; entry.criticalPoint = ''; }
+      product[variant.name] = entry;
+      return { ...current, [code]: product };
+    });
+  };
+
   const dirty = useMemo(
-    () => JSON.stringify(draft) !== JSON.stringify(safetyStock)
+    () => variantDirty || JSON.stringify(draft) !== JSON.stringify(safetyStock)
       || serviceLevelDraft !== savedServiceLevel
       || rows.some((row) => !row.configured),
-    [draft, safetyStock, rows, serviceLevelDraft, savedServiceLevel]
+    [draft, safetyStock, rows, serviceLevelDraft, savedServiceLevel, variantDirty]
   );
 
   /* ===== SAFETY STOCK USED BY THE FORMULAS (2026-12-04, Phase 8) =====
@@ -404,7 +439,39 @@ function Settings({
     setSaving(true);
     setSaveError('');
     try {
-      await onUpdateSafetyStock(draft, serviceLevelDraft !== savedServiceLevel ? { serviceLevel: serviceLevelDraft } : {});
+      const policyDirty = JSON.stringify(draft) !== JSON.stringify(safetyStock)
+        || serviceLevelDraft !== savedServiceLevel
+        || rows.some((row) => !row.configured);
+      if (policyDirty) {
+        await onUpdateSafetyStock(draft, serviceLevelDraft !== savedServiceLevel ? { serviceLevel: serviceLevelDraft } : {});
+      }
+      // Per-variant numbers (2026-12-08): one save per changed product; empty = follow the product.
+      for (const [code, changes] of Object.entries(variantDraft)) {
+        const variants = {};
+        (variantPolicies[code]?.variants || []).forEach((variant) => {
+          const value = (field) => {
+            const raw = changes[variant.name]?.[field] ?? { safetyStock: variant.safetyTyped, lowPoint: variant.lowTyped, criticalPoint: variant.criticalTyped }[field];
+            return raw === '' || raw == null ? null : Number(raw);
+          };
+          variants[variant.name] = { safetyStock: value('safetyStock'), lowPoint: value('lowPoint'), criticalPoint: value('criticalPoint') };
+        });
+        const response = await apiFetch(`/api/variant-policies/${encodeURIComponent(code)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ variants }),
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          const name = rows.find((row) => row.productId === code)?.productName || code;
+          throw new Error(`${name}: ${Object.values(body?.errors || {}).flat()[0] || body?.message || `variants could not be saved (${response.status})`}`);
+        }
+        setVariantDraft((current) => {
+          const next = { ...current };
+          delete next[code];
+          return next;
+        });
+      }
+      reloadVariantPolicies();
       setSaved(true);
     } catch (error) {
       setSaveError(error.message || 'Could not apply the reorder policy.');
@@ -429,6 +496,7 @@ function Settings({
 
   const discardChanges = () => {
     setDraft(safetyStock);
+    setVariantDraft({});
     setServiceLevelDraft(savedServiceLevel);
     setSaved(false);
     setSaveError('');
@@ -441,11 +509,8 @@ function Settings({
 
   const chooseTheme = (nextTheme) => {
     selectedThemeRef.current = nextTheme;
-    // 2026-12-08 (team video): the new theme spreads out in a circle from the click.
-    revealTheme(() => {
-      document.documentElement.setAttribute('data-theme', nextTheme);
-      onThemeChange(nextTheme);
-    });
+    document.documentElement.setAttribute('data-theme', nextTheme);
+    onThemeChange(nextTheme);
   };
 
   const handleThemeKeyDown = (event, index) => {
@@ -495,7 +560,7 @@ function Settings({
   const hasLeadTime = (row) => (row.leadTimeDays !== '' && row.leadTimeDays != null)
     || row.supplierLeadTimeDays != null || row.defaultLeadTimeDays != null;
   const hasSales = (row) => (Number(row.demandFromHistory) || 0) > 0;
-  const isRowChanged = (row) => JSON.stringify(draft[row.productId]) !== JSON.stringify(safetyStock?.[row.productId]);
+  const isRowChanged = (row) => Boolean(variantDraft[row.productId]) || JSON.stringify(draft[row.productId]) !== JSON.stringify(safetyStock?.[row.productId]);
   const changedCount = rows.filter(isRowChanged).length;
   const policyCounts = {
     all: rows.length,
@@ -768,6 +833,41 @@ function Settings({
                         {(inputError('maxPoint') || inputError('orderCycleDays') || maxError(row)) && <small className="s-policy-input-error">{inputError('maxPoint') || inputError('orderCycleDays') || maxError(row)}</small>}
                       </div>
 
+                      {/* ===== VARIANTS (2026-12-08): each colour / size its own numbers ===== */}
+                      {(variantPolicies[row.productId]?.variants || []).length > 0 && (
+                        <div className="sp3-variants" data-tour="variants">
+                          <div className="sp3-variants-head">
+                            <span>Variants</span>
+                            <small>grey = follows the product</small>
+                          </div>
+                          <table>
+                            <thead>
+                              <tr><th>Variant</th><th>Stock</th><th>Safety</th><th>Low</th><th>Critical</th></tr>
+                            </thead>
+                            <tbody>
+                              {variantPolicies[row.productId].variants.map((variant) => (
+                                <tr key={variant.name} title={`${variant.sharePct}% of this product's sales (last 12 months) · reorder point ${variant.reorderPoint}`}>
+                                  <td><i className={`sp3-dot is-${variant.status}`} aria-hidden="true" />{variant.name}</td>
+                                  <td>{variant.stock.toLocaleString()}</td>
+                                  {[['safetyStock', variant.safetyStock], ['lowPoint', variant.lowPoint], ['criticalPoint', variant.criticalPoint]].map(([field, auto]) => (
+                                    <td key={field}>
+                                      <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        value={variantValue(row.productId, variant, field)}
+                                        placeholder={String(auto)}
+                                        onChange={(e) => editVariant(row.productId, variant, field, e.target.value)}
+                                        aria-label={`${({ safetyStock: 'Safety stock', lowPoint: 'Low', criticalPoint: 'Critical' })[field]} for ${row.productName} ${variant.name}`}
+                                      />
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
                       <button
                         type="button"
                         className="sp3-reset-btn"
@@ -797,8 +897,11 @@ function Settings({
                     const info = rowInfo(row);
                     const changed = isRowChanged(row);
                     const isSelected = selectedRow?.productId === row.productId;
+                    const cardVariants = variantPolicies[row.productId]?.variants || [];
+                    const lowVariantCount = cardVariants.filter((variant) => variant.status !== 'healthy').length;
                     const tag = info.hasError ? 'Check'
                       : changed ? 'Edited'
+                        : lowVariantCount > 0 ? `${lowVariantCount} low`
                         : (info.statusManual || info.maxMode === 'manual') ? 'Manual'
                           : info.safetyMode === 'days' ? 'Days'
                             : info.safetyMode === 'calculated' ? 'Auto' : '';
@@ -821,7 +924,7 @@ function Settings({
                             <strong>{row.productName}</strong>
                             <small>{row.supplierName || row.brand || 'No supplier'}</small>
                           </span>
-                          {tag ? <em className={`sp3-tag is-${tag.toLowerCase()}`}>{tag}</em> : <PenLine size={12} className="sp3-pen" aria-hidden="true" />}
+                          {tag ? <em className={`sp3-tag is-${tag.toLowerCase().replace(/^\d+ /, 'n-')}`}>{tag}</em> : <PenLine size={12} className="sp3-pen" aria-hidden="true" />}
                         </span>
                         <span className="sp3-point" title={info.preview.detail}>
                           <strong>{info.preview.point.toLocaleString()}</strong>
@@ -832,11 +935,20 @@ function Settings({
                           <i className="is-low" style={{ width: `${yellowPct}%` }} />
                           <i className="is-healthy" />
                         </span>
+                        {cardVariants.length > 0 ? (
+                          <span className="sp3-kv sp3-kv-variants" title="Each variant's own reorder point">
+                            {cardVariants.slice(0, 3).map((variant) => (
+                              <span key={variant.name}>{variant.name} <b className={`is-${variant.status}`}>{variant.lowPoint.toLocaleString()}</b></span>
+                            ))}
+                            {cardVariants.length > 3 && <span>+{cardVariants.length - 3}</span>}
+                          </span>
+                        ) : (
                         <span className="sp3-kv">
                           <span>Safety <b>{info.safetyValue.toLocaleString()}</b></span>
                           <span>Lead <b>{info.leadValue == null ? '—' : `${info.leadValue}d`}</b></span>
                           <span>Max <b>{info.maxPreview.point == null ? '—' : info.maxPreview.point.toLocaleString()}</b></span>
                         </span>
+                        )}
                       </button>
                     );
                   })}

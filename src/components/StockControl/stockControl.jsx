@@ -56,6 +56,7 @@ import {
   shownStatusFor,
   overstockTip,
 } from '../../data/safetyStock'; /* ===== SAFETY STOCK ===== */
+import { useVariantPolicies, variantPolicyFor } from '../../data/variantPolicies'; /* per-variant reorder points (2026-12-08) */
 
 /* ===== QUANTITY LIMITS =====
    A quantity can have at most 4 digits (9,999). A quantity of UNUSUAL_QTY or
@@ -304,6 +305,8 @@ function StockControl({
   canExportStock = true,
   canViewActivity = true,
 }) {
+  // 2026-12-08: each variant's own Low / Critical (server, /api/variant-policies).
+  const [variantPolicies] = useVariantPolicies(safetyStock);
   const { currency, currencySymbol, formatCurrency } = useCurrency();
   const [stockFromDatabase, setStockFromDatabase] = useState([]);
   const [stockLoading, setStockLoading] = useState(true);
@@ -2378,8 +2381,13 @@ function StockControl({
                 remainingStock: variantStock,
               };
               const signedText = `${change >= 0 ? '+' : '-'}${Math.abs(change)}`;
-              const status = stockStatusFor(statusRow, safetyStock);
-              const point = reorderPointFor(statusRow, safetyStock);
+              // A variant row uses that variant's own Low / Critical (2026-12-08, per-variant reorder point).
+              const variantPolicy = variantPolicyFor(variantPolicies, stock.productId, stock.variantName);
+              const variantStatus = variantPolicy && Number.isFinite(Number(variantStock))
+                ? (Number(variantStock) <= 0 ? 'outofstock' : Number(variantStock) <= variantPolicy.criticalPoint ? 'critical' : Number(variantStock) <= variantPolicy.lowPoint ? 'low' : 'healthy')
+                : null;
+              const status = variantStatus || stockStatusFor(statusRow, safetyStock);
+              const point = variantPolicy ? variantPolicy.reorderPoint : reorderPointFor(statusRow, safetyStock);
               return (
                 <tr
                   className={`${status ? `sc-row-${status}` : ''} ${selectedIds.has(id) ? 'is-selected' : ''} ${highlightId && stock.productId === highlightId ? 'sc-row-highlight' : ''}`}
