@@ -2413,3 +2413,5 @@
 .sp3-dot.is-low { background: var(--accent-med, #e0a33a); }
 .sp3-dot.is-critical,
 .sp3-dot.is-out { background: var(--accent-low, #e05d4b); }
+/* 2026-12-08 (team): switches show one letter (T / A / D, A / M) — square buttons; full word on hover. */
+.sp3-seg button { min-width: 26px; padding: 3px 0; font-weight: 700; text-align: center; }

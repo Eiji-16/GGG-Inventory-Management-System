@@ -741,8 +741,8 @@ function Settings({
                         <label>Safety stock</label>
                         <span className="sp3-ctrl">
                           <span className="s-mode-toggle sp3-seg" role="radiogroup" aria-label={`Safety stock for ${row.productName}: typed, auto or days`}>
-                            {[['typed', 'Typed', 'Your own number'], ['calculated', 'Auto', 'Worked out from past sales and the service level'], ['days', 'Days', 'That many days of sales']].map(([mode, label, tip]) => (
-                            <button key={mode} type="button" role="radio" title={tip} aria-checked={info.safetyMode === mode} className={info.safetyMode === mode ? 'is-active' : ''} onClick={() => setSafetyMode(row, mode)}>{label}</button>
+                            {[['typed', 'T', 'Typed: your own number'], ['calculated', 'A', 'Auto: worked out from past sales and the service level'], ['days', 'D', 'Days: that many days of sales']].map(([mode, label, tip]) => (
+                            <button key={mode} type="button" role="radio" title={tip} aria-label={tip.split(':')[0]} aria-checked={info.safetyMode === mode} className={info.safetyMode === mode ? 'is-active' : ''} onClick={() => setSafetyMode(row, mode)}>{label}</button>
                             ))}
                           </span>
                           {info.safetyMode === 'typed' && (
@@ -786,8 +786,8 @@ function Settings({
                         <label>Low · Critical</label>
                         <span className="sp3-ctrl">
                           <span className="s-mode-toggle sp3-seg" role="radiogroup" aria-label={`Status points for ${row.productName}`}>
-                            {[['auto', 'Auto', 'Low = reorder point, Critical = safety stock'], ['manual', 'Manual', 'Your own Low and Critical numbers']].map(([mode, label, tip]) => (
-                            <button key={mode} type="button" role="radio" title={tip} aria-checked={(row.statusMode || 'auto') === mode} className={(row.statusMode || 'auto') === mode ? 'is-active' : ''} onClick={() => setStatusMode(row, mode)}>{label}</button>
+                            {[['auto', 'A', 'Auto: Low = reorder point, Critical = safety stock'], ['manual', 'M', 'Manual: your own Low and Critical numbers']].map(([mode, label, tip]) => (
+                            <button key={mode} type="button" role="radio" title={tip} aria-label={tip.split(':')[0]} aria-checked={(row.statusMode || 'auto') === mode} className={(row.statusMode || 'auto') === mode ? 'is-active' : ''} onClick={() => setStatusMode(row, mode)}>{label}</button>
                             ))}
                           </span>
                           {info.statusManual ? (
@@ -809,8 +809,8 @@ function Settings({
                         <label>Maximum</label>
                         <span className="sp3-ctrl">
                           <span className="s-mode-toggle sp3-seg" role="radiogroup" aria-label={`Maximum for ${row.productName}`}>
-                            {[['formula', 'Auto', 'Safety stock + daily sales × (lead time + days between purchases)'], ['manual', 'Manual', 'A number you type']].map(([value, label, tip]) => (
-                            <button key={value} type="button" role="radio" title={tip} aria-checked={info.maxMode === value} className={info.maxMode === value ? 'is-active' : ''} onClick={() => setMaxMode(row, value)}>{label}</button>
+                            {[['formula', 'A', 'Auto: safety stock + daily sales × (lead time + days between purchases)'], ['manual', 'M', 'Manual: a number you type']].map(([value, label, tip]) => (
+                            <button key={value} type="button" role="radio" title={tip} aria-label={tip.split(':')[0]} aria-checked={info.maxMode === value} className={info.maxMode === value ? 'is-active' : ''} onClick={() => setMaxMode(row, value)}>{label}</button>
                             ))}
                           </span>
                           {info.maxMode === 'manual' ? (
@@ -937,10 +937,10 @@ function Settings({
                         </span>
                         {cardVariants.length > 0 ? (
                           <span className="sp3-kv sp3-kv-variants" title="Each variant's own reorder point">
-                            {cardVariants.slice(0, 3).map((variant) => (
+                            {cardVariants.slice(0, 2).map((variant) => (
                               <span key={variant.name}>{variant.name} <b className={`is-${variant.status}`}>{variant.lowPoint.toLocaleString()}</b></span>
                             ))}
-                            {cardVariants.length > 3 && <span>+{cardVariants.length - 3}</span>}
+                            {cardVariants.length > 2 && <span>+{cardVariants.length - 2}</span>}
                           </span>
                         ) : (
                         <span className="sp3-kv">

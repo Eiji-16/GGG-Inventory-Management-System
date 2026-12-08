@@ -143,7 +143,7 @@ class ProductController extends Controller
             // Selling price for new sales (2026-12-05; empty = use the last selling price).
             'sellingPrice'    => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'stock'           => ['nullable', 'integer', 'min:0', 'max:2147483647'],   // ← ADDED
-            'variants'        => ['nullable', 'array', 'max:50'],
+            'variants'        => ['nullable', 'array', 'max:10'],   // 2026-12-08 (team): up to 10 variants
             'variants.*'      => ['nullable', 'string', 'max:100'],
         ]);
 
@@ -206,7 +206,7 @@ class ProductController extends Controller
             'unitCost'        => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'sellingPrice'    => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'stock'           => ['sometimes', 'integer', 'min:0', 'max:2147483647'],   // opening balance
-            'variants'        => ['sometimes', 'nullable', 'array', 'max:50'],
+            'variants'        => ['sometimes', 'nullable', 'array', 'max:10'],   // 2026-12-08 (team): up to 10 variants
             'variants.*'      => ['nullable', 'string', 'max:100'],
         ]);
 

@@ -505,11 +505,15 @@ function ProductSupplier({
   };
 
   /* ===== VARIANTS (tag input) ===== */
+  // 2026-12-08 (team): at most 10 variants per product (the server checks the same).
+  const MAX_VARIANTS = 10;
+  const variantsFull = (formData.variants || []).length >= MAX_VARIANTS;
   const addVariant = () => {
     const name = variantDraft.trim();
     if (!name) return;
     setFormData((prev) => {
       const list = prev.variants || [];
+      if (list.length >= MAX_VARIANTS) return prev;
       if (list.some((v) => v.toLowerCase() === name.toLowerCase())) return prev;
       return { ...prev, variants: [...list, name] };
     });
@@ -1039,13 +1043,13 @@ function ProductSupplier({
                 <td className="ps-td-left" data-label="Variant" title={(product.variants || []).join(', ')}>
                   {product.variants?.length ? (
                     <span className="ps-variant-list ps-variant-row">
-                      {/* Wide screens show up to 3 names; smaller screens (or
-                          Large font) show only the first name + "+N" (CSS). */}
-                      {product.variants.slice(0, 3).map((variant) => (
+                      {/* Wide screens show up to 2 names + "+N" (2026-12-08, team: less space);
+                          smaller screens (or Large font) show only the first name + "+N" (CSS). */}
+                      {product.variants.slice(0, 2).map((variant) => (
                         <span className="ps-variant-chip" key={variant}>{variant}</span>
                       ))}
-                      {product.variants.length > 3 && (
-                        <span className="ps-variant-chip ps-variant-more ps-variant-more-wide">+{product.variants.length - 3}</span>
+                      {product.variants.length > 2 && (
+                        <span className="ps-variant-chip ps-variant-more ps-variant-more-wide">+{product.variants.length - 2}</span>
                       )}
                       {product.variants.length > 1 && (
                         <span className="ps-variant-chip ps-variant-more ps-variant-more-short">+{product.variants.length - 1}</span>
@@ -1418,14 +1422,15 @@ function ProductSupplier({
                             removeVariant(formData.variants[formData.variants.length - 1]);
                           }
                         }}
-                        placeholder={(formData.variants || []).length ? 'Add another…' : 'e.g. Black / M — press Enter to add'}
+                        placeholder={variantsFull ? `Up to ${MAX_VARIANTS} variants` : (formData.variants || []).length ? 'Add another…' : 'e.g. Black / M — press Enter to add'}
+                        disabled={variantsFull}
                       />
-                      <button type="button" className="ps-variant-add" onClick={addVariant} disabled={!variantDraft.trim()}>
+                      <button type="button" className="ps-variant-add" onClick={addVariant} disabled={variantsFull || !variantDraft.trim()}>
                         <Plus size={12} /> Add
                       </button>
                     </div>
                     <p className="ps-field-note">
-                      Size, color or design options. Stock Control picks from this list. Stock is counted for the whole product.
+                      Size, color or design options (up to 10). Each variant has its own stock in Stock Control and its own reorder point in Stock Policy.
                     </p>
                   </div>
 
