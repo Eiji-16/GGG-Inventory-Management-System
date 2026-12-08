@@ -536,3 +536,26 @@
     .ui-loading-bar.is-active::after { animation: none; }
     :where(td[aria-busy="true"], .ui-loading) { animation: none; }
 }
+
+/* ==========================================================================
+   ADDED 2026-12-08 (team video) — nothing above was changed.
+   ========================================================================== */
+/* Page title: wipes in left → right out of a soft blur on every tab change. */
+.page-title-row > p.page-title-reveal {
+    animation: ggg-title-reveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes ggg-title-reveal {
+    from { clip-path: inset(0 100% 0 0); filter: blur(6px); opacity: 0.2; }
+    60%  { filter: blur(1px); opacity: 1; }
+    to   { clip-path: inset(0 0 0 0); filter: blur(0); opacity: 1; }
+}
+/* Theme change (Settings): the new theme grows in a circle (src/utils/themeReveal.js). */
+html.ggg-theme-revealing::view-transition-old(root),
+html.ggg-theme-revealing::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+html.ggg-theme-revealing::view-transition-new(root) { z-index: 2; }
+@media (prefers-reduced-motion: reduce) {
+    .page-title-row > p.page-title-reveal { animation: none; }
+}

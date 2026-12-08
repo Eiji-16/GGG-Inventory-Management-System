@@ -49,6 +49,7 @@ import PageTour from '../PageTour/PageTour'; /* ===== "NEED HELP" TOUR (2026-12-
 import { TOUR_STEPS } from '../PageTour/pageTourSteps';
 import { removePlainBackground } from '../../utils/removePlainBackground'; /* ===== LOGO BACKGROUND ===== */
 import { setSystemName, useSystemName } from '../../systemName'; /* ===== SYSTEM NAME ===== */
+import playPageEnter from '../../utils/pageEnter'; /* ===== PAGE ENTER WAVE (2026-12-08) ===== */
 
 /* ===== NOTIFICATION ICONS ===== */
 const NOTIF_ICONS = {
@@ -537,6 +538,15 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
     const fromAddress = viewFromAddress();
     return canAccess(fromAddress) ? fromAddress : 'Dashboard';
   });
+
+  /* ===== PAGE ENTER WAVE (2026-12-08, team video) =====
+     Cards of the newly opened tab sharpen in one after another. */
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      playPageEnter(document.querySelector('.app-view-panel:not([hidden])'));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeView]);
   const [visitedViews, setVisitedViews] = useState(() => new Set(['Dashboard', activeView]));
   /* If the Super Admin switches off the page this account is on, go back to the Dashboard. */
   const activeViewAllowed = canAccess(activeView);
@@ -1368,7 +1378,8 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
               />
 
               <div className="page-title-row">
-                <p>
+                {/* key = the tab, so the title plays its reveal on every tab change (2026-12-08). */}
+                <p key={activeView} className="page-title-reveal">
                   {activeView === 'Dashboard' && 'Dashboard Overview'}
                   {activeView === 'Product-Supplier' && 'Product & Supplier'}
                   {activeView === 'Stock' && 'Stock Control'}
