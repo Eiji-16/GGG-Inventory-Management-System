@@ -12,6 +12,7 @@ import CustomSelect from './CustomSelect';
 import ProductSearchPicker from './ProductSearchPicker';
 import EventRangeCalendar, { formatEventDate } from './EventRangeCalendar';
 import ForecastMethods from './ForecastMethods';
+import FormulaCompare from './FormulaCompare';
 
 const FORECAST_METHOD = 'Weighted Moving Average';
 const FORECAST_METHOD_NOTE = 'Uses the three most recent completed periods with weights 1, 2 and 3; the newest period receives the greatest weight.';
@@ -294,6 +295,7 @@ export default function DemandForecastDesign({
   const [showAllRows, setShowAllRows] = useState(false);
   // The full forecast table now opens in a pop-up (the page itself fits on one screen).
   const [showTable, setShowTable] = useState(false);
+  const [showCompare, setShowCompare] = useState(false);   // 2026-12-08: compare formulas pop-up
   const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -854,6 +856,11 @@ export default function DemandForecastDesign({
                         {confidence} confidence
                       </span>
                     )}
+                    {forecast && selectedPeriodType === 'month' && (
+                      <button type="button" className="fx-pill fx-pill-btn" onClick={() => setShowCompare(true)} title="Compare 2 to 4 formulas side by side, with the system's suggestion">
+                        Compare formulas
+                      </button>
+                    )}
                     {historyRows.length > 0 && (
                       <button type="button" className="fx-pill fx-pill-btn" onClick={() => setShowTable(true)} title="See every period: actual sales, weight, forecast and variance">
                         View full table
@@ -1025,6 +1032,9 @@ export default function DemandForecastDesign({
               </section>
               </div>
 
+              {showCompare && productId && (
+                <FormulaCompare productId={productId} productName={selectedProduct?.name} forecast={forecast} onClose={() => setShowCompare(false)} />
+              )}
               {/* ===== FULL FORECAST TABLE (Figure 11) — opens in a pop-up ===== */}
               {showTable && createPortal(
               <div className="f-event-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowTable(false); }}>

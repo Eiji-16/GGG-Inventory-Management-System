@@ -3973,3 +3973,18 @@
 /* ===== CHART FOLLOWS THE FORMULA (2026-12-08) — months the formula reads are lit, the rest dimmed ===== */
 .fx-bar-col.is-unused .fx-bar { opacity: 0.28; }
 .fx-bar-col.is-season .fx-bar { outline: 2px solid var(--accent-med); outline-offset: 1px; }
+
+/* ===== COMPARE FORMULAS POP-UP (2026-12-08) ===== */
+.fc-modal { max-width: 860px; }
+.fc-suggest { display: grid; gap: 2px; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 10px; }
+.fc-suggest-label { color: var(--text-muted); font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.fc-suggest strong { color: var(--accent-med); font-size: 14px; }
+.fc-suggest-why { color: var(--text-muted); font-size: 11.5px; }
+.fc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.fc-chip { padding: 4px 10px; border: 1px solid var(--border-color); border-radius: 999px; background: transparent; color: var(--text-muted); font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.fc-chip.is-on { color: var(--text-primary); border-color: var(--accent-med); background: color-mix(in srgb, var(--accent-med) 14%, transparent); }
+.fc-chip:disabled { cursor: not-allowed; opacity: 0.55; }
+.fc-table th em.fc-tag { display: block; margin-top: 2px; font-style: normal; font-size: 9.5px; font-weight: 800; color: var(--accent-med); }
+.fc-table th em.fc-tag.is-use { color: var(--accent-high, #4ade80); }
+.fc-table tr.fc-main td { font-size: 14px; }
+.fc-table td.fc-note { color: var(--text-muted); font-size: 11px; white-space: normal; }

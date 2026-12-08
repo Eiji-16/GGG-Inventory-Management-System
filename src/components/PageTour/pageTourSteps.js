@@ -95,6 +95,7 @@ export const TOUR_STEPS = {
     { title: 'Forecast by', body: 'Forecast the next week, month or year.', target: q('.fx-segmented') },
     { title: 'Recompute', body: 'Work the forecast out again after new sales or changes.', target: () => firstVisible([...panel().querySelectorAll('button')].filter((b) => b.textContent.trim().startsWith('Recompute') || b.textContent.trim().startsWith('Computing'))) },
     { title: 'Sales chart', body: 'Bars = units sold per period; the striped bar = the forecast. Hover a bar for details.', target: q('.fx-chart') },
+    { title: 'Compare formulas', body: 'Pick 2 to 4 formulas and see their next-month forecast side by side, with the system’s suggestion from the product’s sales pattern.', target: () => firstVisible([...panel().querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Compare formulas')) },
     { title: 'How it was worked out', body: 'The formula with the real numbers, the seasonal events added on top, and why this formula was chosen.', target: () => [...panel().querySelectorAll('.fx-calc-strip')].filter(isVisible) },
     { title: 'Forecast output', body: 'Base forecast, forecast with seasonal events, and the yearly estimate used by the Economic Order Quantity.', target: () => [q('.fx-output')(), q('.fx-facts')()] },
     { title: 'Next steps', body: 'Compute Order Quantity opens the calculator with this forecast. Excel / PDF download the forecast.', target: q('.fx-actions') },
