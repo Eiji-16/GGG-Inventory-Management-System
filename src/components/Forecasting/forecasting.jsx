@@ -16,6 +16,8 @@ import ForecastMethods from './ForecastMethods';
 const FORECAST_METHOD = 'Weighted Moving Average';
 const FORECAST_METHOD_NOTE = 'Uses the three most recent completed periods with weights 1, 2 and 3; the newest period receives the greatest weight.';
 /* The full forecast table explains the formula in use (2026-12-04, Phase 9 follow-up). */
+/* Which no-sales step made the number (2026-12-08, tech critic): label under the chart. */
+const FALLBACK_LABEL = { six_months: 'Last 6 months', last_year: 'Same months last year', start_over: 'Start over' };
 const METHOD_NOTES = {
   average: 'the average of every completed month on record — the client\'s PDF: steady or jumpy products use as much data as possible.',
   regression: 'a straight trend line through the last 6 completed months only (least squares), carried one month ahead — the client\'s PDF: trending products use recent data.',
@@ -525,7 +527,7 @@ export default function DemandForecastDesign({
   const calculationRows = () => [
     ['Product', selectedProduct.name],
     ['Product ID', selectedProduct.id],
-    ['Forecast method', forecast.fallback ? 'Same months last year (no recent sales)' : (forecast.methodName || FORECAST_METHOD)],
+    ['Forecast method', forecast.fallback ? `${forecast.methodName || FORECAST_METHOD} — ${forecast.fallback.note}` : (forecast.methodName || FORECAST_METHOD)],
     ...(forecast.profile ? [
       ['Demand profile', forecast.profile.reason],
       ['Formula picked by', forecast.methodSource === 'manual' ? 'Hand (Admin / Super Admin)' : forecast.methodSource === 'auto' ? 'Automatic (demand profile)' : 'Default'],
@@ -876,10 +878,14 @@ export default function DemandForecastDesign({
                     {/* Phase 9: another formula (or the no-sales fallback) explains itself here. */}
                     {forecast && (forecast.method && forecast.method !== 'wma' || forecast.fallback) && (
                       <p className="fx-calc-strip">
-                        <span className="fx-calc-label">{forecast.fallback ? 'Same months last year' : forecast.methodName}</span>
+                        <span className="fx-calc-label">{forecast.fallback ? (FALLBACK_LABEL[forecast.fallback.step] || 'Same months last year') : forecast.methodName}</span>
                         <span>
                           {forecast.fallback
-                            ? <>{forecast.fallback.note} ({(forecast.fallback.units || []).map((u, i) => `${u ?? 0}×${i + 1}`).join(' + ')}) ÷ 6 = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>
+                            ? (forecast.fallback.step === 'start_over'
+                              ? <>{forecast.fallback.note} = <strong>0.0</strong></>
+                              : forecast.fallback.step === 'six_months'
+                                ? <>{forecast.fallback.note} ({(forecast.fallback.units || []).map((u) => formatUnits(u ?? 0)).join(' + ')}) ÷ {(forecast.fallback.units || []).length} = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>
+                                : <>{forecast.fallback.note} ({(forecast.fallback.units || []).map((u, i) => `${formatUnits(u ?? 0)}×${i + 1}`).join(' + ')}) ÷ 6 = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>)
                             : forecast.method === 'similar' && forecast.similar
                               ? <>{forecast.similar.productName}’s forecast {Number(forecast.similar.base).toFixed(1)} × {forecast.similar.factorPct}% = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>
                               : <>{({ average: `average of all ${forecast.dataPoints} past months`, regression: 'trend line through the last 6 months', seasonal: 'last 12 months’ average × this month’s season factor' })[forecast.method]} = <strong>{Number(forecast.baseForecast).toFixed(1)}</strong></>}
@@ -1081,7 +1087,7 @@ export default function DemandForecastDesign({
                             <tr className="fx-forecast-row">
                               <td>
                                 {formatHistoryPeriod(forecast.forecastPeriod, selectedPeriodType)}
-                                <span className="fx-tag">{forecast.fallback ? 'Forecast · last year' : forecast.method && forecast.method !== 'wma' ? `Forecast · ${forecast.methodName}` : 'Forecast'}</span>
+                                <span className="fx-tag">{forecast.fallback ? `Forecast · ${(FALLBACK_LABEL[forecast.fallback.step] || 'last year').toLowerCase()}` : forecast.method && forecast.method !== 'wma' ? `Forecast · ${forecast.methodName}` : 'Forecast'}</span>
                               </td>
                               <td className="fx-num">—</td>
                               <td className="fx-num">—</td>
@@ -1097,7 +1103,7 @@ export default function DemandForecastDesign({
 
                 <p className="fx-note">
                   {forecast && forecast.fallback ? (
-                    <><strong>Same months last year:</strong> no sales in the last 3 completed months, so the forecast uses the same 3 months last year, weighted 1, 2 and 3. The Weight and Forecast columns still show the {FORECAST_METHOD} for comparison. </>
+                    <><strong>{FALLBACK_LABEL[forecast.fallback.step] || 'Same months last year'}:</strong> no sales in the last 3 completed months, so {forecast.methodName} uses the last 6 months, else the same 3 months last year (weights 1, 2, 3), else starts over at 0 until it sells again. The Weight and Forecast columns still show the {FORECAST_METHOD} for comparison. </>
                   ) : forecast && forecast.method && forecast.method !== 'wma' ? (
                     <><strong>{forecast.methodName}</strong> ({forecast.methodSource === 'auto' ? 'picked from the demand profile' : 'chosen for this product'}): {METHOD_NOTES[forecast.method] || ''} The forecast row uses it; the Weight and Forecast columns show the {FORECAST_METHOD} for comparison. </>
                   ) : (

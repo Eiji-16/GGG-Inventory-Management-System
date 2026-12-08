@@ -233,9 +233,9 @@ class OverstockTest extends TestCase
     public function test_a_forecast_of_zero_falls_back_to_the_twelve_month_average(): void
     {
         config(['forecast.maximum_from_forecast' => true]);
-        // Sold 100 in September; nothing in the last 3 months or the same months last year → forecast 0.
+        // Sold 100 last July; nothing in the last 6 months or the same months last year → start over, forecast 0.
         $product = $this->product('PRD-ZERO', 50, ['order_cycle_days' => 30], 0);
-        $this->sale($product, '2025-09-10', 100);
+        $this->sale($product, '2025-07-10', 100);
         $this->travelTo(Carbon::parse('2026-03-05 04:00:00'));
 
         $levels = (new ReorderPointService())->stockLevels($product->fresh('safetyStock'));

@@ -133,4 +133,59 @@ class ForecastMethodsTest extends TestCase
         $p->forceFill(['forecast_method' => 'smoothing'])->save();
         $this->assertSame('wma', $this->forecast('PRD-T')['method']);
     }
+
+    /* ===== NO-SALES STEPS + EACH FORMULA ITS OWN NUMBER (2026-12-08, tech critic) ===== */
+
+    private function forecastWith(Product $product, ?string $method): array
+    {
+        $product->forceFill(['forecast_method' => $method])->save();
+
+        return app(SalesForecastService::class)->forecast($product->fresh(), 'month');
+    }
+
+    public function test_each_formula_gives_its_own_number_when_the_last_three_months_are_empty(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-15 04:00:00'));
+        // The Micrometer case: 17 units over 14 months, nothing since July.
+        $p = $this->product('PRD-MIC', ['2025-10-10' => 2, '2025-11-10' => 3, '2026-02-10' => 2,
+            '2026-04-10' => 4, '2026-06-10' => 4, '2026-07-10' => 2]);
+
+        $wma = $this->forecastWith($p, 'wma');
+        $this->assertEquals(1.0, $wma['baseForecast']);                          // step 1: last 6 months 4+2+0+0+0+0 ÷ 6
+        $this->assertSame('six_months', $wma['fallback']['step']);
+        $this->assertSame('Low', $wma['confidence']);
+        $this->assertEquals(1.0, $this->forecastWith($p, 'regression')['baseForecast']);
+        $average = $this->forecastWith($p, 'average');
+        $this->assertEquals(1.2, $average['baseForecast']);                      // 17 ÷ 14 — not blocked by the steps
+        $this->assertNull($average['fallback']);
+        $this->assertEquals(0, $this->forecastWith($p, 'seasonal')['baseForecast']);   // sold nothing last December
+
+        // The dropdown shows the same numbers.
+        $rows = collect(app(SalesForecastService::class)->methodComparison($p->fresh())['methods'])->keyBy('key');
+        $this->assertEquals(1.2, $rows['average']['nextForecast']);
+        $this->assertEquals(1.0, $rows['wma']['nextForecast']);
+        $this->assertSame('six_months', $rows['wma']['step']);
+        $this->assertNull($rows['average']['step']);
+    }
+
+    public function test_a_month_before_the_first_record_counts_as_zero_last_year(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-15 04:00:00'));
+        // First sale Oct 2025: last year's Sep–Nov = (no record) 0, 2, 3.
+        $p = $this->product('PRD-LY', ['2025-10-10' => 2, '2025-11-10' => 3]);
+
+        $result = $this->forecastWith($p, null);
+        $this->assertEquals(2.2, $result['baseForecast']);                       // (0×1 + 2×2 + 3×3) ÷ 6
+        $this->assertSame('last_year', $result['fallback']['step']);
+    }
+
+    public function test_no_sales_anywhere_starts_over_at_zero(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-15 04:00:00'));
+        $p = $this->product('PRD-OVER', ['2025-03-10' => 5]);
+
+        $result = $this->forecastWith($p, null);
+        $this->assertEquals(0, $result['baseForecast']);
+        $this->assertSame('start_over', $result['fallback']['step']);
+    }
 }

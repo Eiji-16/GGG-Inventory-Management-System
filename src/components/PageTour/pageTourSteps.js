@@ -101,6 +101,19 @@ export const TOUR_STEPS = {
     ...TOP_BAR,
   ],
 
+  /* The "?" in the Formula dropdown (2026-12-08): walks through the open menu. */
+  'Forecast-Formula': [
+    { title: 'Sales pattern', body: 'How this product sells. Steady / Jumpy = how much the months jump around the average · Trending up / down = the last 3 months keep rising / dropping · Seasonal = a calendar month sells 25% above or below the average month · New = under 3 months of sales. Checked in this order: New → Seasonal → Trending → Steady / Jumpy.', target: q('[data-fm="profile"]') },
+    { title: 'Automatic', body: 'The sales pattern picks the formula, as in the client’s PDF: Steady or Jumpy → Average of all past months · Trending → Trend · Seasonal → Seasonality Index · New → Similar product.', target: q('[data-fm="auto"]') },
+    { title: 'Average of all past months', body: 'Total sales ÷ number of months, using every month on record. Best for steady or jumpy products (as much data as possible).', target: q('[data-fm="average"]') },
+    { title: 'Weighted Moving Average', body: 'The last 3 months, the newest counts most: (oldest × 1 + middle × 2 + newest × 3) ÷ 6.', target: q('[data-fm="wma"]') },
+    { title: 'Trend (Linear Regression)', body: 'A straight line through the last 6 months, continued one more month. For products that keep rising or dropping.', target: q('[data-fm="regression"]') },
+    { title: 'Seasonality Index', body: 'Average of the last 12 months × this month’s season factor (how this calendar month sold compared with the average month). Needs 12 or more months.', target: q('[data-fm="seasonal"]') },
+    { title: 'Similar product × %', body: 'For new products: another product’s forecast × the % you type (for example 12th gen = 11th gen × 120%).', target: q('[data-fm="similar"]') },
+    { title: 'No sales lately', body: 'When the last 3 months sold nothing, Weighted Moving Average and Trend use: 1) the average of the last 6 months, 2) else the same months last year, 3) else start over at 0 until it sells again. The small tag shows which one was used.', target: () => [q('[data-fm="wma"]')(), q('[data-fm="regression"]')()] },
+    { title: 'Pick one', body: 'Each formula shows its own forecast for next month. An Admin can pick one by hand — it always wins and is used everywhere (Calculate Now, annual demand, Dashboard, Reports). Seasonal events are added on top.', target: q('.fm-menu') },
+  ],
+
   'Stock-Policy': [
     { title: 'Find a product', body: 'Click the search icon and type a product name, brand, model, category or supplier.', target: q('[data-tour="search"]') },
     { title: 'Filter and sort', body: 'Show only some products (edited, manual levels, no lead time, no sales…) and sort by name or reorder point. The number beside each choice = how many match.', target: q('[data-tour="filter"]') },

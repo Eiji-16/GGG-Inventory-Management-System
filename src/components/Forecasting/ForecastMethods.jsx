@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import apiFetch from '../../apiFetch';
 import { PageToast } from '../../utils/toast';
+import PageTour from '../PageTour/PageTour';
 
 /* ===== FORMULA DROPDOWN (2026-12-04, Phase 9 — professor's PDF) =====
    Sits beside the product search (team: "a drop down beside the search bar
@@ -15,7 +16,12 @@ import { PageToast } from '../../utils/toast';
    2026-12-05 (team: automatic): with no hand choice the product's demand
    profile picks the formula (PDF "What Demand Data to Use"). A formula
    picked by hand always wins; "Automatic" gives the choice back to the
-   profile. "How profiles are decided" lists the server's rules. */
+   profile. "How profiles are decided" lists the server's rules.
+   2026-12-08 (team): fewer small texts — the explanations moved into a
+   "?" guided tour (PageTour, steps "Forecast-Formula" in pageTourSteps.js).
+   Each formula shows its own number; Weighted Moving Average and Trend
+   show a small tag when a no-sales step made it (tech critic: last 6
+   months → same months last year → start over). */
 
 const LABELS = {
   steady: { text: 'Steady', tone: 'good', tip: 'Variability under 25%: sales stay close to their average.' },
@@ -32,6 +38,12 @@ const HOW = {
   seasonal: 'last 12 months × that month’s season factor',
   similar: 'a similar product’s forecast × %',
 };
+/* Tag on Weighted Moving Average / Trend when the last 3 months sold nothing. */
+const STEP_TAG = {
+  six_months: { text: 'last 6 months', tip: 'No sales in the last 3 months — used the average of the last 6 months.' },
+  last_year: { text: 'last year', tip: 'No sales in the last 6 months — used the same months last year.' },
+  start_over: { text: 'start over', tip: 'No sales in 6 months or last year — 0 until it sells again.' },
+};
 
 export default function ForecastMethods({ productId, products = [], canChoose = false, onChanged }) {
   const [data, setData] = useState(null);
@@ -42,6 +54,9 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
   const [factor, setFactor] = useState('100');
   const [similarQuery, setSimilarQuery] = useState('');   // polish 2026-12-04: filter the long product list
   const boxRef = useRef(null);
+  const [tour, setTour] = useState(false);
+  const tourRef = useRef(false);
+  tourRef.current = tour;
 
   useEffect(() => {
     let active = true;
@@ -62,8 +77,9 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
   /* Close on a click outside or Escape. */
   useEffect(() => {
     if (!open) return undefined;
-    const onDown = (event) => { if (boxRef.current && !boxRef.current.contains(event.target)) setOpen(false); };
-    const onKey = (event) => { if (event.key === 'Escape') setOpen(false); };
+    // While the "?" tour runs, its clicks and Esc belong to the tour (the menu stays open).
+    const onDown = (event) => { if (!tourRef.current && boxRef.current && !boxRef.current.contains(event.target)) setOpen(false); };
+    const onKey = (event) => { if (event.key === 'Escape' && !tourRef.current) setOpen(false); };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
@@ -99,7 +115,6 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
   const inUseName = data?.inUseName || methods.find((m) => m.key === inUseKey)?.name || 'Weighted Moving Average';
   const profile = data?.profile || {};
   const isNew = data ? data.dataPoints < 3 : false;
-  const [showRules, setShowRules] = useState(false);
   const triggerText = !data ? 'Loading…'
     : isAuto ? (data.autoOn ? `Automatic · ${inUseName}` : inUseName)
       : `${inUseName} · by hand`;
@@ -123,15 +138,14 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
 
       {open && data && (
         <div className="fm-menu" role="listbox" aria-label="Forecast formulas">
-          {data.fallback && <p className="fm-note"><b>{data.fallback.note}</b></p>}
-          <div className="fm-profile">
+          <div className="fm-profile" data-fm="profile" title={profile.reason || undefined}>
             {(profile.labels || []).map((key) => (
               <span key={key} className={`fm-pill is-${LABELS[key]?.tone || 'muted'}`} title={LABELS[key]?.tip}>
                 {LABELS[key]?.text || key}
                 {(key === 'steady' || key === 'jumpy') && profile.variability != null && ` · variability ${profile.variability}%`}
               </span>
             ))}
-            <span className="fm-why" title="Variability = average distance of each month from the average, as a % of the average (client's PDF: MADP).">{profile.reason}</span>
+            <button type="button" className="fm-help" onClick={() => setTour(true)} aria-label="How the formulas work (guided tour)" title="How the formulas work">?</button>
           </div>
 
           {/* Automatic: the profile decides (2026-12-05, team). */}
@@ -141,6 +155,7 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
               role="option"
               aria-selected={isAuto}
               className={`fm-option fm-option-auto${isAuto ? ' is-on' : ''}`}
+              data-fm="auto"
               onClick={() => canChoose && !isAuto && choose('auto')}
               disabled={!canChoose || isAuto || Boolean(busy)}
               title="Let the demand profile pick the formula (client's PDF)."
@@ -167,6 +182,7 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
                 role="option"
                 aria-selected={handOn}
                 className={`fm-option${handOn || autoOn ? ' is-on' : ''}${m.available ? '' : ' is-off'}`}
+                data-fm={m.key}
                 onClick={() => selectable && choose(m.key)}
                 disabled={!selectable || Boolean(busy)}
                 title={m.available ? HOW[m.key] : m.reason}
@@ -176,8 +192,9 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
                   {handOn && <em>In use · by hand</em>}
                   {autoOn && <em>In use · automatic</em>}
                   {!autoOn && !handOn && profile.suggested === m.key && <em className="is-suggested">Profile pick</em>}
+                  {m.step && STEP_TAG[m.step] && <em className="is-muted" title={STEP_TAG[m.step].tip}>{STEP_TAG[m.step].text}</em>}
                 </span>
-                <span className="fm-option-how">{m.available ? HOW[m.key] : m.reason}</span>
+                {!m.available && <span className="fm-option-how">{m.reason}</span>}
                 <span className="fm-option-nums">
                   <b>{m.nextForecast != null ? Number(m.nextForecast).toLocaleString() : '—'}</b>
                 </span>
@@ -187,7 +204,7 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
           })}
 
           {(isNew || data.chosen === 'similar') && (
-            <div className="fm-similar">
+            <div className="fm-similar" data-fm="similar">
               <span className="fm-option-name">Similar product × % <em className="is-muted">new products</em>{data.chosen === 'similar' && <em>In use</em>}</span>
               <div className="fm-similar-row">
                 <input
@@ -219,22 +236,9 @@ export default function ForecastMethods({ productId, products = [], canChoose = 
               {data.similar && <span className="fm-option-how">{data.similar.productName}’s forecast {Number(data.similar.base).toLocaleString()} × {data.similar.factorPct}% = <b>{Number(data.similar.forecast).toLocaleString()}</b></span>}
             </div>
           )}
-          <button type="button" className="fm-rules-toggle" onClick={() => setShowRules((v) => !v)} aria-expanded={showRules}>
-            {showRules ? '▾' : '▸'} How profiles are decided
-          </button>
-          {showRules && (
-            <ul className="fm-rules">
-              {(data.rules || []).map((rule) => (
-                <li key={rule.label}><b>{rule.label}</b> — {rule.rule} <span>→ {rule.formula}</span></li>
-              ))}
-              <li className="fm-rules-note">Checked in this order: New → Seasonal → Trending → Steady / Jumpy. Variability = average distance of each month from the average, as a % of the average. Seasonal events are added on top of every formula.</li>
-            </ul>
-          )}
-          <p className="fm-cap">
-            {canChoose ? 'The formula in use is saved for this product and used everywhere (Calculate Now, annual demand, Dashboard, Reports).' : 'An Admin or the Super Admin can pick a formula by hand.'}
-          </p>
         </div>
       )}
+      {tour && <PageTour view="Forecast-Formula" onClose={() => setTour(false)} />}
       <PageToast message={error} type="error" onShown={() => setError('')} />
     </div>
   );

@@ -554,7 +554,8 @@ class SalesForecastService
             'forecastPeriod'    => $forecastStart->toDateString(),
             'forecastPeriodEnd' => $forecastEnd->toDateString(),
             'dataPoints'        => $history['dataPoints'],
-            'confidence'        => $this->confidenceFor($history['dataPoints']),
+            // Low when the recent months are empty and a no-sales step made the number (2026-12-08).
+            'confidence'        => ! empty($method['fallback']) ? 'Low' : $this->confidenceFor($history['dataPoints']),
             'averageDemand'     => $units ? round(array_sum($units) / count($units), 1) : 0,
             // Phase 9: which method made baseForecast, and the no-sales fallback note.
             'method'            => $method['method'] ?? 'wma',
@@ -810,8 +811,12 @@ class SalesForecastService
        default). A hand choice (Admin / Super Admin, products.forecast_method)
        always wins. Not enough history (New) and no similar product set →
        Weighted Moving Average. Seasonal events still apply on top.
-       No-sales fallback (§5.7) comes first: last 3 completed months all 0 →
-       the same 3 months last year. Standard formulas:
+       No-sales steps (§5.7, tech critic 2026-12-08) — only for the formulas
+       that look at the recent months (Weighted Moving Average, Trend): last
+       3 completed months all 0 → average of the last 6 months → the same 3
+       months last year → start over (0). Average of all past months,
+       Seasonality Index and Similar product keep their own answer, so every
+       formula in the dropdown gives its own number. Standard formulas:
          Average of all past months  Σ monthly sales ÷ number of months (every completed month on record)
          Trend (Linear Regression)   least-squares straight line through the last 6 months, next month on the line
          Seasonality Index           (average of the last 12 months) × (that calendar month's average ÷ average of all months); 12+ months
@@ -826,6 +831,8 @@ class SalesForecastService
         'seasonal' => 'Seasonality Index',
         'similar' => 'Similar product × %',
     ];
+    /** Formulas built on the recent months: the no-sales steps apply only to these (2026-12-08). */
+    public const RECENT_METHODS = ['wma', 'regression'];
     /** What can be saved: 'auto' clears the hand choice. */
     public const METHODS = ['auto', 'average', 'wma', 'regression', 'seasonal', 'similar'];
     /** Formulas a person can pick by hand (saved in products.forecast_method). */
@@ -897,9 +904,9 @@ class SalesForecastService
         if ($units === []) {
             return null;
         }
-        $fallback = $this->noSalesFallback($units, $dates);
-        if ($fallback !== null) {
-            return ['method' => 'wma', 'forecast' => $fallback['forecast'], 'fallback' => $fallback] + $extra;
+        // No-sales steps only for the formulas built on the recent months.
+        if (in_array($chosen, self::RECENT_METHODS, true) && ($fallback = $this->noSalesFallback($units, $dates)) !== null) {
+            return ['method' => $chosen, 'forecast' => $fallback['forecast'], 'fallback' => $fallback] + $extra;
         }
         if ($chosen === 'wma') {
             // Same number as before (the history table's Weighted Moving Average).
@@ -982,23 +989,39 @@ class SalesForecastService
         return (array_sum($recent) / count($recent)) * $index;
     }
 
-    /** §5.7: last 3 completed months all 0 → the same 3 months last year. */
+    /**
+     * No-sales steps (§5.7; tech critic 2026-12-08: "adjust to 6 months, then
+     * last year, else start over"). Null = the last 3 completed months had
+     * sales (the formula works normally).
+     *   1. last 3 months all 0 → average of the last 6 months (fewer when the
+     *      product is younger)
+     *   2. those are 0 too    → the same 3 months last year, weights 1-2-3
+     *      (a month from before the first record counts as 0)
+     *   3. nothing at all     → start over: 0 until it sells again
+     */
     public function noSalesFallback(array $units, array $dates): ?array
     {
-        $count = count($units);
-        if ($count < 3 || array_sum(array_slice($units, -3)) > 0) {
+        $units = array_values($units);
+        $dates = array_values($dates);
+        if (count($units) < 3 || array_sum(array_slice($units, -3)) > 0) {
             return null;
         }
-        $byDate = array_combine(array_values($dates), array_values($units));
-        $lastYear = array_map(fn ($date) => Carbon::parse($date)->subYearNoOverflow()->toDateString(), array_slice(array_values($dates), -3));
-        $values = array_map(fn ($date) => $byDate[$date] ?? null, $lastYear);
-        if (in_array(null, $values, true) || array_sum($values) <= 0) {
-            return ['forecast' => 0.0, 'months' => $lastYear, 'units' => $values,
-                'note' => 'No sales in the last 3 months and the same months last year.'];
+        $six = array_slice($units, -6);
+        if (array_sum($six) > 0) {
+            return ['step' => 'six_months', 'forecast' => round(array_sum($six) / count($six), 1),
+                'months' => array_slice($dates, -6), 'units' => $six,
+                'note' => 'No sales in the last 3 months — used the average of the last '.count($six).' months.'];
+        }
+        $byDate = array_combine($dates, $units);
+        $lastYear = array_map(fn ($date) => Carbon::parse($date)->subYearNoOverflow()->toDateString(), array_slice($dates, -3));
+        $values = array_map(fn ($date) => (float) ($byDate[$date] ?? 0), $lastYear);
+        if (array_sum($values) > 0) {
+            return ['step' => 'last_year', 'forecast' => round($this->weightedMovingAverage($values), 1), 'months' => $lastYear, 'units' => $values,
+                'note' => 'No recent sales — used the same months from last year.'];
         }
 
-        return ['forecast' => round($this->weightedMovingAverage($values), 1), 'months' => $lastYear, 'units' => $values,
-            'note' => 'No recent sales — used the same months from last year.'];
+        return ['step' => 'start_over', 'forecast' => 0.0, 'months' => $lastYear, 'units' => $values,
+            'note' => 'No sales in the last 6 months or the same months last year — start over: the forecast restarts when it sells again.'];
     }
 
     /** New product: the similar product's monthly forecast × factor %. */
@@ -1120,16 +1143,23 @@ class SalesForecastService
         $n = count($units);
         $similar = $this->similarForecast($product);
         $profile = self::demandProfile($units, $dates, $similar !== null);
+        $fallback = $this->noSalesFallback($units, $dates);
         $rows = [];
         foreach (['average', 'wma', 'regression', 'seasonal'] as $key) {
             $available = $n >= 1 && ($key !== 'seasonal' || $n >= 12);
             $nextValue = $available ? $this->methodForecast($key, $units, $dates, $next) : null;
+            // Same number the formula gives when picked (no-sales steps for the recent-month formulas).
+            $step = $available && in_array($key, self::RECENT_METHODS, true) ? $fallback : null;
+            if ($step !== null) {
+                $nextValue = $step['forecast'];
+            }
             $rows[] = [
                 'key' => $key,
                 'name' => self::METHOD_NAMES[$key],
                 'available' => $available,
                 'reason' => $available ? null : ($key === 'seasonal' ? 'Needs 12 or more months of sales' : 'No sales yet'),
                 'nextForecast' => $nextValue === null ? null : round(max(0, $nextValue), 1),
+                'step' => $step['step'] ?? null,
             ];
         }
         $rows[] = [
@@ -1155,7 +1185,8 @@ class SalesForecastService
             'inUseForecast' => $inUse['forecast'] ?? ($n ? (float) $history['nextForecast'] : null),
             'profile' => $profile,
             'rules' => self::profileRuleLines(),
-            'fallback' => $this->noSalesFallback($units, $dates),
+            // The no-sales step of the formula in use (null for average / seasonal / similar).
+            'fallback' => $inUse['fallback'] ?? null,
             'similar' => $similar,
             'similarFactorPct' => $product->similar_factor_pct !== null ? (float) $product->similar_factor_pct : null,
         ];
