@@ -396,10 +396,16 @@ export default function SupplierRecords({ onSuppliersChange, canManage = true, d
                     {supplied.length ? (
                       <>
                         <SuppliedIcon supplier={supplier} onOpen={() => setSuppliedFor(supplier)} />
-                        {/* Phones (2026-12-08, team): there is room, so the names show in full. */}
-                        <span className="ps-supplied-names">
-                          {supplied.map((product) => <span key={product.id || product.name} className="ps-variant-chip">{product.name}</span>)}
-                        </span>
+                        {/* Phones (2026-12-08, team): a "…" button; the list opens in a window. */}
+                        <button
+                          type="button"
+                          className="ps-variant-chip ps-variant-more ps-supplied-more ps-supplied-dots"
+                          onClick={() => setSuppliedFor(supplier)}
+                          aria-label={`Show the ${supplied.length} product${supplied.length === 1 ? '' : 's'} from ${supplier.name}`}
+                          title={`${supplied.length} product${supplied.length === 1 ? '' : 's'}`}
+                        >
+                          <MoreHorizontal size={14} aria-hidden="true" />
+                        </button>
                       </>
                     ) : <span className="ps-td-muted">—</span>}
                   </td>

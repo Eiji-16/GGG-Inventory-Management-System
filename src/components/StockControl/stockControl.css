@@ -2997,32 +2997,32 @@
 }
 .sc-activity-more:hover { background: var(--background-icon-active-color-theme); border-style: solid; }
 
-/* ===== PHONE TOOLBAR (2026-12-08, team): tabs on top, then the search bar on its own
-   full-width row (always open, so it can show the whole text), then the buttons below. */
+/* ===== PHONE TOOLBAR (2026-12-08, team, 2nd try): tabs on top; the search bar sits on
+   the SAME row as the buttons and fills only the space they leave (always open). */
 @media (max-width: 640px) {
-    .sc-navigation-bar { flex-wrap: wrap; row-gap: 8px; }
-    .sc-navigation-bar > .sc-view-tabs { order: 0; }
-    .sc-navigation-bar > .sc-search-wrapper { order: 1; flex: 1 1 100%; width: 100%; }
-    .sc-navigation-bar > :not(.sc-view-tabs):not(.sc-search-wrapper) { order: 2; }
+    .sc-navigation-bar { flex-wrap: wrap; row-gap: 8px; column-gap: 6px; }
+    .sc-navigation-bar > .sc-view-tabs { order: 0; flex: 1 1 100%; }
+    .sc-navigation-bar > .sc-search-wrapper { order: 1; flex: 1 1 0; width: auto; min-width: 0; margin-right: 0; }
+    .sc-navigation-bar > :not(.sc-view-tabs):not(.sc-search-wrapper) { order: 2; flex: 0 0 auto; }
     .sc-navigation-bar .sc-search-wrapper > .search-suggest { width: 100%; }
     .sc-navigation-bar .sc-search-wrapper .sc-search-box.xs-search {
         width: 100% !important;
-        min-width: 100% !important;
-        height: 36px;
+        min-width: 0 !important;
+        height: 32px;
         cursor: text;
     }
     .sc-navigation-bar .sc-search-wrapper .sc-search-box.xs-search input,
     .sc-navigation-bar .sc-search-wrapper .sc-search-box.xs-search:not(:focus-within):not(:has(input:not(:placeholder-shown))) input {
-        padding-left: 34px !important;
-        padding-right: 10px !important;
+        padding-left: 30px !important;
+        padding-right: 8px !important;
         color: var(--text-primary);
         caret-color: auto;
         cursor: text;
     }
     .sc-navigation-bar .sc-search-wrapper .sc-search-box.xs-search svg,
     .sc-navigation-bar .sc-search-wrapper .sc-search-box.xs-search:not(:focus-within):not(:has(input:not(:placeholder-shown))) svg {
-        left: 11px;
+        left: 9px;
         transform: translateY(-50%);
     }
-    .sc-navigation-bar .sc-search-wrapper .search-suggest-menu { left: 0; right: auto; width: 100%; max-width: 100%; }
+    .sc-navigation-bar .sc-search-wrapper .search-suggest-menu { left: 0; right: auto; width: max-content; max-width: calc(calc(100vw / var(--ui-zoom, 1)) - 40px); }
 }

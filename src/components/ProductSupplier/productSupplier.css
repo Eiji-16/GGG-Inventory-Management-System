@@ -1969,11 +1969,10 @@ table.ps-table tr > td.ps-td-pic > span.ps-thumb.ps-thumb-empty:only-child {
 }
 
 /* 2026-12-08 (team): the whole contact shows when there is room (it was cut early);
-   phones show the supplied products by name instead of the icon. */
+   phones show a "…" button instead of the icon — the products open in a window. */
 .ps-supplier-table .ps-contact-first { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-.ps-supplied-names { display: none; }
+.ps-supplied-dots { display: none; }
 @media (max-width: 900px) {
     .ps-supplier-table td.ps-supplied-cell .ps-supplied-icon { display: none; }
-    .ps-supplier-table td.ps-supplied-cell .ps-supplied-names { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; min-width: 0; }
-    .ps-supplier-table td.ps-supplied-cell .ps-supplied-names .ps-variant-chip { max-width: 100%; white-space: normal; text-align: left; }
+    .ps-supplier-table td.ps-supplied-cell .ps-supplied-dots { display: inline-flex; }
 }
