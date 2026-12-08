@@ -728,6 +728,8 @@ export default function DemandForecastDesign({
   const weightTotal = weightedRows.reduce((sum, row) => sum + Number(row.weight), 0);
 
   const busy = loadingHistory || computing;
+  // 2026-12-08: still loading (products, history or the forecast) → show a loading chart, not "No sales yet".
+  const loadingView = busy || (loadingProducts && !history) || (Boolean(productId) && !history && !error);
 
   useEffect(() => {
     if (!showTable) return undefined;
@@ -911,7 +913,13 @@ export default function DemandForecastDesign({
                     )}
                   </div>
                 ) : (
-                  <p className="fx-chart-empty">{busy ? 'Loading sales history…' : productId ? `No completed ${periodPlural} of sales yet.` : 'Select a product.'}</p>
+                  loadingView ? (
+                    <div className="fx-chart-skeleton" role="status" aria-label="Loading sales history">
+                      {[46, 72, 38, 88, 54, 30, 66, 42, 58].map((h, i) => <span key={i} style={{ height: `${h}%` }} />)}
+                    </div>
+                  ) : (
+                    <p className="fx-chart-empty">{productId ? `No completed ${periodPlural} of sales yet.` : 'Select a product.'}</p>
+                  )
                 )}
               </section>
 
@@ -920,7 +928,7 @@ export default function DemandForecastDesign({
                 <header className="fx-card-head">
                   <div className="fx-title">
                     <h2>Adjusted Forecast Output</h2>
-                    <p>{forecast ? `Forecast for ${formatPeriod(forecast.forecastPeriod, selectedPeriodType)}` : 'Waiting for a forecast'}</p>
+                    <p>{forecast ? `Forecast for ${formatPeriod(forecast.forecastPeriod, selectedPeriodType)}` : loadingView ? 'Loading…' : 'Waiting for a forecast'}</p>
                   </div>
                   {forecast?.seasonalEnabled && (
                     <div className="fx-pills">

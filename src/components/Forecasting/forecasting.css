@@ -3963,3 +3963,9 @@
 /* ===== FORMULA "?" TOUR BUTTON (2026-12-08) — explanations moved into a guided tour ===== */
 .fm-help { margin-left: auto; display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1px solid var(--border-color); border-radius: 50%; background: transparent; color: var(--text-muted); font: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
 .fm-help:hover, .fm-help:focus-visible { color: var(--text-primary); border-color: var(--text-primary); }
+
+/* ===== CHART LOADING (2026-12-08) — soft bars with a light sweep while the sales history loads ===== */
+.fx-chart-skeleton { position: relative; display: flex; align-items: flex-end; gap: 10px; height: 170px; padding: 14px 12px 10px; overflow: hidden; box-sizing: border-box; }
+.fx-chart-skeleton span { flex: 1; border-radius: 6px 6px 2px 2px; background: var(--static-bg-color, rgba(255, 255, 255, 0.06)); }
+.fx-chart-skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent 0%, var(--background-icon-active-color-theme, rgba(255, 255, 255, 0.08)) 50%, transparent 100%); animation: ui-shimmer 1.4s ease-in-out infinite; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .fx-chart-skeleton::after { animation: none; } }
