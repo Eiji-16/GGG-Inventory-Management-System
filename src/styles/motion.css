@@ -556,6 +556,13 @@ html.ggg-theme-revealing::view-transition-new(root) {
     mix-blend-mode: normal;
 }
 html.ggg-theme-revealing::view-transition-new(root) { z-index: 2; }
+/* Night / light toggle in the top bar: the sun / moon turns in when it swaps. */
+.navbar-theme-icon { display: inline-flex; animation: ggg-theme-icon-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes ggg-theme-icon-in {
+    from { transform: rotate(-90deg) scale(0.4); opacity: 0; }
+    to   { transform: rotate(0) scale(1); opacity: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
     .page-title-row > p.page-title-reveal { animation: none; }
+    .navbar-theme-icon { animation: none; }
 }
