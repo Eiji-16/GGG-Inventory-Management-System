@@ -490,10 +490,6 @@ class StockMovementService
             ->whereDate('movement_date', $date)
             ->whereRaw("LOWER(TRIM(COALESCE(variant_name, ''))) = ?", [$variant]);
 
-        $price === null
-            ? $query->whereNull('unit_price')
-            : $query->where('unit_price', $price);
-
         // Only the same person's entries are combined (2026-11-07), so every
         // row still shows who recorded it ("Recorded By").
         $recordedBy = $data['recordedBy'] ?? null;
@@ -501,7 +497,17 @@ class StockMovementService
             ? $query->whereNull('recorded_by')
             : $query->where('recorded_by', $recordedBy);
 
-        return $query->orderByDesc('id')->lockForUpdate()->first();
+        // 2026-12-08 (Sir Lester, separate prices): only the LATEST same-day
+        // entry may take the new units, and only when its price matches. So
+        // sell at 10 → price 12 → sell → back to 10 → sell gives 3 rows
+        // (10 · 12 · 10), never folding the last sale into the first 10 row.
+        $latest = $query->orderByDesc('id')->lockForUpdate()->first();
+        if (! $latest) {
+            return null;
+        }
+        $latestPrice = $latest->unit_price === null ? null : round((float) $latest->unit_price, 2);
+
+        return $latestPrice === $price ? $latest : null;
     }
 
     /**

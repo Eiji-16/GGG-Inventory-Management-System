@@ -81,6 +81,21 @@ class StockSameDayMergeTest extends TestCase
         $this->assertSame(5, StockMovement::count());
     }
 
+    public function test_a_price_change_back_to_the_old_price_makes_a_new_row(): void
+    {
+        // Sir Lester: sell at 10, change the price to 12, sell, back to 10,
+        // sell → each price period is its own row (10 · 12 · 10).
+        $this->product(50);
+        $this->move(['type' => 'Stock Out', 'qty' => 2, 'unitPrice' => 10])->assertCreated();
+        $this->move(['type' => 'Stock Out', 'qty' => 1, 'unitPrice' => 12])->assertCreated()->assertJsonMissing(['merged' => true]);
+        $this->move(['type' => 'Stock Out', 'qty' => 1, 'unitPrice' => 10])->assertCreated()->assertJsonMissing(['merged' => true]);
+        $this->move(['type' => 'Stock Out', 'qty' => 3, 'unitPrice' => 10])->assertCreated()->assertJsonPath('merged', true)->assertJsonPath('qty', 4);
+
+        $rows = StockMovement::orderBy('id')->get(['qty', 'unit_price'])
+            ->map(fn ($row) => [(int) $row->qty, (float) $row->unit_price])->all();
+        $this->assertSame([[2, 10.0], [1, 12.0], [4, 10.0]], $rows);
+    }
+
     public function test_variant_and_price_match_ignoring_case_and_spaces(): void
     {
         $this->product();
