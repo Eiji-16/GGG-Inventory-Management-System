@@ -333,3 +333,10 @@
 @media (max-width: 640px) {
     .tb-toolbar .tb-space-tabs { width: 100%; }
 }
+
+/* 2026-12-08 (team): phone cards fit the screen — long details / dates wrap. */
+@media (max-width: 900px) {
+    .tb-unified-table td { white-space: normal !important; }
+    .tb-unified-table td .tb-name,
+    .tb-unified-table td .tb-when { min-width: 0; }
+}

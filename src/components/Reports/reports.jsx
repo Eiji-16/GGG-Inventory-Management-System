@@ -1577,7 +1577,8 @@ function ReportModal({ section: fullSection, canExport, onClose }) {
         <div className="r-modal-header">
           <div className="r-panel-title">
             <h2 id="r-modal-title">{section.title}</h2>
-            <p>{section.note}</p>
+            {/* 2026-12-08 (team): follows Settings → Show field descriptions (long on phones). */}
+            <p className="hint-text r-modal-note">{section.note}</p>
             <PageToast message={exportError} type="error" onShown={() => setExportError('')} />
           </div>
           <div className="r-modal-actions">

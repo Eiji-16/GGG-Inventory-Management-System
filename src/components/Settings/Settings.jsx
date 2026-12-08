@@ -825,7 +825,7 @@ function Settings({
                               onChange={(e) => editRow(row.productId, 'orderCycleDays', e.target.value)}
                               aria-label={`Days between purchases for ${row.productName}. ${cycleHint(row)}`}
                               aria-invalid={Boolean(inputError('orderCycleDays'))} title={cycleHint(row)} />
-                            <span className="sp3-unit">d</span>
+                            <span className="sp3-unit">days</span>
                             </>
                           )}
                         </span>

@@ -2424,3 +2424,8 @@
 /* Phone sheet (2026-12-08, team): centred, with space on every side. */
 .sp3-sheet-backdrop { justify-content: center; padding: 10px; }
 .sp3-sheet-backdrop .sp3-panel { width: min(100%, 520px); margin: 0 auto; border-radius: 16px; }
+
+/* 2026-12-08 (team): panel boxes use the free space; "d" spelled out as "days". */
+.sp3-ctrl input { width: 66px; }
+.sp3-ctrl { flex-wrap: nowrap; }
+@media (max-width: 380px) { .sp3-ctrl input { width: 56px; } }

@@ -2996,3 +2996,33 @@
     cursor: pointer;
 }
 .sc-activity-more:hover { background: var(--background-icon-active-color-theme); border-style: solid; }
+
+/* ===== PHONE TOOLBAR (2026-12-08, team): tabs on top, then the search bar on its own
+   full-width row (always open, so it can show the whole text), then the buttons below. */
+@media (max-width: 640px) {
+    .sc-navigation-bar { flex-wrap: wrap; row-gap: 8px; }
+    .sc-navigation-bar > .sc-view-tabs { order: 0; }
+    .sc-navigation-bar > .sc-search-wrapper { order: 1; flex: 1 1 100%; width: 100%; }
+    .sc-navigation-bar > :not(.sc-view-tabs):not(.sc-search-wrapper) { order: 2; }
+    .sc-navigation-bar .sc-search-wrapper > .search-suggest { width: 100%; }
+    .sc-navigation-bar .sc-search-wrapper .sc-search-box.xs-search {
+        width: 100% !important;
+        min-width: 100% !important;
+        height: 36px;
+        cursor: text;
+    }
+    .sc-navigation-bar .sc-search-wrapper .sc-search-box.xs-search input,
+    .sc-navigation-bar .sc-search-wrapper .sc-search-box.xs-search:not(:focus-within):not(:has(input:not(:placeholder-shown))) input {
+        padding-left: 34px !important;
+        padding-right: 10px !important;
+        color: var(--text-primary);
+        caret-color: auto;
+        cursor: text;
+    }
+    .sc-navigation-bar .sc-search-wrapper .sc-search-box.xs-search svg,
+    .sc-navigation-bar .sc-search-wrapper .sc-search-box.xs-search:not(:focus-within):not(:has(input:not(:placeholder-shown))) svg {
+        left: 11px;
+        transform: translateY(-50%);
+    }
+    .sc-navigation-bar .sc-search-wrapper .search-suggest-menu { left: 0; right: auto; width: 100%; max-width: 100%; }
+}

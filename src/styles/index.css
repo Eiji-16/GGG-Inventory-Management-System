@@ -759,3 +759,29 @@ body::before {
     background: var(--scroll-thumb-hover, rgba(128, 128, 128, 0.55)) !important;
     background-clip: padding-box !important;
 }
+
+/* ===== PHONE CARDS ALWAYS FIT THE SCREEN (2026-12-08, team: Trash Bin cards were cut
+   on the right). A long word or date in a card made the whole table wider than its
+   box; now the table, its rows and cells never grow past the box and long text wraps. */
+@media (max-width: 900px) {
+    table.m-folders,
+    table.m-folders > tbody {
+        display: block;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+    table.m-folders > thead { display: none; }
+    table.m-folders > tbody > tr {
+        box-sizing: border-box;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+    table.m-folders > tbody > tr > td {
+        box-sizing: border-box;
+        min-width: 0 !important;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
+}

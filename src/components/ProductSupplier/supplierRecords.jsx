@@ -393,7 +393,15 @@ export default function SupplierRecords({ onSuppliersChange, canManage = true, d
                   {/* 2026-12-08 (tech critic: too much space between Contact and Products Supplied):
                       an icon with the count; hover / focus shows the products, click opens the full list. */}
                   <td className="ps-supplied-cell" data-label="Products Supplied">
-                    {supplied.length ? <SuppliedIcon supplier={supplier} onOpen={() => setSuppliedFor(supplier)} /> : <span className="ps-td-muted">—</span>}
+                    {supplied.length ? (
+                      <>
+                        <SuppliedIcon supplier={supplier} onOpen={() => setSuppliedFor(supplier)} />
+                        {/* Phones (2026-12-08, team): there is room, so the names show in full. */}
+                        <span className="ps-supplied-names">
+                          {supplied.map((product) => <span key={product.id || product.name} className="ps-variant-chip">{product.name}</span>)}
+                        </span>
+                      </>
+                    ) : <span className="ps-td-muted">—</span>}
                   </td>
                   <td className="m-peek" data-label="Lead Time">{supplier.leadTimeDays != null ? `${supplier.leadTimeDays}-day lead time` : '—'}</td>
                   <td className="ps-td-actions" data-label="Actions">

@@ -4094,3 +4094,8 @@
     .fc-card dt { color: var(--text-muted); }
     .fc-card dd { margin: 0; text-align: right; }
 }
+
+/* The full-width Seasonal Adjustments tab: label centred like the others. */
+@media (max-width: 560px) {
+    .f-view-tabs > :nth-child(3):last-child { display: flex; justify-content: center; align-items: center; width: 100%; text-align: center; }
+}
