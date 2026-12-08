@@ -34,5 +34,6 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="FORECAST_AUTO_PROFILE" value="false"/>
         <env name="FORECAST_MAXIMUM" value="false"/>
+        <env name="PRODUCT_LIST_CACHE" value="false"/>
     </php>
 </phpunit>

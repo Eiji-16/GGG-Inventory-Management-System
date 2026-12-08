@@ -15,6 +15,39 @@ class ProductController extends Controller
     /** GET /api/products */
     public function index()
     {
+        /* ===== PRODUCT LIST CACHE (2026-12-08, IT experts "Faster Loading") =====
+           Several pages ask for this same list; it is worked out once and reused
+           until the data changes (data-version fingerprint), the day changes, or
+           a minute passes. Separate copies for people who may / may not see
+           costs. If the cache can't be used, the list is simply worked out. */
+        if (config('performance.product_list_cache', false)) {
+            try {
+                $key = 'products.index.'.implode('.', [
+                    DataVersionController::fingerprint(),
+                    now()->toDateString(),
+                    $this->canSeeCost() ? 'c1' : 'c0',
+                    self::canSeeEoqCosts() ? 'e1' : 'e0',
+                ]);
+                $store = \Illuminate\Support\Facades\Cache::store(config('performance.product_list_cache_store', 'file'));
+                $cached = $store->get($key);
+                if (is_string($cached)) {
+                    return response($cached, 200, ['Content-Type' => 'application/json', 'X-Product-List' => 'cached']);
+                }
+                $response = $this->buildIndex();
+                $store->put($key, $response->getContent(), max(5, (int) config('performance.product_list_cache_seconds', 60)));
+
+                return $response;
+            } catch (\Throwable $error) {
+                report($error);
+            }
+        }
+
+        return $this->buildIndex();
+    }
+
+    /** The full product list (used by index(), with or without the cache). */
+    private function buildIndex()
+    {
         // Without the photos themselves: each product gets a short photo link.
         $products = Product::with(['supplier', 'safetyStock'])
             ->withoutPhoto()

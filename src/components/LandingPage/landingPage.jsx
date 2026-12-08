@@ -28,8 +28,6 @@ import {
   ShieldCheck,
   Wrench,
   HelpCircle,
-  Sun,
-  Moon,
 } from 'lucide-react'; /* ===== ICONS ===== */
 
 import './landingPage.css'; /* ===== STYLES ===== */
@@ -52,7 +50,6 @@ import { TOUR_STEPS } from '../PageTour/pageTourSteps';
 import { removePlainBackground } from '../../utils/removePlainBackground'; /* ===== LOGO BACKGROUND ===== */
 import { setSystemName, useSystemName } from '../../systemName'; /* ===== SYSTEM NAME ===== */
 import playPageEnter from '../../utils/pageEnter'; /* ===== PAGE ENTER WAVE (2026-12-08) ===== */
-import revealTheme from '../../utils/themeReveal'; /* ===== NIGHT / LIGHT TOGGLE (2026-12-08) ===== */
 
 /* ===== NOTIFICATION ICONS ===== */
 const NOTIF_ICONS = {
@@ -287,9 +284,6 @@ function loadNotificationPreference(key) {
     return { readIds: [], dismissedIds: [] };
   }
 }
-
-// Light themes (same list as Settings); the rest are night themes.
-const LIGHT_THEME_VALUES = ['soft-white', 'lavender', 'citrus', 'olive'];
 
 function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
   /* ===== ROLE ACCESS =====
@@ -1449,38 +1443,6 @@ function LandingPage({onLogout, onSessionRevoked, user, theme, onThemeChange}) {
                   <span>Maintenance mode is ON</span>
                 </button>
               )}
-              {/* ===== NIGHT / LIGHT TOGGLE (2026-12-08, team video) =====
-                  Moon = go dark, Sun = go light. The new theme grows in a circle
-                  from this button. It remembers the last light and dark theme
-                  picked in Settings (first time: Soft White / Dark). */}
-              {onThemeChange && (() => {
-                const isLight = LIGHT_THEME_VALUES.includes(theme);
-                const toggleNightLight = () => {
-                  let next = isLight ? 'noir' : 'soft-white';
-                  try {
-                    window.localStorage.setItem(isLight ? 'ggg-last-light-theme' : 'ggg-last-dark-theme', theme);
-                    const saved = window.localStorage.getItem(isLight ? 'ggg-last-dark-theme' : 'ggg-last-light-theme');
-                    if (saved && LIGHT_THEME_VALUES.includes(saved) !== isLight) next = saved;
-                  } catch { /* storage blocked: use the defaults */ }
-                  revealTheme(() => {
-                    document.documentElement.setAttribute('data-theme', next);
-                    onThemeChange(next);
-                  });
-                };
-                return (
-                  <button
-                    type="button"
-                    className="navbar-bell-icon navbar-theme-toggle"
-                    onClick={toggleNightLight}
-                    aria-label={isLight ? 'Switch to night mode' : 'Switch to light mode'}
-                    title={isLight ? 'Night mode' : 'Light mode'}
-                  >
-                    <span key={isLight ? 'moon' : 'sun'} className="navbar-theme-icon">
-                      {isLight ? <Moon size={16} /> : <Sun size={16} />}
-                    </span>
-                  </button>
-                );
-              })()}
               {can('notifications.view') && (
               <div className="notif-wrapper" ref={notifRef}>
                 <button

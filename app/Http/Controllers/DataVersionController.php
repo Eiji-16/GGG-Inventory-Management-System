@@ -30,6 +30,16 @@ class DataVersionController extends Controller
 
     public function __invoke(): JsonResponse
     {
+        return response()->json(['version' => self::fingerprint()])
+            ->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * The fingerprint itself (2026-12-08: also used by the product list cache,
+     * ProductController::index, so a cached list is reused only while nothing changed).
+     */
+    public static function fingerprint(): string
+    {
         // Phase 10 (2026-12-04): all tables in ONE query (UNION ALL) instead of
         // 10 — this runs every 5 seconds for every open browser. Same
         // fingerprint as before; the old one-by-one loop is the fallback
@@ -43,8 +53,7 @@ class DataVersionController extends Controller
             $rows = $query->get()->keyBy('t');
             $parts = array_map(fn ($table) => $table.':'.($rows[$table]->c ?? 0).':'.($rows[$table]->u ?? ''), self::TABLES);
 
-            return response()->json(['version' => md5(implode('|', $parts))])
-                ->header('Cache-Control', 'no-store');
+            return md5(implode('|', $parts));
         } catch (\Throwable) {
             // fall through to the one-by-one check below
         }
@@ -59,7 +68,6 @@ class DataVersionController extends Controller
             }
         }
 
-        return response()->json(['version' => md5(implode('|', $parts))])
-            ->header('Cache-Control', 'no-store');
+        return md5(implode('|', $parts));
     }
 }
