@@ -144,9 +144,12 @@ export const shownStatusFor = (status, product, stock) => {
   const over = stock === undefined ? Boolean(product.overstock) : overstockAt(product, stock);
   return over ? 'overstock' : status;
 };
-/* "about 107 days of stock" — days of stock = stock on hand ÷ average daily sales. */
+/* "Maximum 42 · forecast 29 a month · about 50 days of stock" — days of stock =
+   stock on hand ÷ daily sales (next month's forecast ÷ days, else the 12-month
+   average; 2026-12-08, Sir Lester). */
 export const overstockTip = (product) => {
   if (!product || product.maximumLevel == null) return '';
+  const forecast = product.forecastMonthly != null ? ` · forecast ${Number(product.forecastMonthly).toLocaleString()} a month` : '';
   const days = product.daysOfStock != null ? ` · about ${Math.round(product.daysOfStock).toLocaleString()} days of stock` : '';
-  return `Maximum ${Number(product.maximumLevel).toLocaleString()}${product.maximumMode === 'manual' ? ' (typed)' : ''}${days}`;
+  return `Maximum ${Number(product.maximumLevel).toLocaleString()}${product.maximumMode === 'manual' ? ' (typed)' : ''}${forecast}${days}`;
 };

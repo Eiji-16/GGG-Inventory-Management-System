@@ -1,6 +1,6 @@
 {
   "node_modules/xlsx-js-style/dist/xlsx.min.js": {
-    "file": "assets/xlsx.min-By1gpahw.js",
+    "file": "assets/xlsx.min-Cx1i_ylD.js",
     "name": "xlsx.min",
     "src": "node_modules/xlsx-js-style/dist/xlsx.min.js",
     "isDynamicEntry": true,
@@ -9,7 +9,7 @@
     ]
   },
   "src/layouts/App.jsx": {
-    "file": "assets/App-D1QliPaO.js",
+    "file": "assets/App-DSuZ65GY.js",
     "name": "App",
     "src": "src/layouts/App.jsx",
     "isEntry": true,

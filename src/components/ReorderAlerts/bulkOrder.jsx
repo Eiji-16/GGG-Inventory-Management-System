@@ -110,6 +110,8 @@ export default function BulkOrder({ items, onClose, onSaved }) {
           minOrderQty: item.minOrderQty ?? null,
           // Phase 7 incoming stock still on the way (a saved Restock Report).
           incoming: Number(item.incoming) || 0,
+          // 2026-12-08 (Sir Lester, PDF "Obsolescence"): marked as being replaced → suggest 0.
+          replacedBy: item.replacedBy ?? null,
         };
       }));
       if (active) {
@@ -164,15 +166,19 @@ export default function BulkOrder({ items, onClose, onSaved }) {
     /* Pack size rounding (2026-12-04, Phase 8 — PDF "Case / MOQ"): up to the
        supplier minimum, then up to whole packs. Same rule as the server
        (ReorderPointService::roundToPack). */
-    const rawSuggested = suggestion ? suggestion.qty : null;
-    const suggestedQty = rawSuggested === null ? null : roundToPack(rawSuggested, row.packSize, row.minOrderQty);
-    const packNote = rawSuggested !== null && suggestedQty !== rawSuggested
+    /* Being replaced by a newer model (2026-12-08, Sir Lester — client's PDF
+       "Obsolescence"): the system suggests 0; the owner can still type a quantity. */
+    const replaced = Boolean(row.replacedBy);
+    const rawSuggested = replaced ? 0 : (suggestion ? suggestion.qty : null);
+    const suggestedQty = rawSuggested === null ? null : (replaced ? 0 : roundToPack(rawSuggested, row.packSize, row.minOrderQty));
+    const packNote = !replaced && rawSuggested !== null && suggestedQty !== rawSuggested
       ? `${rawSuggested.toLocaleString('en-PH')} rounded to ${suggestedQty.toLocaleString('en-PH')}${Number(row.packSize) > 1 ? ` (packs of ${row.packSize})` : ''}${Number(row.minOrderQty) > 0 ? ` · supplier minimum ${row.minOrderQty}` : ''}`
       : '';
     // Owner's quantity: typed, else the suggestion.
     const typed = String(row.ownerQty ?? '').trim();
     const ownerValid = typed === '' || (/^\d+$/.test(typed) && Number(typed) >= 1 && Number(typed) <= 9999);
-    const listQty = typed === '' ? suggestedQty : (ownerValid ? Number(typed) : null);
+    // A suggestion of 0 (being replaced) is not listed unless the owner types a quantity.
+    const listQty = typed === '' ? (suggestedQty ? suggestedQty : null) : (ownerValid ? Number(typed) : null);
     /* PDF "Order = Maximum − Balance", Balance = on hand + incoming
        (2026-12-04, polish): rounded to packs / supplier minimum like the
        suggestion. Shown beside it, never used as the suggestion. */
@@ -181,6 +187,7 @@ export default function BulkOrder({ items, onClose, onSaved }) {
     const upToMax = rawUpToMax ? roundToPack(rawUpToMax, row.packSize, row.minOrderQty) : rawUpToMax;
     return {
       ...row,
+      replaced,
       balance,
       upToMax,
       rawUpToMax,
@@ -201,7 +208,9 @@ export default function BulkOrder({ items, onClose, onSaved }) {
   // "listed" = has an owner's quantity (report and totals).
   const ready = computed.filter((row) => row.quantity !== null);
   const listed = computed.filter((row) => row.listQty !== null);
-  const missing = computed.length - listed.length;
+  // Products being replaced with no quantity typed are skipped on purpose, not "missing".
+  const skipped = computed.filter((row) => row.replaced && row.listQty === null).length;
+  const missing = computed.length - listed.length - skipped;
   const totalUnits = listed.reduce((sum, row) => sum + row.listQty, 0);
   const totalSuggested = listed.reduce((sum, row) => sum + (row.suggestedQty || 0), 0);
   const totalCost = listed.reduce((sum, row) => sum + (row.estimatedCost || 0), 0);
@@ -422,6 +431,7 @@ export default function BulkOrder({ items, onClose, onSaved }) {
                 <tr><td colSpan={7} className="ra-empty">Every product was removed. Close this window and tick products again.</td></tr>
               ) : computed.map((row) => {
                 const tip = [
+                  row.replaced ? `Being replaced by ${row.replacedBy.productName} — not suggested. Type a quantity only if you still want to buy some.` : null,
                   row.quantity !== null
                     ? `Economic Order Quantity: √(2 × ${row.annualDemand} × ${row.orderingCost} ÷ ${row.holdingCost}) = ${row.exact.toFixed(2)}`
                     : row.suggestion?.hint,
@@ -431,7 +441,7 @@ export default function BulkOrder({ items, onClose, onSaved }) {
                   savedIds.has(row.id) ? 'Saved to Reports.' : null,
                 ].filter(Boolean).join('\n');
                 return (
-                <tr key={row.id} className={row.listQty === null ? 'is-incomplete' : ''}>
+                <tr key={row.id} className={row.listQty === null && !row.replaced ? 'is-incomplete' : ''}>
                   <td data-label="Product" className="ra-left">
                     <span className="ra-product rb-product">
                       <strong title={row.name}>{row.name}</strong>
@@ -473,7 +483,9 @@ export default function BulkOrder({ items, onClose, onSaved }) {
                       <span className="rb-suggest">
                         <strong className="ra-bulk-qty">{row.suggestedQty.toLocaleString('en-PH')}</strong>
                         <span className="rb-info" title={tip} aria-label={tip} role="img"><Info size={13} aria-hidden="true" /></span>
-                        {row.quantity === null && <small className="rb-sub">No costs yet</small>}
+                        {row.replaced
+                          ? <small className="rb-sub">Being replaced</small>
+                          : row.quantity === null && <small className="rb-sub">No costs yet</small>}
                       </span>
                     ) : <span className="ra-muted">Fill in the costs</span>}
                   </td>
@@ -513,6 +525,7 @@ export default function BulkOrder({ items, onClose, onSaved }) {
               {' · '}System suggested: {totalSuggested.toLocaleString('en-PH')} units
               {' · '}Owner’s total: {totalUnits.toLocaleString('en-PH')} units
               {missing > 0 && <span className="ra-muted"> · {missing} still need a quantity</span>}
+              {skipped > 0 && <span className="ra-muted"> · {skipped} being replaced (not suggested)</span>}
             </span>
             <span className="rb-total" title={anyWithoutPrice ? 'Some items have no Stock In price yet' : 'Uses each product’s last Stock In price'}>
               Total Estimated Cost: <b>{formatCurrency(totalCost)}</b>{anyWithoutPrice ? ' *' : ''}

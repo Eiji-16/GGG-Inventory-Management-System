@@ -65,6 +65,9 @@ class SafetyStockController extends Controller
                 'maxMode' => $maximum['mode'],
                 'maxPoint' => $policy?->max_point,
                 'maximumLevel' => $maximum['level'],
+                // 2026-12-08: daily sales behind the maximum (next month's forecast ÷ days, else the 12-month average).
+                'maximumDailyDemand' => round($reorderPoints->maximumDemand($product)['daily'], 4),
+                'maximumDemandSource' => $reorderPoints->maximumDemand($product)['source'],
                 // Typed days between purchases (null = use the default below).
                 'orderCycleDays' => $policy?->order_cycle_days,
                 'orderCycleDefaultDays' => $defaultCycle['days'],

@@ -1027,6 +1027,8 @@ const soldText = (list, formatCurrency) => (list || [])
 /* "Being replaced by 12th Gen Board · Sales trending down" (2026-12-04). */
 function overstockNote(r) {
   return [
+    // 2026-12-08: the forecast behind the maximum (Sir Lester's case), so the number can be explained.
+    r.forecastMonthly != null ? `Forecast ${Number(r.forecastMonthly).toLocaleString()} a month` : null,
     r.replacedBy ? `Being replaced by ${r.replacedBy}` : null,
     r.trendingDown ? 'Sales trending down' : null,
   ].filter(Boolean).join(' · ') || '—';
@@ -1222,7 +1224,7 @@ function buildSections(report, formatCurrency) {
     const over = (report.stockSummary.rows || [])
       .filter((r) => r.status === 'Overstock')
       .sort((a, b) => (b.overBy || 0) - (a.overBy || 0) || String(a.product).localeCompare(String(b.product)));
-    add('overstock', 'Overstock Report', `Products above their maximum level${period ? ` on ${endDay}` : ''}. Maximum = safety stock + daily sales × (lead time + days between purchases), or the maximum typed in the Safety Stock Policy. Days of Stock = stock ÷ average daily sales of the last 12 months.`,
+    add('overstock', 'Overstock Report', `Products above their maximum level${period ? ` on ${endDay}` : ''}. Maximum = safety stock + daily sales × (lead time + days between purchases), never below the reorder point, or the maximum typed in the Safety Stock Policy. Daily sales = next month's forecast ÷ days in the month (the 12-month average when there is no forecast). Days of Stock = stock ÷ daily sales.`,
       ['Product', period ? `Stock on ${endDay}` : 'Stock', 'Maximum', 'Over by', 'Days of Stock', 'Note'],
       over.map((r) => [
         r.product,

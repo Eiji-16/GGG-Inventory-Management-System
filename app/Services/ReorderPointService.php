@@ -392,6 +392,46 @@ class ReorderPointService
         return $this->annualDemand($product) / 365;
     }
 
+    /** Fix A cache: product id => daily sales used by the maximum (one forecast per product per request). */
+    private array $maximumDemand = [];
+
+    /**
+     * Daily sales used by the MAXIMUM level and days of stock (2026-12-08,
+     * Sir Lester's January-high / February-new-model case; client's PDF
+     * "What Demand Data to Use: Profile of the product").
+     *   forecast — next month's forecast (the product's formula from its
+     *              demand profile + seasonal events) ÷ days in that month,
+     *              so the maximum drops as soon as the forecast drops
+     *   average  — the 12-month average (switch off, no forecast possible,
+     *              or a forecast of 0 — guard: 0 would flag every unit)
+     * No sales in 12 months → 0 (no maximum, same as before).
+     * Switch: config forecast.maximum_from_forecast (env FORECAST_MAXIMUM).
+     *
+     * @return array{daily: float, monthly: float|null, source: string}
+     */
+    public function maximumDemand(Product $product): array
+    {
+        if (isset($this->maximumDemand[$product->id])) {
+            return $this->maximumDemand[$product->id];
+        }
+        $average = $this->dailyDemand($product);
+        $result = ['daily' => $average, 'monthly' => null, 'source' => 'average'];
+        if ($average > 0 && config('forecast.maximum_from_forecast', true)) {
+            try {
+                $forecast = ($this->forecasts ?? app(SalesForecastService::class))->forecast($product, 'month');
+                $monthly = (float) ($forecast['adjustedForecast'] ?? 0);
+                if ($monthly > 0) {
+                    $days = Carbon::parse($forecast['forecastPeriod'])->daysInMonth;
+                    $result = ['daily' => $monthly / $days, 'monthly' => $monthly, 'source' => 'forecast'];
+                }
+            } catch (\Illuminate\Validation\ValidationException) {
+                // No completed month of sales yet: keep the 12-month average.
+            }
+        }
+
+        return $this->maximumDemand[$product->id] = $result;
+    }
+
     /**
      * Days between purchases (the PDF's "order cycle"):
      *   typed — the Super Admin's own number (Safety Stock Policy)
@@ -449,14 +489,17 @@ class ReorderPointService
         if ($typed !== null) {
             return ['mode' => 'manual', 'level' => (int) $typed];
         }
-        $daily = $this->dailyDemand($product);
+        $daily = $this->maximumDemand($product)['daily'];
         if ($daily <= 0) {
             return ['mode' => 'formula', 'level' => null];
         }
         $leadTime = $this->leadTimeDays($product) ?? 0;
         $cycle = $this->orderCycle($product)['days'];
+        $level = (int) ceil($this->safetyStock($product) + $daily * ($leadTime + $cycle));
 
-        return ['mode' => 'formula', 'level' => (int) ceil($this->safetyStock($product) + $daily * ($leadTime + $cycle))];
+        // Guard (2026-12-08): never below the reorder point, so a falling
+        // forecast can't put the maximum under the Low level.
+        return ['mode' => 'formula', 'level' => max($level, $this->forProduct($product))];
     }
 
     /**
@@ -484,7 +527,8 @@ class ReorderPointService
         $stock ??= (int) $product->stock_on_hand;
         $maximum = $this->maximumLevel($product);
         $cycle = $this->orderCycle($product);
-        $daily = $this->dailyDemand($product);
+        $demand = $this->maximumDemand($product);
+        $daily = $demand['daily'];
         $overstock = $this->isOverstock($product, $stock);
 
         return [
@@ -493,7 +537,10 @@ class ReorderPointService
             'orderCycleDays'   => $cycle['days'],
             'orderCycleSource' => $cycle['source'],
             'dailyDemand'      => round($daily, 2),
-            // Days of stock = stock on hand ÷ average daily sales.
+            // 2026-12-08: the forecast behind the maximum (null = 12-month average used).
+            'forecastMonthly'  => $demand['monthly'] !== null ? round($demand['monthly'], 1) : null,
+            'demandSource'     => $demand['source'],
+            // Days of stock = stock on hand ÷ daily sales (the same daily sales as the maximum).
             'daysOfStock'      => $daily > 0 ? round(max(0, $stock) / $daily, 1) : null,
             'overstock'        => $overstock,
             'overBy'           => $overstock ? $stock - (int) $maximum['level'] : 0,

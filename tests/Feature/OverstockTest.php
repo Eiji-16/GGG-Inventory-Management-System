@@ -193,4 +193,71 @@ class OverstockTest extends TestCase
         $this->actingAs(User::factory()->make(['role' => User::ROLE_STAFF, 'status' => User::STATUS_ACTIVE]));
         $this->putJson('/api/products/PRD-11/replaced-by', ['replacedBy' => 'PRD-12'])->assertForbidden();
     }
+
+    /* ===== MAXIMUM FROM THE FORECAST (2026-12-08, Sir Lester) ===== */
+
+    private function sale(Product $product, string $date, int $qty): void
+    {
+        StockMovement::create([
+            'product_id' => $product->id, 'product_name' => $product->name, 'movement_type' => 'out',
+            'is_adjustment' => false, 'qty' => $qty, 'remaining_stock' => 0, 'movement_date' => $date,
+        ]);
+    }
+
+    public function test_sir_lesters_case_the_maximum_follows_the_forecast_down(): void
+    {
+        config(['forecast.maximum_from_forecast' => true]);
+        // 11th gen: Nov 20, Dec 25, January high 60, then the new model → February only 10.
+        $product = $this->product('PRD-11G', 48, ['order_cycle_days' => 30], 0);
+        $this->sale($product, '2025-11-10', 20);
+        $this->sale($product, '2025-12-10', 25);
+        $this->sale($product, '2026-01-10', 60);
+
+        // End of January: February forecast (20×1 + 25×2 + 60×3) ÷ 6 ≈ 41.7 → 41.7 ÷ 28 days.
+        $this->travelTo(Carbon::parse('2026-02-05 04:00:00'));
+        $levels = (new ReorderPointService())->stockLevels($product->fresh('safetyStock'));
+        $this->assertSame('forecast', $levels['demandSource']);
+        $this->assertSame(58, $levels['maximumLevel']);       // ceil(2 + 1.49 × (7 + 30))
+        $this->assertFalse($levels['overstock']);              // 48 is fine for a 42-a-month forecast
+
+        // February sold only 10 → March forecast (25×1 + 60×2 + 10×3) ÷ 6 ≈ 29.2 → ÷ 31 days.
+        $this->sale($product, '2026-02-10', 10);
+        $this->travelTo(Carbon::parse('2026-03-05 04:00:00'));
+        $levels = (new ReorderPointService())->stockLevels($product->fresh('safetyStock'));
+        $this->assertSame(37, $levels['maximumLevel']);       // ceil(2 + 0.94 × 37)
+        $this->assertTrue($levels['overstock']);
+        $this->assertSame(11, $levels['overBy']);              // 48 − 37
+        $this->assertEqualsWithDelta(29.2, $levels['forecastMonthly'], 0.1);
+    }
+
+    public function test_a_forecast_of_zero_falls_back_to_the_twelve_month_average(): void
+    {
+        config(['forecast.maximum_from_forecast' => true]);
+        // Sold 100 in September; nothing in the last 3 months or the same months last year → forecast 0.
+        $product = $this->product('PRD-ZERO', 50, ['order_cycle_days' => 30], 0);
+        $this->sale($product, '2025-09-10', 100);
+        $this->travelTo(Carbon::parse('2026-03-05 04:00:00'));
+
+        $levels = (new ReorderPointService())->stockLevels($product->fresh('safetyStock'));
+        $this->assertSame('average', $levels['demandSource']);
+        $this->assertSame(13, $levels['maximumLevel']);       // ceil(2 + 100 ÷ 365 × 37)
+    }
+
+    public function test_the_maximum_is_never_below_the_reorder_point(): void
+    {
+        config(['forecast.maximum_from_forecast' => true]);
+        // A big sale last April, then 1 a month: the forecast is 1 a month, but the
+        // 12-month reorder point is ceil(2 + 368 ÷ 365 × 7) = 10.
+        $product = $this->product('PRD-FLOOR', 10, ['order_cycle_days' => 30], 0);
+        $this->sale($product, '2025-04-10', 365);
+        $this->sale($product, '2025-12-10', 1);
+        $this->sale($product, '2026-01-10', 1);
+        $this->sale($product, '2026-02-10', 1);
+        $this->travelTo(Carbon::parse('2026-03-05 04:00:00'));
+
+        $service = new ReorderPointService();
+        $fresh = $product->fresh('safetyStock');
+        $this->assertSame(10, $service->forProduct($fresh));
+        $this->assertSame(10, $service->maximumLevel($fresh)['level']);   // raw ceil(2 + 1 ÷ 31 × 37) = 4, raised to the reorder point
+    }
 }

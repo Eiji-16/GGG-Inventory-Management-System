@@ -271,6 +271,7 @@ class ReportController extends Controller
             'maximum'      => $levels['maximumLevel'],
             'maximumMode'  => $levels['maximumMode'],
             'daysOfStock'  => $levels['daysOfStock'],
+            'forecastMonthly' => $levels['forecastMonthly'],
             'overBy'       => $levels['overBy'],
             'trendingDown' => $this->reorderPoints->trendingDown($p) !== null,
             'replacedBy'   => $replacedBy,

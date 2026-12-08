@@ -33,5 +33,6 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="FORECAST_AUTO_PROFILE" value="false"/>
+        <env name="FORECAST_MAXIMUM" value="false"/>
     </php>
 </phpunit>

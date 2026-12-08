@@ -99,6 +99,9 @@ function mapSafetyStockPolicies(records) {
       maximumLevel: record.maximumLevel ?? null,
       orderCycleDefaultDays: record.orderCycleDefaultDays ?? 30,
       orderCycleDefaultSource: record.orderCycleDefaultSource || 'default',
+      // 2026-12-08: daily sales behind the maximum (forecast or 12-month average), for the preview.
+      maximumDailyDemand: record.maximumDailyDemand ?? null,
+      maximumDemandSource: record.maximumDemandSource || 'average',
       // One place for computations (2026-12-04, Phase 5): the reorder point and
       // the Low / Critical levels worked out by the server. safetyStock.js uses
       // these as they are (read-only; never sent back when saving).

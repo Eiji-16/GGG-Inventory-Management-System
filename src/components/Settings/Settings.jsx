@@ -233,11 +233,15 @@ function Settings({
     const cycle = row.orderCycleDays !== '' && row.orderCycleDays != null
       ? Number(row.orderCycleDays)
       : Number(row.orderCycleDefaultDays) || 30;
-    const daily = (Number(row.demandFromHistory) || 0) / 365;
+    // 2026-12-08: the server's daily sales for the maximum (next month's forecast ÷ days), else the 12-month average.
+    const fromForecast = row.maximumDemandSource === 'forecast' && Number(row.maximumDailyDemand) > 0;
+    const daily = fromForecast ? Number(row.maximumDailyDemand) : (Number(row.demandFromHistory) || 0) / 365;
     if (daily <= 0) return { point: null, detail: 'no sales in the last 12 months' };
+    // Never below the reorder point (same guard as the server).
+    const point = Math.max(Math.ceil(safety + daily * (Number(lead) + cycle)), previewFor(row).point);
     return {
-      point: Math.ceil(safety + daily * (Number(lead) + cycle)),
-      detail: `${safety} + ${daily.toFixed(1)}/day × (${lead} + ${cycle} days)`,
+      point,
+      detail: `${safety} + ${daily.toFixed(1)}/day${fromForecast ? ' (forecast)' : ''} × (${lead} + ${cycle} days)`,
     };
   };
   const cycleHint = (row) => (row.orderCycleDefaultSource === 'economic_order_quantity'

@@ -682,9 +682,9 @@ export default function ReorderAlerts({
                       {/* ===== BEFORE RESTOCKING (2026-12-04, panel revision 3.1 — Sir Lester) =====
                          Both notes come from the server (/api/products). */}
                       {item.replacedBy && (
-                        <small className="ra-product-note is-replaced" title={`Marked by the Super Admin. Sales of ${item.name} will drop once ${item.replacedBy.productName} is selling — check before buying more.`}>
+                        <small className="ra-product-note is-replaced" title={`Marked by the Super Admin. Sales of ${item.name} will drop once ${item.replacedBy.productName} is selling, so the Restock Report suggests 0 (you can still type a quantity).`}>
                           <Repeat size={10} aria-hidden="true" />
-                          <span>Being replaced by {item.replacedBy.productName} — check before restocking</span>
+                          <span>Being replaced by {item.replacedBy.productName} — not suggested for restocking</span>
                         </small>
                       )}
                       {/* 2026-12-05 (team): the "Sales trending down" line was removed from the

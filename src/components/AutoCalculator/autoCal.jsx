@@ -1041,6 +1041,10 @@ export default function AutoCalculatorDesign({
                 )}
               </p>
               {stockStatus && <p className={`eq-status is-${stockStatus.tone}`}>{stockStatus.text}</p>}
+              {/* 2026-12-08 (Sir Lester, client's PDF "Obsolescence"): same note as the Restock Report, which suggests 0. */}
+              {selectedProduct?.replacedBy && (
+                <p className="eq-status is-due">Being replaced by {selectedProduct.replacedBy.productName} — restocking is not suggested. The Restock Report suggests 0 for it.</p>
+              )}
               {/* Phase 6 follow-up (2026-12-04): the professor's PDF "Order = Maximum − Balance", shown beside the Economic Order Quantity (not used as the answer). */}
               {selectedProduct && selectedProduct.maximumLevel != null && currentStock !== null && (
                 <p className="eq-sentence hint-text" title={`Maximum inventory ${fmt(Number(selectedProduct.maximumLevel))} − ${fmt(currentStock)} on hand (Safety Stock Policy → Maximum)`}>
