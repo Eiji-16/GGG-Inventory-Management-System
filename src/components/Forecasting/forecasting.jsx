@@ -870,6 +870,14 @@ export default function DemandForecastDesign({
                 </header>
                 {chartRows.length > 0 ? (
                   <div className="fx-chart" role="img" aria-label={`${periodAdjective} units sold and next-period forecast`}>
+                    {/* 2026-12-08 remodel: legend above the bars + the average line. */}
+                    <div className="fx-legend">
+                      <span><i className="fx-dot-actual" />Actual</span>
+                      {forecast && <span><i className="fx-dot-forecast" />Forecast{forecast.seasonalEnabled ? ' (with events)' : ''}</span>}
+                      {historyRows.length > 0 && <span title={`Average of the ${historyRows.length} ${periodPlural} shown`}><i className="fx-dot-avg" />Average {Math.round(overallAverage).toLocaleString()}</span>}
+                      {showWeights && weightedRows.length > 0 && <span className="fx-legend-hint">×1 ×2 ×3 = weights · hover a bar for details</span>}
+                      {!showWeights && chartPlan.note && <span className="fx-legend-hint">{chartPlan.note}</span>}
+                    </div>
                     <div className="fx-bars">
                       {chartRows.map((row) => {
                         const value = Number(row.unitsSold);
@@ -889,6 +897,7 @@ export default function DemandForecastDesign({
                             <span className="fx-bar-value">{row.isForecast ? value.toFixed(1) : formatUnits(value)}</span>
                             <div className="fx-bar-track">
                               <div className="fx-bar" style={{ height: `${Math.max(2, (value / chartMax) * 100)}%` }} />
+                              {historyRows.length > 0 && <i className="fx-avg-line" style={{ bottom: `${Math.min(100, (overallAverage / chartMax) * 100)}%` }} aria-hidden="true" />}
                             </div>
                             <span className="fx-bar-label">
                               {shortPeriodLabel(row.periodDate, selectedPeriodType)}
@@ -898,13 +907,9 @@ export default function DemandForecastDesign({
                         );
                       })}
                     </div>
-                    <div className="fx-legend">
-                      <span><i className="fx-dot-actual" />Actual</span>
-                      {forecast && <span><i className="fx-dot-forecast" />Forecast{forecast.seasonalEnabled ? ' (adjusted)' : ''}</span>}
-                      {showWeights && weightedRows.length > 0 && <span className="fx-legend-hint">×1 ×2 ×3 = weights · hover a bar for details</span>}
-                      {!showWeights && chartPlan.note && <span className="fx-legend-hint">{chartPlan.note}</span>}
-                    </div>
                     {/* How the forecast was computed (the key part of the old table). */}
+                    {/* 2026-12-08 remodel: the strips sit side by side as boxes under the chart. */}
+                    <div className="fx-how">
                     {/* Phase 9: another formula (or the no-sales fallback) explains itself here. */}
                     {forecast && (forecast.method && forecast.method !== 'wma' || forecast.fallback) && (
                       <p className="fx-calc-strip">
@@ -939,6 +944,7 @@ export default function DemandForecastDesign({
                         <span>{forecast.profile.reason}{forecast.methodSource === 'manual' ? ` The profile would pick ${forecast.profile.suggestedName}; your choice wins.` : ''}</span>
                       </p>
                     )}
+                    </div>
                   </div>
                 ) : (
                   loadingView ? (
@@ -951,85 +957,98 @@ export default function DemandForecastDesign({
                 )}
               </section>
 
-              {/* Compact forecast output: numbers, details and buttons. */}
-              <section className="fx-card fx-output-card">
-                <header className="fx-card-head">
-                  <div className="fx-title">
-                    <h2>Adjusted Forecast Output</h2>
-                    <p>{forecast ? `Forecast for ${formatPeriod(forecast.forecastPeriod, selectedPeriodType)}` : loadingView ? 'Loading…' : 'Waiting for a forecast'}</p>
+              {/* ===== RIGHT COLUMN (2026-12-08 remodel, team approved the picture) =====
+                  Two cards: the forecast, and stock vs forecast with the buttons at the bottom.
+                  Same numbers as before, only arranged differently. */}
+              <div className="fx-side">
+                <section className="fx-card fx-side-card fx-hero-card">
+                  <span className="fx-side-label">{forecast ? `Forecast · ${formatPeriod(forecast.forecastPeriod, selectedPeriodType)}` : loadingView ? 'Loading…' : 'Waiting for a forecast'}</span>
+                  <div className="fx-hero-number">
+                    <strong>{forecast ? Number(adjustedDemand).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—'}</strong>
+                    <span>units</span>
                   </div>
-                  {forecast?.seasonalEnabled && (
-                    <div className="fx-pills">
-                      {forecast.seasonalEvents.map((item) => (
-                        <span
-                          className="fx-pill fx-pill-gold"
-                          key={item.id}
-                          title={`${item.name}: ${formatSigned(item.adjustmentPct, 0)}% on ${item.appliedDays ?? item.overlapDays} of ${forecast.periodDays} days${item.appliedDays < item.overlapDays ? ` (${item.overlapDays - item.appliedDays} day(s) covered by a stronger event)` : ''}`}
-                        >
-                          {formatSigned(item.contributionPct ?? item.adjustmentPct, 1)}% {item.name}
-                        </span>
-                      ))}
-                    </div>
+                  <dl className="fx-hero-rows">
+                    <div><dt>Base forecast</dt><dd>{forecast ? `${Number(forecast.baseForecast).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / ${periodUnit}` : '—'}</dd></div>
+                    {forecast?.seasonalEnabled && forecast.seasonalEvents.map((item) => (
+                      <div
+                        key={item.id}
+                        title={`${item.name}: ${formatSigned(item.adjustmentPct, 0)}% on ${item.appliedDays ?? item.overlapDays} of ${forecast.periodDays} days${item.appliedDays < item.overlapDays ? ` (${item.overlapDays - item.appliedDays} day(s) covered by a stronger event)` : ''}`}
+                      >
+                        <dt>{item.name}</dt><dd className="is-event">{formatSigned(item.contributionPct ?? item.adjustmentPct, 1)}%</dd>
+                      </div>
+                    ))}
+                    <div title={forecast ? `${annualFormulaText}\n${annualEventsTip}` : undefined}><dt>Per year (with events)</dt><dd>{forecast ? annualDemand.toLocaleString() : '—'}</dd></div>
+                  </dl>
+                  {forecast && dataPoints < 3 && (
+                    <p className="fx-warning" role="note">
+                      Only {dataPoints} completed {dataPoints === 1 ? periodUnit : periodPlural} of sales — this forecast may not be reliable yet.
+                    </p>
                   )}
-                </header>
+                </section>
 
-                <div className="fx-output">
-                  <div className="fx-stat">
-                    <span>Base Forecast</span>
-                    <strong><MarqueeText>{forecast ? Number(forecast.baseForecast).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—'}</MarqueeText></strong>
-                    <small>units / {periodUnit}</small>
+                <section className="fx-card fx-side-card fx-stock-card">
+                  <span className="fx-side-label">Stock vs forecast</span>
+                  {(() => {
+                    const stock = selectedProduct ? Number(selectedProduct.stock || 0) : 0;
+                    const need = forecast ? Math.ceil(Number(adjustedDemand) || 0) : 0;
+                    const total = Math.max(stock, need, 1);
+                    return (
+                      <>
+                        <div className="fx-stock-bar" aria-hidden="true">
+                          <i className="is-have" style={{ width: `${Math.min(stock, need || stock) / total * 100}%` }} />
+                          {need > stock && <i className="is-short" style={{ width: `${(need - stock) / total * 100}%` }} />}
+                          {stock > need && <i className="is-extra" style={{ width: `${(stock - need) / total * 100}%` }} />}
+                        </div>
+                        <div className="fx-stock-legend">
+                          <span>{selectedProduct ? `${stock.toLocaleString()} in stock` : '—'}</span>
+                          <span>{forecast ? `${need.toLocaleString()} needed` : ''}</span>
+                        </div>
+                        {forecast && selectedProduct && (
+                          reorderQuantity > 0
+                            ? <p className="fx-stock-note is-short">Short by {reorderQuantity.toLocaleString()} units for {formatPeriod(forecast.forecastPeriod, selectedPeriodType)}</p>
+                            : <p className="fx-stock-note is-ok">Enough stock for {formatPeriod(forecast.forecastPeriod, selectedPeriodType)}</p>
+                        )}
+                      </>
+                    );
+                  })()}
+                  <dl className="fx-stock-mini">
+                    <div><dt>Avg. {periodAdjective} sales</dt><dd>{historyRows.length ? `${Math.round(overallAverage).toLocaleString()} units` : '—'}</dd></div>
+                    <div title="Average difference between each period's sales and its forecast"><dt>Usual swing</dt><dd>{forecast?.meanAbsoluteDeviation != null ? `±${forecast.meanAbsoluteDeviation}` : '—'}</dd></div>
+                  </dl>
+                  {/* Buttons at the bottom of the card (fits short laptop screens). */}
+                  {(canComputeEoq || canExport) && (
+                  <div className="fx-side-actions">
+                  <div className="fx-actions">
+                    {canComputeEoq && (
+                    <button type="button" className="f-btn f-btn-primary" onClick={computeEoqFromForecast} disabled={!forecast || annualDemand <= 0}>
+                      <CalculatorIcon /> Compute Order Quantity
+                    </button>
+                    )}
+                    {canExport && (
+                    <>
+                    <button type="button" className="f-btn f-btn-ghost" onClick={exportForecastExcel} disabled={!forecast}>
+                      <FileIcon /> Excel
+                    </button>
+                    <button type="button" className="f-btn f-btn-ghost" onClick={exportForecastPdf} disabled={!forecast}>
+                      <FileIcon /> PDF
+                    </button>
+                    </>
+                    )}
                   </div>
-                  <div className="fx-stat fx-stat-main">
-                    <span>Adjusted ({forecast ? formatPeriod(forecast.forecastPeriod, selectedPeriodType) : periodUnit})</span>
-                    <strong><MarqueeText>{forecast ? Number(adjustedDemand).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—'}</MarqueeText></strong>
-                    <small>{forecast ? `${formatSigned(effectivePct, 1)}% seasonal` : 'units'}</small>
-                  </div>
-                  <div className="fx-stat">
-                    <span>Annual Estimate</span>
-                    <strong><MarqueeText>{forecast ? annualDemand.toLocaleString() : '—'}</MarqueeText></strong>
-                    <small title={forecast ? annualEventsTip : undefined}>{forecast ? annualFormulaText : 'units / year'}</small>
-                  </div>
-                </div>
-                <dl className="fx-facts">
-                  <div><dt>Current stock</dt><dd>{selectedProduct ? `${Number(selectedProduct.stock || 0)} units` : '—'}</dd></div>
-                  <div><dt>Short of forecast</dt><dd>{forecast ? `${reorderQuantity} units` : '—'}</dd></div>
-                  <div><dt>Avg. {periodAdjective} sales</dt><dd>{historyRows.length ? `${Math.round(overallAverage)} units` : '—'}</dd></div>
-                  <div><dt>Avg. variance</dt><dd>{forecast?.meanAbsoluteDeviation != null ? `±${forecast.meanAbsoluteDeviation}` : '—'}</dd></div>
-                </dl>
-
-                {forecast && dataPoints < 3 && (
-                  <p className="fx-warning" role="note">
-                    Only {dataPoints} completed {dataPoints === 1 ? periodUnit : periodPlural} of sales — this forecast may not be reliable yet.
-                  </p>
-                )}
-
-                <div className="fx-actions">
-                  {canComputeEoq && (
-                  <button type="button" className="f-btn f-btn-primary" onClick={computeEoqFromForecast} disabled={!forecast || annualDemand <= 0}>
-                    <CalculatorIcon /> Compute Order Quantity
-                  </button>
+                  {forecast && canComputeEoq && (
+                    <p className="fx-handoff">
+                      Opens the Economic Order Quantity calculator with {annualDemand.toLocaleString()} units/year as annual demand
+                      {' '}(base forecast × {annualDetail?.periodsPerYear ?? annualPeriods}{yearlyEventPct ? ', each seasonal event only on its own dates' : ''}).
+                      {' '}<span title="The forecast answers 'how many will we SELL in a month'. The Economic Order Quantity answers 'how many should we BUY each time we restock' (it usually covers more than one month, so the two numbers are not the same).">
+                        Forecast = units sold per month · Economic Order Quantity = units bought per purchase, so they are different numbers.
+                      </span>
+                    </p>
                   )}
-                  {canExport && (
-                  <>
-                  <button type="button" className="f-btn f-btn-ghost" onClick={exportForecastExcel} disabled={!forecast}>
-                    <FileIcon /> Excel
-                  </button>
-                  <button type="button" className="f-btn f-btn-ghost" onClick={exportForecastPdf} disabled={!forecast}>
-                    <FileIcon /> PDF
-                  </button>
-                  </>
+                  </div>
                   )}
-                </div>
-                {forecast && canComputeEoq && (
-                  <p className="fx-handoff">
-                    Opens the Economic Order Quantity calculator with {annualDemand.toLocaleString()} units/year as annual demand
-                    {' '}(base forecast × {annualDetail?.periodsPerYear ?? annualPeriods}{yearlyEventPct ? ', each seasonal event only on its own dates' : ''}).
-                    {' '}<span title="The forecast answers 'how many will we SELL in a month'. The Economic Order Quantity answers 'how many should we BUY each time we restock' (it usually covers more than one month, so the two numbers are not the same).">
-                      Forecast = units sold per month · Economic Order Quantity = units bought per purchase, so they are different numbers.
-                    </span>
-                  </p>
-                )}
-              </section>
+                </section>
+
+              </div>
               </div>
 
               {showCompare && productId && (
