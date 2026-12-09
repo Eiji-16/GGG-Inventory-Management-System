@@ -2875,6 +2875,19 @@
 @media (max-width: 640px) {
     .sc-user-filter { flex: 1 1 140px; }
 }
+/* 2026-12-09 (team): on phones, while the search is open (typing or has text) the
+   "All users" dropdown shrinks to just its down arrow, so the search gets the room. */
+@media (max-width: 640px) {
+    .sc-navigation-bar:has(.sc-search-box:focus-within, .sc-search-box input:not(:placeholder-shown)) .sc-user-filter { flex: 0 0 32px; }
+    .sc-navigation-bar:has(.sc-search-box:focus-within, .sc-search-box input:not(:placeholder-shown)) .sc-user-filter .cs-button {
+        width: 32px;
+        padding: 0;
+        justify-content: center;
+    }
+    .sc-navigation-bar:has(.sc-search-box:focus-within, .sc-search-box input:not(:placeholder-shown)) .sc-user-filter .cs-value,
+    .sc-navigation-bar:has(.sc-search-box:focus-within, .sc-search-box input:not(:placeholder-shown)) .sc-user-filter .cs-sub { display: none; }
+    .sc-navigation-bar:has(.sc-search-box:focus-within, .sc-search-box input:not(:placeholder-shown)) .sc-user-filter .cs-caret { margin: 0; }
+}
 
 /* ===== PRICE CELL — editable like QTY (2026-12-05, team) ===== */
 .sc-price-control { gap: 0.3rem; }

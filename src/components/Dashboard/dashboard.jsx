@@ -729,6 +729,11 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
   const previousPoints = scalePoints(previousValues, 520, 150, heroPadX, 16, 12, { min: 0, max: heroTop });
   const drawnCount = trend.filter((point) => point.units != null).length;
   const heroLine = heroPoints.slice(0, drawnCount).map(([x, y], index) => `${index ? 'L' : 'M'} ${x},${y}`).join(' ');
+  // Soft area under the line (2026-12-09, theme only): the line, then down to the baseline and back.
+  const drawnHero = heroPoints.slice(0, drawnCount);
+  const heroArea = drawnHero.length > 1
+    ? `${heroLine} L ${drawnHero[drawnHero.length - 1][0]},138 L ${drawnHero[0][0]},138 Z`
+    : '';
   const heroStep = heroPoints.length > 1 ? heroPoints[1][0] - heroPoints[0][0] : 520;
   const heroBarWidth = Math.min(26, heroStep * 0.58);
   // Six axis numbers like 0 · 2k · 4k · 6k · 8k · 10k.
@@ -959,6 +964,10 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
                         <stop offset="0%" stopColor="var(--accent)" stopOpacity="1" />
                         <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.4" />
                       </linearGradient>
+                      <linearGradient id="dbTrendAreaFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.22" />
+                        <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+                      </linearGradient>
                       <pattern id="dbTrendHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                         <line x1="0" y1="0" x2="0" y2="5" className="db-trend-hatch-line" />
                       </pattern>
@@ -987,6 +996,7 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
                     {!isBarChart && hovered !== null && (
                       <line className="db-trend-guide" x1={heroPoints[hovered][0]} y1={heroPoints[hovered][1]} x2={heroPoints[hovered][0]} y2="138" vectorEffect="non-scaling-stroke" />
                     )}
+                    {!isBarChart && heroArea && <path className="db-trend-area" d={heroArea} fill="url(#dbTrendAreaFill)" stroke="none" />}
                     {!isBarChart && <path className="db-trend-line" d={heroLine} fill="none" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />}
                     {heroPoints.map(([x], index) => (trend[index].units != null ? (
                       <rect
