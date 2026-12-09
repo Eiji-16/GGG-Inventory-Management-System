@@ -1965,7 +1965,8 @@ table.ps-table tr > td.ps-td-pic > span.ps-thumb.ps-thumb-empty:only-child {
 .ps-supplied-pop li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-supplied-pop small { display: block; margin-top: 6px; color: var(--text-muted); font-size: 11px; }
 @media (max-width: 900px) {
-    .ps-supplier-table td.ps-supplied-cell { width: auto; text-align: right; }
+    /* 2026-12-09: no side padding on phones, so "Products Supplied" lines up left with the other labels. */
+    .ps-supplier-table td.ps-supplied-cell { width: auto; text-align: right; padding-left: 0; padding-right: 0; }
 }
 
 /* 2026-12-08 (team): the whole contact shows when there is room (it was cut early);
