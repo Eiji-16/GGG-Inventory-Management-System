@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PageToast } from '../../utils/toast';
+import revealTheme from '../../utils/themeReveal';
 import { Package, Boxes, ShieldCheck, ShoppingBag, TrendingUp, TrendingDown, Minus, ArrowUpRight, ChevronRight, RefreshCw, Download, X, Sun, Moon } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import './dashboard.css';
@@ -344,12 +345,11 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
   const [trendDark, setTrendDark] = useState(() => {
     try { return localStorage.getItem('ggg-sales-trend-mode') === 'dark'; } catch { return false; }
   });
+  // The new look spreads out in a circle from the button (same reveal as the theme change).
   const toggleTrendMode = () => {
-    setTrendDark((dark) => {
-      const next = !dark;
-      try { localStorage.setItem('ggg-sales-trend-mode', next ? 'dark' : 'light'); } catch { /* storage blocked */ }
-      return next;
-    });
+    const next = !trendDark;
+    revealTheme(() => setTrendDark(next));
+    try { localStorage.setItem('ggg-sales-trend-mode', next ? 'dark' : 'light'); } catch { /* storage blocked */ }
   };
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
