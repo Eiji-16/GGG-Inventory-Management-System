@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PageToast } from '../../utils/toast';
-import { Package, Boxes, ShieldCheck, ShoppingBag, TrendingUp, TrendingDown, Minus, ArrowUpRight, ChevronRight, RefreshCw, Download, X } from 'lucide-react';
+import { Package, Boxes, ShieldCheck, ShoppingBag, TrendingUp, TrendingDown, Minus, ArrowUpRight, ChevronRight, RefreshCw, Download, X, Sun, Moon } from 'lucide-react';
 import apiFetch from '../../apiFetch';
 import './dashboard.css';
 import { statusPointsFor } from '../../data/safetyStock';
@@ -339,6 +339,17 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
     setSalesChart(type);
     setHoveredSalesMonth(null);
     try { localStorage.setItem('ggg-sales-chart', type); } catch { /* storage blocked */ }
+  };
+  // Noir theme only (2026-12-09, team): the Sales Trend card can be light or dark (saved in this browser).
+  const [trendDark, setTrendDark] = useState(() => {
+    try { return localStorage.getItem('ggg-sales-trend-mode') === 'dark'; } catch { return false; }
+  });
+  const toggleTrendMode = () => {
+    setTrendDark((dark) => {
+      const next = !dark;
+      try { localStorage.setItem('ggg-sales-trend-mode', next ? 'dark' : 'light'); } catch { /* storage blocked */ }
+      return next;
+    });
   };
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -906,7 +917,7 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
           </KpiTile>
         </section>
         <div className={`parent db-grid${isSuperAdmin ? '' : ' parent-without-user-accounts'}`}>
-          <div className={`salesAnalytics-card card db-trend-card${isBarChart ? ' is-bars' : ''}`}>
+          <div className={`salesAnalytics-card card db-trend-card${isBarChart ? ' is-bars' : ''}${trendDark ? ' is-trend-dark' : ''}`}>
             <div className="db-card-head db-trend-head">
               <div className="db-card-titles">
                 <span className="db-card-title">Sales Trend Overview</span>
@@ -927,6 +938,15 @@ function Dashboard({ onNavigate, canOpen = () => true, isSuperAdmin = false, saf
                     </button>
                   ))}
                 </div>
+                <button
+                  type="button"
+                  className="db-trend-icon-btn db-trend-mode-btn"
+                  onClick={toggleTrendMode}
+                  aria-label={trendDark ? 'Light card' : 'Dark card'}
+                  data-tip={trendDark ? 'Light card' : 'Dark card'}
+                >
+                  {trendDark ? <Sun size={14} strokeWidth={2} aria-hidden="true" /> : <Moon size={14} strokeWidth={2} aria-hidden="true" />}
+                </button>
                 <button
                   type="button"
                   className={`db-trend-icon-btn${loading ? ' is-busy' : ''}`}

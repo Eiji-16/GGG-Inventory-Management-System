@@ -2014,3 +2014,25 @@
 .ra-close-actions { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; }
 .ra-close-actions .ra-order-btn { justify-content: center; min-height: 38px; margin: 0; }
 .ra-close-actions .ra-order-btn:focus-visible { outline-offset: 2px; }
+
+/* ===== ARRIVALS COLUMNS (2026-12-09, team: "big gap before Qty") =====
+   Laptops: fixed column widths, so Qty sits closer to the product and the
+   columns are spread evenly. Long product names end with "…" (full name on hover). */
+@media (min-width: 821px) {
+    .ra-deliveries-table { table-layout: fixed; width: 100%; }
+    .ra-deliveries-table th:nth-child(1) { width: 17%; }
+    .ra-deliveries-table th:nth-child(2) { width: 27%; }
+    .ra-deliveries-table th:nth-child(3) { width: 9%; }
+    .ra-deliveries-table th:nth-child(4) { width: 13%; }
+    .ra-deliveries-table th:nth-child(5) { width: 15%; }
+    .ra-deliveries-table th:nth-child(6) { width: 8%; }
+    .ra-deliveries-table th:nth-child(7) { width: 11%; }
+    .ra-deliveries-table td[data-label="Product"] { overflow: hidden; }
+    .ra-deliveries-table td[data-label="Product"] .ra-product strong,
+    .ra-deliveries-table td[data-label="Product"] .ra-product small {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
